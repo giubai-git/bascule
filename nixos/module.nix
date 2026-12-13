@@ -1,0 +1,523 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+# Standalone NixOS module of Reprise: restart-after-update daemon (unprivileged system
+# user, restart scheduled by logind) and the Updates application (GNOME). Depends on no
+# module other than those of NixOS; lanzaboote is detected if imported. Supported boot
+# loaders: systemd-boot (ESP only, no XBOOTLDR) and lanzaboote. Checked versions: systemd 262
+# (logind, bootctl), libadwaita 1.5 or later; daemon in Rust (1.89 or later), application in
+# Python (English, French translation).
+#
+#   imports = [ (import <reprise repository>).nixosModules.reprise ];   # or the flake input
+#   services.reprise.enable = true;
+#
+# Specification: docs/specification.md.
+
+let
+  cfg = config.services.reprise;
+
+  inherit (lib)
+    mkIf
+    mkMerge
+    mkOption
+    optionalString
+    types
+    ;
+
+  user = "reprise";
+  opt =
+    type: default: description:
+    mkOption { inherit type default description; };
+  name = types.strMatching "^[a-z_][a-z0-9_-]{0,31}$";
+
+  # Effective boot loader and TPM measurement ("auto": derived from the configuration)
+  lanzaboote = config.boot.lanzaboote.enable or false;
+  loader =
+    if cfg.boot.loader != "auto" then
+      cfg.boot.loader
+    else if lanzaboote then
+      "lanzaboote"
+    else if config.boot.loader.systemd-boot.enable then
+      "systemd-boot"
+    else
+      null;
+  tpmCheck =
+    if cfg.boot.tpmCheck != "auto" then
+      cfg.boot.tpmCheck
+    else if loader == "lanzaboote" && (config.boot.lanzaboote.measuredBoot.enable or false) then
+      "pcrlock"
+    else
+      "none";
+
+  json = pkgs.formats.json { };
+
+  configJson = json.generate "reprise-config.json" {
+    version = 1;
+    daemon = {
+      "max-deferral" = if cfg.reboot.maxDeferral == null then 0 else cfg.reboot.maxDeferral;
+      "warning-delay" = cfg.reboot.warningDelay;
+      "active-hours-start" =
+        if cfg.reboot.activeHours.start == null then 0 else cfg.reboot.activeHours.start;
+      "active-hours-end" = if cfg.reboot.activeHours.end == null then 0 else cfg.reboot.activeHours.end;
+      "allow-user-schedule" = cfg.reboot.allowUserSchedule;
+      "opportunistic-enabled" = cfg.reboot.opportunistic.enable;
+      "opportunistic-random-delay" = cfg.reboot.opportunistic.randomDelay;
+      "absence-grace" = cfg.reboot.absenceGrace;
+      "enforce" = cfg.reboot.enforce;
+      "boot-check" = cfg.reboot.bootCheck;
+      "max-extension" = cfg.support.maxExtension;
+      "wake-desktops" = cfg.reboot.wakeDesktops;
+      "kiosk-user" = cfg.reboot.kioskUser;
+      "allowed-url-prefixes" = cfg.release.allowedUrlPrefixes;
+    };
+    ui = {
+      "reminder-interval" = cfg.ui.reminderInterval;
+      "product-name" = cfg.ui.productName;
+    };
+    # Derived from the computer configuration (not from the policy settings)
+    system = {
+      "esp-path" = cfg.boot.espPath;
+      "boot-loader" = loader;
+      "tpm-check" = tpmCheck;
+    }
+    // lib.optionalAttrs (tpmCheck == "pcrlock") {
+      "pcrlock-dir" = toString config.boot.lanzaboote.measuredBoot.pcrlockDirectory;
+      "pcrlock-policy" = toString config.boot.lanzaboote.measuredBoot.pcrlockPolicy;
+      "pcrlock-unit" = cfg.boot.pcrlockUnit;
+    };
+  };
+
+  releaseJson = json.generate "release.json" (
+    lib.filterAttrs (_: v: v != null && v != [ ]) {
+      inherit (cfg.release)
+        version
+        notes
+        detailsUrl
+        maxDeferral
+        ;
+    }
+  );
+
+  # Same pattern as the daemon (release.rs, LINK_RE), case-insensitive
+  linkPattern = ".*(([hH][tT][tT][pP][sS]?|[fF][tT][pP])://|[wW][wW][wW][0-9]{0,3}[.]|([a-zA-Z0-9-]+[.])+[a-zA-Z]{2,4}/).*";
+  hasPrefixIn = url: lib.any (p: lib.hasPrefix p url) cfg.release.allowedUrlPrefixes;
+
+  # Desktop wake-up at the end of active hours (20:00 without active hours)
+  wakeHour =
+    if
+      cfg.reboot.activeHours.end == null || cfg.reboot.activeHours.end == cfg.reboot.activeHours.start
+    then
+      20
+    else
+      lib.mod cfg.reboot.activeHours.end 24;
+  wakeEnabled = cfg.reboot.wakeDesktops && cfg.reboot.opportunistic.enable;
+in
+
+{
+  options.services.reprise = {
+    enable = lib.mkEnableOption "the reprised daemon (restart after an update)";
+    package = mkOption {
+      type = types.package;
+      default = pkgs.callPackage ../daemon.nix { };
+      defaultText = lib.literalExpression "pkgs.callPackage ./daemon.nix { }";
+      description = "Package `reprise`: daemon and support tool.";
+    };
+    gid =
+      opt (types.ints.between 1 65535) 902
+        "Fixed GID of the daemon group, used in the ESP mount: pick a free one (`getent group`). Checked at daemon start (`gid-shared`).";
+
+    boot = {
+      loader =
+        opt
+          (types.enum [
+            "auto"
+            "lanzaboote"
+            "systemd-boot"
+          ])
+          "auto"
+          "Boot loader. `auto`: lanzaboote if enabled, otherwise systemd-boot. GRUB and XBOOTLDR are not supported.";
+      tpmCheck =
+        opt
+          (types.enum [
+            "auto"
+            "pcrlock"
+            "none"
+          ])
+          "auto"
+          "TPM check before a restart. `auto`: `pcrlock` if `boot.lanzaboote.measuredBoot.enable`. systemd-boot: no check; disk bound to the TPM on generation-dependent PCRs -> keep `reboot.enforce = false`.";
+      pcrlockUnit =
+        opt (types.strMatching "^[A-Za-z0-9@_.-]+\\.service$") "systemd-pcrlock-make-policy.service"
+          "Unit that computes the pcrlock policy.";
+      espPath = mkOption {
+        type = types.strMatching "^/[^[:space:]]*$";
+        default = config.boot.loader.efi.efiSysMountPoint;
+        defaultText = lib.literalExpression "config.boot.loader.efi.efiSysMountPoint";
+        description = "Point de montage de l'ESP.";
+      };
+      espAccess =
+        opt types.bool true
+          "Adds `fmask=0137,dmask=0027,gid=<gid>` after the options of `fileSystems.<espPath>` (read-only for the daemon group). `fileSystems.<espPath>` must be declared; refused with `boot.initrd.secrets`.";
+    };
+
+    reboot = {
+      maxDeferral =
+        opt (types.nullOr (types.ints.between 3600 (60 * 86400))) (7 * 86400)
+          "Delay (s) before the forced restart, from the oldest pending generation, outside active hours. `null`: none.";
+      warningDelay =
+        opt (types.ints.between 60 14400) 900
+          "Notice (s) before any restart decided by the daemon.";
+      activeHours = {
+        start = opt (types.nullOr (
+          types.ints.between 0 23
+        )) 8 "Start of active hours (local time). `null` with `end`: none.";
+        end = opt (types.nullOr (types.ints.between 0 24)) 18 "End of active hours (excluded).";
+      };
+      allowUserSchedule = opt types.bool true "Scheduling by the user of the active local session.";
+      opportunistic = {
+        enable = opt types.bool true "Night restart of a computer without a session, outside active hours.";
+        randomDelay =
+          opt (types.ints.between 0 14400) 1800
+            "Random spread (s) of the night restart and of the wake-up.";
+      };
+      absenceGrace =
+        opt (types.ints.between 0 86400) 14400
+          "Grace period (s) after more than 24 h of sleep. 0: disabled.";
+      enforce =
+        opt types.bool true
+          "False: observation mode, no restart decided by the daemon (`would-reboot` logged).";
+      bootCheck =
+        opt types.bool true
+          "Bootability check before a restart (disable only for troubleshooting).";
+      wakeDesktops = opt types.bool true "Wake desktops for the night restart; never laptops.";
+      kioskUser =
+        opt (types.nullOr name) null
+          "Auto-login account of a kiosk (idle session: does not block at night).";
+    };
+
+    support = {
+      group =
+        opt (types.nullOr name) null
+          "Group allowed to run `reprisectl extend` and `reboot-soon`. `null`: nobody.";
+      maxExtension = opt (types.ints.between 0 (60 * 86400)) (
+        14 * 86400
+      ) "Maximum extension (s) after the deadline.";
+    };
+
+    ui = {
+      enable = opt types.bool false "Updates application in GNOME sessions.";
+      package = mkOption {
+        type = types.package;
+        default = pkgs.callPackage ../app.nix { };
+        defaultText = lib.literalExpression "pkgs.callPackage ./app.nix { }";
+        description = "Package `reprise-gtk`: the Updates application.";
+      };
+      reminderInterval =
+        opt (types.ints.between 300 86400) 3600
+          "Interval (s) of the reminders within 24 h and during the grace period.";
+      productName = mkOption {
+        type = types.strMatching "^[[:print:]]{0,40}$";
+        default = config.system.nixos.distroName;
+        defaultText = lib.literalExpression "config.system.nixos.distroName";
+        description = "Name shown before versions.";
+      };
+      lockNotifications =
+        opt types.bool true
+          "Application notifications locked (dconf database of the `user` profile).";
+    };
+
+    release = {
+      version = opt (types.nullOr (
+        types.strMatching "^[A-Za-z0-9.-]{1,32}$"
+      )) null "Displayed version; what's new is announced only when it changes (change it with `notes`).";
+      notes = opt (types.addCheck (types.listOf (types.strMatching "^.{1,300}$")) (
+        l: builtins.length l <= 5
+      )) [ ] "What's new (5 at most, plain text, 300 bytes each, no link).";
+      detailsUrl = opt (types.nullOr (
+        types.strMatching "^https://[^[:space:]]{1,504}$"
+      )) null "\"Learn more\" link (an allowed prefix is required).";
+      maxDeferral = opt (types.nullOr (
+        types.ints.between 3600 (60 * 86400)
+      )) null "Shortened deadline (s) of a security update.";
+      allowedUrlPrefixes = opt (types.listOf (
+        types.strMatching "^https://[^[:space:]]+/$"
+      )) [ ] "Allowed prefixes for `detailsUrl` (also checked by the daemon).";
+    };
+  };
+
+  config = mkMerge [
+    (mkIf cfg.enable (mkMerge [
+      {
+        # Time zone may be set outside Nix (timedatectl): warning, not refusal
+        warnings =
+          lib.optional (config.time.timeZone == null)
+            "services.reprise: time.timeZone is not set; without /etc/localtime, active hours are computed in UTC (event tz-fallback).";
+        assertions = [
+          {
+            assertion = loader != null;
+            message = "services.reprise: unsupported boot loader (systemd-boot or lanzaboote required, detection by bootctl).";
+          }
+          {
+            assertion = !cfg.boot.espAccess || config.boot.initrd.secrets == { };
+            message = "services.reprise.boot.espAccess: an ESP readable by the daemon would expose the secrets of boot.initrd.secrets (added to the initrds on the ESP). Remove these secrets, or set boot.espAccess = false and make the ESP readable another way.";
+          }
+          {
+            assertion =
+              loader != "systemd-boot" || (config.boot.loader.systemd-boot.xbootldrMountPoint or null) == null;
+            message = "services.reprise: systemd-boot with an XBOOTLDR partition is not supported (entries and kernels outside the ESP).";
+          }
+          {
+            assertion = lib.versionAtLeast config.systemd.package.version "262";
+            message = "services.reprise: systemd 262 or later required (logind behavior and bootctl JSON output checked on 262.2).";
+          }
+          {
+            assertion = tpmCheck != "pcrlock" || loader == "lanzaboote";
+            message = "services.reprise.boot.tpmCheck = \"pcrlock\" exige lanzaboote.";
+          }
+          {
+            assertion = cfg.release.notes == [ ] || cfg.release.version != null;
+            message = "services.reprise.release.version is required as soon as notes are declared (what's new is announced only when the version changes).";
+          }
+          {
+            # GNOME Shell makes links in notification bodies clickable (Util.findUrls):
+            # a link in a note would bypass the allowed prefixes
+            assertion = lib.all (n: builtins.match linkPattern n == null) cfg.release.notes;
+            message = "services.reprise.release.notes: no link in the notes (web address, www., domain/path); use release.detailsUrl.";
+          }
+          {
+            assertion = cfg.release.detailsUrl == null || hasPrefixIn cfg.release.detailsUrl;
+            message = "services.reprise.release.detailsUrl must start with one of the prefixes of release.allowedUrlPrefixes.";
+          }
+          {
+            assertion = cfg.release.maxDeferral == null || cfg.release.maxDeferral > cfg.reboot.warningDelay;
+            message = "services.reprise.release.maxDeferral must be greater than reboot.warningDelay.";
+          }
+          {
+            assertion = cfg.reboot.maxDeferral == null || cfg.reboot.warningDelay < cfg.reboot.maxDeferral;
+            message = "services.reprise.reboot.warningDelay must be lower than maxDeferral.";
+          }
+          {
+            assertion =
+              (cfg.reboot.activeHours.start == null) == (cfg.reboot.activeHours.end == null)
+              && (
+                cfg.reboot.activeHours.start == null || cfg.reboot.activeHours.start <= cfg.reboot.activeHours.end
+              );
+            message = "services.reprise.reboot.activeHours: start and end together, start <= end (night hours not supported).";
+          }
+        ];
+
+        # Release file of the generation (read by the daemon in the store)
+        environment.etc."reprise/release.json".source = releaseJson;
+        # Daemon settings: a single file, generated from the typed options
+        environment.etc."reprise/config.json".source = configJson;
+
+        environment.systemPackages = [ cfg.package ];
+        services.dbus.packages = [ cfg.package ];
+        security.polkit.enable = true;
+
+        # Event catalogs, English and French (journalctl -x): the systemd of nixpkgs only reads
+        # its own directory, /etc/systemd/catalog and /run/systemd/catalog; the database is
+        # rebuilt here.
+        environment.etc."systemd/catalog/reprise.catalog".source =
+          "${cfg.package}/lib/systemd/catalog/reprise.catalog";
+        environment.etc."systemd/catalog/reprise.fr.catalog".source =
+          "${cfg.package}/lib/systemd/catalog/reprise.fr.catalog";
+        systemd.services.reprise-catalog = {
+          description = "Event catalog of Reprise (journalctl -x)";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "systemd-journald.service" ];
+          restartTriggers = [
+            "${cfg.package}/lib/systemd/catalog/reprise.catalog"
+            "${cfg.package}/lib/systemd/catalog/reprise.fr.catalog"
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${config.systemd.package}/bin/journalctl --update-catalog";
+          };
+        };
+
+        users.groups.${user}.gid = cfg.gid;
+        users.users.${user} = {
+          isSystemUser = true;
+          group = user;
+          description = "Reprise daemon";
+        };
+
+        # ESP readable (never writable) by the daemon group, after the existing options
+        fileSystems = mkIf cfg.boot.espAccess {
+          ${cfg.boot.espPath}.options = lib.mkAfter [
+            "fmask=0137"
+            "dmask=0027"
+            "gid=${toString cfg.gid}"
+          ];
+        };
+
+        # Daemon permissions: restart, delay inhibitors, wake-up timer. Nothing else.
+        # Support: the manage action is granted to the declared group only.
+        security.polkit.extraConfig = ''
+          polkit.addRule(function (action, subject) {
+            if (subject.user != "${user}") {
+              return polkit.Result.NOT_HANDLED;
+            }
+            if (action.id == "org.freedesktop.login1.reboot" ||
+                action.id == "org.freedesktop.login1.reboot-multiple-sessions" ||
+                action.id == "org.freedesktop.login1.inhibit-delay-sleep" ||
+                action.id == "org.freedesktop.login1.inhibit-delay-shutdown") {
+              return polkit.Result.YES;
+            }
+        ''
+        + optionalString wakeEnabled ''
+          // Wake-up timer only, start and stop verbs only
+          if (action.id == "org.freedesktop.systemd1.manage-units" &&
+              action.lookup("unit") == "reprise-wake.timer" &&
+              (action.lookup("verb") == "start" || action.lookup("verb") == "stop")) {
+            return polkit.Result.YES;
+          }
+        ''
+        + ''
+            return polkit.Result.NOT_HANDLED;
+          });
+        ''
+        + optionalString (cfg.support.group != null) ''
+          polkit.addRule(function (action, subject) {
+            if (action.id == "fr.giubai.reprise.manage" &&
+                subject.isInGroup(${builtins.toJSON cfg.support.group})) {
+              return polkit.Result.YES;
+            }
+            return polkit.Result.NOT_HANDLED;
+          });
+        '';
+
+        systemd.services.reprised = {
+          description = "Restart after a system update";
+          wantedBy = [ "multi-user.target" ];
+          after = [
+            "dbus.service"
+            "systemd-logind.service"
+          ];
+          restartTriggers = [ configJson ];
+          startLimitIntervalSec = 0;
+          environment = {
+            REPRISE_BOOTCTL = "${config.systemd.package}/bin/bootctl";
+          };
+          serviceConfig = {
+            Type = "dbus";
+            BusName = "fr.giubai.Reprise1";
+            User = user;
+            Group = user;
+            ExecStart = "${cfg.package}/libexec/reprised";
+            WorkingDirectory = "/";
+            Restart = "always";
+            RestartSec = 5;
+            RestartSteps = 10;
+            RestartMaxDelaySec = "10min";
+            WatchdogSec = "2min";
+            NotifyAccess = "main";
+
+            StateDirectory = "reprise";
+            StateDirectoryMode = "0700";
+            UMask = "0077";
+
+            ProtectSystem = "strict";
+            ProtectHome = true;
+            PrivateTmp = true;
+            PrivateDevices = true;
+            NoNewPrivileges = true;
+            CapabilityBoundingSet = [ "" ];
+            AmbientCapabilities = [ "" ];
+            ProtectKernelTunables = true;
+            ProtectKernelModules = true;
+            ProtectKernelLogs = true;
+            ProtectControlGroups = true;
+            ProtectClock = true;
+            ProtectHostname = true;
+            RestrictNamespaces = true;
+            RestrictRealtime = true;
+            RestrictSUIDSGID = true;
+            LockPersonality = true;
+            MemoryDenyWriteExecute = true;
+            RestrictAddressFamilies = [ "AF_UNIX" ];
+            PrivateNetwork = true;
+            ProtectProc = "invisible";
+            PrivateIPC = true;
+            RemoveIPC = true;
+            SystemCallArchitectures = "native";
+            # Filtered call: EPERM error handled by the daemon, instead of killing it
+            SystemCallErrorNumber = "EPERM";
+            # "~@resources": to check in a VM with the asynchronous runtime (tokio)
+            SystemCallFilter = [
+              "@system-service"
+              "~@privileged @resources"
+            ];
+            MemoryMax = "64M";
+            TasksMax = 32;
+            SyslogIdentifier = "reprised";
+          };
+        };
+      }
+
+      # Static timer (no wantedBy), started and stopped by the daemon when an update is pending
+      # on a desktop. It wakes the computer up; its service does nothing: the night restart is
+      # decided by the daemon (§3.7, §3.13).
+      (mkIf wakeEnabled {
+        systemd.timers.reprise-wake = {
+          description = "Desktop wake-up for the night restart after an update";
+          timerConfig = {
+            OnCalendar = "*-*-* ${lib.fixedWidthNumber 2 wakeHour}:00:00";
+            RandomizedDelaySec = cfg.reboot.opportunistic.randomDelay;
+            WakeSystem = true;
+            Persistent = false;
+            AccuracySec = "1min";
+          };
+        };
+        systemd.services.reprise-wake = {
+          description = "Desktop wake-up (no action)";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.coreutils}/bin/true";
+            DynamicUser = true;
+            PrivateNetwork = true;
+          };
+        };
+      })
+    ]))
+
+    (mkIf cfg.ui.enable (mkMerge [
+      {
+        assertions = [
+          {
+            assertion = cfg.enable;
+            message = "services.reprise.ui.enable exige services.reprise.enable.";
+          }
+          {
+            assertion = lib.versionAtLeast pkgs.libadwaita.version "1.5";
+            message = "services.reprise.ui: libadwaita 1.5 or later required (Adw.Dialog).";
+          }
+        ];
+        environment.systemPackages = [ cfg.ui.package ];
+        services.dbus.packages = [ cfg.ui.package ];
+      }
+
+      # Notifications that cannot be disabled. Path = canonical GNOME Shell identifier
+      # (messageTray.js, _canonicalizeId).
+      (mkIf cfg.ui.lockNotifications {
+        programs.dconf = {
+          enable = true;
+          profiles.user.databases = [
+            {
+              lockAll = true;
+              settings."org/gnome/desktop/notifications/application/fr-giubai-reprise" = {
+                enable = true;
+                show-banners = true;
+              };
+            }
+          ];
+        };
+      })
+    ]))
+  ];
+}

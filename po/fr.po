@@ -1,0 +1,440 @@
+# French translation of Reprise.
+# Copyright (C) 2026 Anthony Bailly
+# This file is distributed under the same license as the reprise package (MIT).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: reprise 0.2.0\n"
+"Report-Msgid-Bugs-To: https://github.com/giubai-git/reprise/issues\n"
+"POT-Creation-Date: 2026-12-14 07:40+0000\n"
+"PO-Revision-Date: 2026-12-14 00:00+0100\n"
+"Last-Translator: Anthony Bailly\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: reprise/app/main.py:189
+#, python-brace-format
+msgid "Restart failed: {error}"
+msgstr "Redémarrage impossible : {error}"
+
+#: reprise/app/notify.py:57
+msgid "Restart"
+msgstr "Redémarrer"
+
+#: reprise/app/notify.py:59 reprise/app/window.py:253
+msgid "Schedule"
+msgstr "Planifier"
+
+#: reprise/app/notify.py:61 reprise/app/window.py:95
+msgid "Learn more"
+msgstr "En savoir plus"
+
+#: reprise/app/notify.py:75 reprise/app/tray.py:133 reprise/app/tray.py:150
+#: reprise/app/window.py:81
+msgid "Restart now"
+msgstr "Redémarrer maintenant"
+
+#: reprise/app/notify.py:116
+msgid "Change"
+msgstr "Modifier"
+
+#: reprise/app/notify.py:140
+msgid "Show"
+msgstr "Voir"
+
+#: reprise/app/notify.py:163
+msgid "Later"
+msgstr "Plus tard"
+
+#. Translators: "3 new features: note 1 · note 2 …"
+#: reprise/app/notify.py:187
+#, python-brace-format
+msgid "{count}: {notes}"
+msgstr "{count} : {notes}"
+
+#: reprise/app/notify.py:190
+msgid "Show what's new"
+msgstr "Voir les nouveautés"
+
+#: reprise/app/tray.py:128
+msgid "Open Updates"
+msgstr "Ouvrir Mises à jour"
+
+#: reprise/app/tray.py:130
+msgid "Update suspended"
+msgstr "Mise à jour suspendue"
+
+#: reprise/app/tray.py:152 reprise/app/window.py:84
+msgid "Schedule…"
+msgstr "Planifier…"
+
+#: reprise/app/window.py:86
+msgid "Cancel schedule"
+msgstr "Annuler la planification"
+
+#: reprise/app/window.py:94
+msgid "What's new"
+msgstr "Nouveautés"
+
+#: reprise/app/window.py:102
+msgid "Active hours"
+msgstr "Heures d'activité"
+
+#: reprise/app/window.py:102
+msgid "Set by the IT department"
+msgstr "Définies par le service informatique"
+
+#: reprise/app/window.py:106 reprise/app/window.py:194
+msgid "Update history"
+msgstr "Historique des mises à jour"
+
+#: reprise/app/window.py:180
+msgid "No update recorded"
+msgstr "Aucune mise à jour enregistrée"
+
+#: reprise/app/window.py:201
+msgid "Schedule the restart"
+msgstr "Planifier le redémarrage"
+
+#: reprise/app/window.py:214
+#, python-brace-format
+msgid "At the latest {when}."
+msgstr "Au plus tard {when}."
+
+#: reprise/app/window.py:238 reprise/app/window.py:243
+msgid "Day"
+msgstr "Jour"
+
+#: reprise/app/window.py:238
+msgid "Hour"
+msgstr "Heure"
+
+#: reprise/app/window.py:238
+msgid "Minutes"
+msgstr "Minutes"
+
+#: reprise/app/window.py:244
+msgid "Time"
+msgstr "Heure"
+
+#: reprise/app/window.py:251
+msgid "Cancel"
+msgstr "Annuler"
+
+#: reprise/app/window.py:276
+msgid "In 1 hour"
+msgstr "Dans 1 heure"
+
+#: reprise/app/window.py:277
+#, python-brace-format
+msgid "Tonight {time}"
+msgstr "Ce soir {time}"
+
+#: reprise/app/window.py:278
+msgid "Tomorrow 12:30"
+msgstr "Demain 12:30"
+
+#: reprise/common/text.py:16
+msgid "Monday"
+msgstr "lundi"
+
+#: reprise/common/text.py:16
+msgid "Tuesday"
+msgstr "mardi"
+
+#: reprise/common/text.py:16
+msgid "Wednesday"
+msgstr "mercredi"
+
+#: reprise/common/text.py:16
+msgid "Thursday"
+msgstr "jeudi"
+
+#: reprise/common/text.py:16
+msgid "Friday"
+msgstr "vendredi"
+
+#: reprise/common/text.py:16
+msgid "Saturday"
+msgstr "samedi"
+
+#: reprise/common/text.py:16
+msgid "Sunday"
+msgstr "dimanche"
+
+#: reprise/common/text.py:21
+msgid "January"
+msgstr "janvier"
+
+#: reprise/common/text.py:22
+msgid "February"
+msgstr "février"
+
+#: reprise/common/text.py:23
+msgid "March"
+msgstr "mars"
+
+#: reprise/common/text.py:24
+msgid "April"
+msgstr "avril"
+
+#: reprise/common/text.py:25
+msgid "May"
+msgstr "mai"
+
+#: reprise/common/text.py:26
+msgid "June"
+msgstr "juin"
+
+#: reprise/common/text.py:27
+msgid "July"
+msgstr "juillet"
+
+#: reprise/common/text.py:28
+msgid "August"
+msgstr "août"
+
+#: reprise/common/text.py:29
+msgid "September"
+msgstr "septembre"
+
+#: reprise/common/text.py:30
+msgid "October"
+msgstr "octobre"
+
+#: reprise/common/text.py:31
+msgid "November"
+msgstr "novembre"
+
+#: reprise/common/text.py:32
+msgid "December"
+msgstr "décembre"
+
+#: reprise/common/text.py:50
+msgid "today"
+msgstr "aujourd'hui"
+
+#: reprise/common/text.py:52
+msgid "tomorrow"
+msgstr "demain"
+
+#. Translators: weekday, day number and month, e.g. "Thursday, December 18"
+#: reprise/common/text.py:54
+#, python-brace-format
+msgid "{weekday}, {month} {day}"
+msgstr "{weekday} {day} {month}"
+
+#: reprise/common/text.py:59
+#, python-brace-format
+msgid "{day} at {time}"
+msgstr "{day} à {time}"
+
+#: reprise/common/text.py:67
+#, python-brace-format
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} jour"
+msgstr[1] "{n} jours"
+
+#: reprise/common/text.py:70
+#, python-brace-format
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} heure"
+msgstr[1] "{n} heures"
+
+#: reprise/common/text.py:72
+#, python-brace-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minute"
+msgstr[1] "{n} minutes"
+
+#: reprise/common/text.py:76
+#, python-brace-format
+msgid "{n} new feature"
+msgid_plural "{n} new features"
+msgstr[0] "{n} nouveauté"
+msgstr[1] "{n} nouveautés"
+
+#. Translators: strftime format of a history entry
+#: reprise/common/text.py:82
+msgid "%Y-%m-%d %H:%M"
+msgstr "%d/%m/%Y %H:%M"
+
+#. Translators: active hours range, e.g. "8:00 – 18:00"
+#: reprise/common/text.py:87
+#, python-brace-format
+msgid "{start}:00 – {end}:00"
+msgstr "{start} h – {end} h"
+
+#: reprise/common/text.py:87
+msgid "None"
+msgstr "Aucune"
+
+#: reprise/common/text.py:92
+msgid "Updates"
+msgstr "Mises à jour"
+
+#: reprise/common/text.py:96
+msgid "Restart required"
+msgstr "Redémarrage nécessaire"
+
+#: reprise/common/text.py:100
+msgid "Security update"
+msgstr "Mise à jour de sécurité"
+
+#: reprise/common/text.py:104
+msgid "Your computer is up to date"
+msgstr "Votre poste est à jour"
+
+#: reprise/common/text.py:108
+msgid "Automatic restart suspended"
+msgstr "Redémarrage automatique suspendu"
+
+#: reprise/common/text.py:112
+msgid "Overdue update"
+msgstr "Mise à jour en retard"
+
+#: reprise/common/text.py:116
+msgid "The update is waiting for an intervention. Contact support."
+msgstr "La mise à jour attend une intervention. Contactez le support."
+
+#: reprise/common/text.py:120
+msgid "Restarting into the new version failed. Contact support."
+msgstr ""
+"Le redémarrage vers la nouvelle version a échoué. Contactez le support."
+
+#: reprise/common/text.py:124
+msgid "An update is installed."
+msgstr "Une mise à jour est installée."
+
+#: reprise/common/text.py:128
+msgid "Restart your computer to finish the update."
+msgstr "Redémarrez votre poste pour terminer la mise à jour."
+
+#: reprise/common/text.py:132
+#, python-brace-format
+msgid "Restart in {duration}. Save your work."
+msgstr "Redémarrage dans {duration} — enregistrez votre travail."
+
+#: reprise/common/text.py:136
+#, python-brace-format
+msgid "Restart postponed to {time}."
+msgstr "Redémarrage reporté à {time}."
+
+#: reprise/common/text.py:140 reprise/common/text.py:177
+#, python-brace-format
+msgid "Restart scheduled {when}."
+msgstr "Redémarrage planifié {when}."
+
+#: reprise/common/text.py:144
+#, python-brace-format
+msgid "A new update will be applied at the restart scheduled {when}."
+msgstr ""
+"Une nouvelle mise à jour sera appliquée au redémarrage planifié {when}."
+
+#: reprise/common/text.py:148
+#, python-brace-format
+msgid "Your computer will restart {when}."
+msgstr "Votre poste redémarrera {when}."
+
+#: reprise/common/text.py:153
+msgid ""
+"You can also shut down your computer at the end of the day: the update will "
+"apply at the next start."
+msgstr ""
+"Vous pouvez aussi éteindre votre poste en fin de journée : la mise à jour "
+"s'appliquera au prochain démarrage."
+
+#: reprise/common/text.py:157
+msgid "Shutting down at the end of the day also works."
+msgstr "Éteindre le poste en fin de journée suffit aussi."
+
+#: reprise/common/text.py:167
+#, python-brace-format
+msgid "{product_version} is installed."
+msgstr "{product_version} est installé."
+
+#: reprise/common/text.py:175
+#, python-brace-format
+msgid "Restart recommended before {when}."
+msgstr "Redémarrage recommandé avant {when}."
+
+#: reprise/common/text.py:178
+#, python-brace-format
+msgid "Automatic restart {when} (in {duration})."
+msgstr "Redémarrage automatique {when} (dans {duration})."
+
+#: reprise/common/text.py:183
+#, python-brace-format
+msgid "Restart scheduled {when}"
+msgstr "Redémarrage planifié {when}"
+
+#: reprise/common/text.py:183
+#, python-brace-format
+msgid "Automatic restart {when}"
+msgstr "Redémarrage automatique {when}"
+
+#: reprise/common/text.py:187
+#, python-brace-format
+msgid "Restart recommended before {when}"
+msgstr "Redémarrage recommandé avant {when}"
+
+#: reprise/common/text.py:191
+#, python-brace-format
+msgid "Restart in {duration}"
+msgstr "Redémarrage dans {duration}"
+
+#: reprise/common/text.py:195
+#, python-brace-format
+msgid "Overdue update: restart at {time}"
+msgstr "Mise à jour en retard — redémarrage à {time}"
+
+#: reprise/common/text.py:200
+msgid "manual restart"
+msgstr "redémarrage manuel"
+
+#: reprise/common/text.py:201
+msgid "deadline"
+msgstr "échéance"
+
+#: reprise/common/text.py:202
+msgid "scheduled"
+msgstr "planifié"
+
+#: reprise/common/text.py:203
+msgid "night restart"
+msgstr "redémarrage de nuit"
+
+#: reprise/common/text.py:204
+msgid "support"
+msgstr "support"
+
+#: reprise/common/text.py:211
+msgid "Too many requests: try again in a minute."
+msgstr "Trop de demandes : réessayez dans une minute."
+
+#: reprise/common/text.py:212
+msgid "Scheduling is disabled on this computer."
+msgstr "La planification est désactivée sur ce poste."
+
+#: reprise/common/text.py:213
+msgid "Scheduling is reserved for the active local session."
+msgstr "Planification réservée à la session locale active."
+
+#: reprise/common/text.py:214
+msgid "Another session is open on this computer."
+msgstr "Une autre session est ouverte sur ce poste."
+
+#: reprise/common/text.py:215
+msgid "No pending update."
+msgstr "Aucune mise à jour en attente."
+
+#: reprise/common/text.py:216
+msgid "Time outside the allowed range."
+msgstr "Heure en dehors de la plage autorisée."

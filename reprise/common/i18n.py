@@ -1,0 +1,43 @@
+"""Translations (gettext domain "reprise"): English source strings, French in po/fr.po.
+
+The language follows the session locale (LANGUAGE, LC_ALL, LC_MESSAGES, LANG). Catalogs are
+looked up in REPRISE_LOCALEDIR, then in <prefix>/share/locale next to the installed package.
+"""
+
+from __future__ import annotations
+
+import gettext
+import os
+from pathlib import Path
+
+DOMAIN = "reprise"
+
+
+def _localedir() -> str | None:
+    env = os.environ.get("REPRISE_LOCALEDIR")
+    if env:
+        return env
+    # <prefix>/lib/pythonX.Y/site-packages/reprise/common/i18n.py -> <prefix>/share/locale
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 5:
+        candidate = parents[5] / "share" / "locale"
+        if candidate.is_dir():
+            return str(candidate)
+    return None
+
+
+_catalog: gettext.NullTranslations = gettext.translation(DOMAIN, _localedir(), fallback=True)
+
+
+def use(languages: list[str] | None = None, localedir: str | None = None) -> None:
+    """Select the catalog again (tests, or after a locale change)."""
+    global _catalog
+    _catalog = gettext.translation(DOMAIN, localedir or _localedir(), languages=languages, fallback=True)
+
+
+def _(message: str) -> str:
+    return _catalog.gettext(message)
+
+
+def ngettext(singular: str, plural: str, n: int) -> str:
+    return _catalog.ngettext(singular, plural, n)

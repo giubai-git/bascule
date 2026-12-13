@@ -1,0 +1,231 @@
+"""Updates application: windowless session service, notifications, window."""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from typing import Any
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+from ..common import text  # noqa: E402
+from ..common.i18n import _  # noqa: E402
+from . import notify, session  # noqa: E402
+from .client import Client  # noqa: E402
+
+APP_ID = "fr.giubai.Reprise"
+STATE_FILE = os.path.join(GLib.get_user_state_dir(), "reprise", "last-version")
+PRIORITIES = {
+    "normal": Gio.NotificationPriority.NORMAL,
+    "high": Gio.NotificationPriority.HIGH,
+    "urgent": Gio.NotificationPriority.URGENT,
+}
+
+
+class App(Adw.Application):
+    def __init__(self) -> None:
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.client: Client | None = None
+        self.window: Any = None
+        self.tz = session.local_tz()
+        self.memory = notify.Memory()
+        self.timer = 0
+        self.snapshot: dict[str, Any] = {}
+        self.booted_version = ""
+        self.tray: Any = None
+        self.tray_timer = 0
+        for name, cb in (
+            ("restart", self._restart),
+            ("schedule", self._schedule),
+            ("show", lambda *_args: self.present()),
+            ("details", self._details),
+            ("cancel-schedule", self._cancel),
+            ("later", lambda *_args: None),
+        ):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", cb)
+            self.add_action(action)
+
+    # ------------------------------------------------------------ life cycle
+
+    def do_startup(self) -> None:
+        Adw.Application.do_startup(self)
+        if os.environ.get("REPRISE_SKIP_SESSION_CHECK") != "1" and session.graphical_session_class() != "user":
+            # Login screen or session without the "user" class: nothing to do
+            GLib.idle_add(self.quit)
+            return
+        self.hold()  # keeps running without a window (session service)
+        try:
+            self.client = Client(self._on_change)
+        except GLib.Error:
+            self.client = None
+            return
+        try:
+            from .tray import Tray
+
+            self.tray = Tray(self._tray_action, os.environ.get("REPRISE_ICON_PATH", ""))
+        except GLib.Error:
+            self.tray = None  # session bus unavailable: notifications only
+        self._on_change()
+        self._announce_up_to_date()
+
+    def do_activate(self) -> None:
+        self.present()
+
+    def present(self) -> None:
+        if self.client is None:
+            return
+        if self.window is None:
+            from .window import MainWindow
+
+            self.window = MainWindow(self)
+            self.window.connect("close-request", self._on_close)
+        self.window.refresh(self.snapshot, self.tz, self.booted_version)
+        self.window.present()
+
+    def _on_close(self, *_args: Any) -> bool:
+        self.window = None
+        return False
+
+    def window_toast(self, message: str) -> None:
+        if self.window is not None:
+            self.window.toast(message)
+
+    # ------------------------------------------------------------ state and notifications
+
+    def _on_change(self) -> None:
+        assert self.client is not None
+        self.tz = session.local_tz()
+        self.snapshot = self.client.snapshot() if self.client.available else {"Pending": False, "Phase": "none"}
+        if self.window is not None:
+            self.window.refresh(self.snapshot, self.tz, self.booted_version)
+        self._update_tray()
+        self._run_plan()
+
+    def _update_tray(self) -> bool:
+        if self.tray is None:
+            return False
+        from .tray import tray_state
+
+        self.tray.update(tray_state(self.snapshot, int(time.time()), self.tz))
+        urgent = self.snapshot.get("Phase") == "urgent"
+        if urgent and not self.tray_timer:
+            self.tray_timer = GLib.timeout_add_seconds(60, self._tray_tick)  # "in N min" tooltip
+        return False
+
+    def _tray_tick(self) -> bool:
+        if self.snapshot.get("Phase") != "urgent":
+            self.tray_timer = 0
+            return False
+        self._update_tray()
+        return True
+
+    def _tray_action(self, action: str) -> None:
+        name = action.removeprefix("app.")
+        if self.lookup_action(name) is not None:
+            self.activate_action(name, None)
+
+    def _run_plan(self) -> bool:
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+        now = int(time.time())
+        plan = notify.plan(self.snapshot, self.memory, now, self.tz)
+        for nid in plan.withdraw:
+            self.withdraw_notification(nid)
+        for n in plan.send:
+            self._send(n)
+        if plan.wake_at and plan.wake_at > now:
+            self.timer = GLib.timeout_add_seconds(min(plan.wake_at - now, 24 * 3600), self._on_timer)
+        return False
+
+    def _on_timer(self) -> bool:
+        self.timer = 0
+        self._run_plan()
+        return False
+
+    def _send(self, n: notify.Notice) -> None:
+        note = Gio.Notification.new(n.title)
+        note.set_body(n.body)
+        note.set_priority(PRIORITIES[n.priority])
+        note.set_default_action("app.show")
+        for label, action in n.buttons:
+            note.add_button(label, action)
+        self.send_notification(n.id, note)
+
+    def _announce_up_to_date(self) -> None:
+        assert self.client is not None
+        entries = self.client.history()
+        if entries:
+            self.booted_version = str(entries[-1].get("version", ""))
+        try:
+            with open(STATE_FILE) as f:
+                last: str | None = f.read().strip()
+        except OSError:
+            last = None
+        notice, record = notify.up_to_date(entries, last)
+        if notice is not None:
+            self._send(notice)
+        if record is not None:
+            try:
+                os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+                with open(STATE_FILE, "w") as f:
+                    f.write(record + "\n")
+            except OSError:
+                pass
+
+    # ------------------------------------------------------------ actions
+
+    def _restart(self, *_args: Any) -> None:
+        def done(bus: Gio.DBusConnection, res: Gio.AsyncResult) -> None:
+            try:
+                bus.call_finish(res)
+            except GLib.Error as e:
+                self.window_toast(_("Restart failed: {error}").format(error=e.message))
+
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call(
+            "org.gnome.SessionManager",
+            "/org/gnome/SessionManager",
+            "org.gnome.SessionManager",
+            "Reboot",
+            None,
+            None,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+            done,
+        )
+
+    def _schedule(self, *_args: Any) -> None:
+        self.present()
+        window = tuple(self.snapshot.get("ScheduleWindow", (0, 0)))
+        if window == (0, 0):
+            return  # scheduling impossible: the window is enough
+        from .window import ScheduleDialog
+
+        _start, end = tuple(self.snapshot.get("ActiveHours", (8, 18)))
+        ScheduleDialog(self, window, end if end else 18).present(self.window)
+
+    def _cancel(self, *_args: Any) -> None:
+        if self.client:
+            self.client.cancel_schedule(lambda err: self.window_toast(err) if err else None)
+
+    def _details(self, *_args: Any) -> None:
+        url = str((self.snapshot.get("Release") or {}).get("detailsUrl", ""))
+        if url.startswith("https://"):  # already validated by the daemon (allowed prefixes)
+            Gtk.UriLauncher.new(url).launch(self.window, None, None, None)
+
+
+def main() -> int:
+    GLib.set_application_name(text.app_title())
+    return int(App().run(sys.argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

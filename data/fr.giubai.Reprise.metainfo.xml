@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>fr.giubai.Reprise</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Updates</name>
+  <name xml:lang="fr">Mises à jour</name>
+  <summary>Restart after a system update</summary>
+  <summary xml:lang="fr">Redémarrage après mise à jour du système</summary>
+  <description>
+    <p>Shows that a new system version is installed, presents what's new,
+    lets you schedule the restart and lists past updates.</p>
+    <p xml:lang="fr">Indique qu'une nouvelle version du système est installée, présente ses nouveautés,
+    permet de planifier le redémarrage et affiche l'historique des mises à jour.</p>
+    <p>Front end of Reprise for NixOS, in English and French.</p>
+    <p xml:lang="fr">Interface de Reprise pour NixOS, en anglais et en français.</p>
+  </description>
+  <keywords>
+    <keyword>Reprise</keyword>
+    <keyword>NixOS</keyword>
+  </keywords>
+  <url type="homepage">https://github.com/giubai-git/reprise</url>
+  <developer id="fr.giubai">
+    <name>Anthony Bailly</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <launchable type="desktop-id">fr.giubai.Reprise.desktop</launchable>
+  <releases>
+    <release version="0.2.0" date="2026-12-14">
+      <description>
+        <p>Daemon rewritten in Rust; English interface with a French translation.</p>
+        <p xml:lang="fr">Démon réécrit en Rust ; interface en anglais avec traduction française.</p>
+      </description>
+      <url type="details">https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md</url>
+    </release>
+    <release version="0.1.0" date="2026-12-13"/>
+  </releases>
+  <languages>
+    <lang>en</lang>
+    <lang>fr</lang>
+  </languages>
+</component>

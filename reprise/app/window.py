@@ -1,0 +1,306 @@
+"""Updates window and scheduling dialog (GTK 4, libadwaita >= 1.5)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import time
+from typing import TYPE_CHECKING, Any
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gtk  # noqa: E402
+
+from ..common import text  # noqa: E402
+from ..common.i18n import _  # noqa: E402
+
+if TYPE_CHECKING:
+    from .main import App
+
+
+def _label(markup_free: str, css: str = "", wrap: bool = True) -> Gtk.Label:
+    lbl = Gtk.Label(label=markup_free, wrap=wrap, xalign=0, use_markup=False)
+    if css:
+        lbl.add_css_class(css)
+    return lbl
+
+
+def _product(s: dict[str, Any]) -> str:
+    """Product name shown before versions (daemon setting ui.product-name)."""
+    return str(s.get("UiSettings", {}).get("product-name", ""))
+
+
+class MainWindow(Adw.ApplicationWindow):
+    def __init__(self, app: App):
+        super().__init__(application=app, title=text.app_title(), default_width=640, default_height=640)
+        self.app = app
+        self.toasts = Adw.ToastOverlay()
+        self.nav = Adw.NavigationView()
+        self.toasts.set_child(self.nav)
+        self.set_content(self.toasts)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        scroll = Gtk.ScrolledWindow(vexpand=True)
+        clamp = Adw.Clamp(maximum_size=560)
+        self.box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=18,
+            margin_top=24,
+            margin_bottom=24,
+            margin_start=12,
+            margin_end=12,
+        )
+        clamp.set_child(self.box)
+        scroll.set_child(clamp)
+        toolbar.set_content(scroll)
+        self.nav.add(Adw.NavigationPage(title=text.app_title(), child=toolbar, tag="main"))
+
+        # Header (no Adw.StatusPage: its inner scrolled area would hide the buttons)
+        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        # Decorative: the title next to it says the same (hidden from screen readers)
+        self.icon = Gtk.Image(
+            icon_name="software-update-available-symbolic",
+            pixel_size=64,
+            accessible_role=Gtk.AccessibleRole.PRESENTATION,
+        )
+        self.icon.add_css_class("dim-label")
+        self.title = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+        self.title.add_css_class("title-1")
+        self.description = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, use_markup=False)
+        head.append(self.icon)
+        head.append(self.title)
+        head.append(self.description)
+        # "Shutting down is enough": the update also applies at the next start
+        self.hint = Gtk.Label(
+            label=text.text_shutdown_hint(), wrap=True, justify=Gtk.Justification.CENTER, use_markup=False
+        )
+        self.hint.add_css_class("dim-label")
+        self.hint.set_visible(False)
+        head.append(self.hint)
+        self.buttons = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        self.restart = Gtk.Button(label=_("Restart now"), action_name="app.restart")
+        self.restart.add_css_class("suggested-action")
+        self.restart.add_css_class("pill")
+        self.schedule = Gtk.Button(label=_("Schedule…"), action_name="app.schedule")
+        self.schedule.add_css_class("pill")
+        self.cancel = Gtk.Button(label=_("Cancel schedule"), action_name="app.cancel-schedule")
+        self.cancel.add_css_class("pill")
+        for b in (self.restart, self.schedule, self.cancel):
+            self.buttons.append(b)
+        self.buttons.set_margin_top(6)
+        head.append(self.buttons)
+        self.box.append(head)
+
+        self.notes = Adw.PreferencesGroup(title=_("What's new"))
+        self.details = Gtk.Button(label=_("Learn more"), action_name="app.details", valign=Gtk.Align.CENTER)
+        self.details.add_css_class("flat")
+        self.notes.set_header_suffix(self.details)
+        self.box.append(self.notes)
+        self._note_rows: list[Gtk.Widget] = []
+
+        info = Adw.PreferencesGroup()
+        self.hours = Adw.ActionRow(title=_("Active hours"), subtitle=_("Set by the IT department"))
+        self.hours_value = _label("", "dim-label", wrap=False)
+        self.hours.add_suffix(self.hours_value)
+        info.add(self.hours)
+        history = Adw.ActionRow(title=_("Update history"), activatable=True)
+        history.add_suffix(Gtk.Image(icon_name="go-next-symbolic", accessible_role=Gtk.AccessibleRole.PRESENTATION))
+        history.connect("activated", lambda *_: self.show_history())
+        info.add(history)
+        self.box.append(info)
+
+    # ------------------------------------------------------------ state
+
+    def refresh(self, s: dict[str, Any], tz: dt.tzinfo, booted_version: str) -> None:
+        now = int(time.time())
+        rel = s.get("Release", {}) or {}
+        phase, pending = s.get("Phase", "none"), bool(s.get("Pending"))
+        reboot_at, scheduled = int(s.get("RebootAt", 0)), int(s.get("Scheduled", 0))
+        window = tuple(s.get("ScheduleWindow", (0, 0)))
+
+        # Not in the urgent phase (no time left) nor suspended (booting into the target failed)
+        self.hint.set_visible(pending and phase == "normal")
+        if not pending:
+            self.icon.set_from_icon_name("emblem-ok-symbolic")
+            self.title.set_label(text.title_up_to_date())
+            self.description.set_label(text.product_version(_product(s), booted_version) if booted_version else "")
+            self.buttons.set_visible(False)
+        elif phase == "suspended":
+            self.icon.set_from_icon_name("software-update-available-symbolic")
+            self.title.set_label(text.title_suspended())
+            self.description.set_label(text.text_suspended())
+            self.buttons.set_visible(True)
+            self.restart.set_visible(s.get("BootCheck") != "target-boot-failed")
+            self.schedule.set_visible(False)
+            self.cancel.set_visible(False)
+        else:
+            urgent = phase == "urgent"
+            self.icon.set_from_icon_name(
+                "software-update-urgent-symbolic" if urgent else "software-update-available-symbolic"
+            )
+            self.title.set_label(text.title_security() if rel.get("security") else text.title_pending())
+            first = text.text_installed(str(rel.get("version", "")), bool(rel.get("announce")), _product(s))
+            second = (
+                text.text_deadline(reboot_at, now, tz, bool(s.get("Enforced", True)), bool(scheduled))
+                if reboot_at
+                else text.text_restart_to_finish()
+            )
+            self.description.set_label(f"{first}\n{second}")
+            self.buttons.set_visible(True)
+            self.restart.set_visible(True)
+            self.schedule.set_visible(window != (0, 0))
+            self.cancel.set_visible(bool(scheduled))
+
+        notes = list(rel.get("notes", [])) if pending and phase != "suspended" else []
+        for row in self._note_rows:
+            self.notes.remove(row)
+        self._note_rows = []
+        for note in notes:
+            row = Adw.ActionRow(title=note, use_markup=False, title_lines=0)
+            self.notes.add(row)
+            self._note_rows.append(row)
+        self.notes.set_visible(bool(notes))
+        self.details.set_visible(bool(rel.get("detailsUrl")))
+
+        start, end = tuple(s.get("ActiveHours", (0, 0)))
+        self.hours_value.set_label(text.active_hours(start, end))
+
+    def toast(self, message: str) -> None:
+        self.toasts.add_toast(Adw.Toast(title=message, use_markup=False))
+
+    # ------------------------------------------------------------ history
+
+    def show_history(self) -> None:
+        tz = self.app.tz
+        page_box = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup()
+        page_box.add(group)
+        entries = list(reversed(self.app.client.history())) if self.app.client else []
+        if not entries:
+            group.add(Adw.ActionRow(title=_("No update recorded")))
+        for e in entries:
+            date = text.date_time(int(e.get("time", 0)), tz)
+            row = Adw.ExpanderRow(
+                title=text.product_version(_product(self.app.snapshot), str(e.get("version") or "—")),
+                subtitle=f"{date} · {text.history_reason(str(e.get('reason')))}",
+                use_markup=False,
+            )
+            for note in e.get("notes", []):
+                row.add_row(Adw.ActionRow(title=str(note), use_markup=False, title_lines=0))
+            group.add(row)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        toolbar.set_content(page_box)
+        self.nav.push(Adw.NavigationPage(title=_("Update history"), child=toolbar))
+
+
+class ScheduleDialog(Adw.Dialog):
+    """Shortcuts + day and time (15-minute steps), bounded by ScheduleWindow."""
+
+    def __init__(self, app: App, window: tuple[int, int], active_end: int):
+        super().__init__(title=_("Schedule the restart"), content_width=420)
+        self.app = app
+        self.low, self.high = window
+        tz = app.tz
+        now = int(time.time())
+        box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=18,
+            margin_top=12,
+            margin_bottom=24,
+            margin_start=24,
+            margin_end=24,
+        )
+        box.append(_label(_("At the latest {when}.").format(when=text.when(self.high, now, tz)), "dim-label"))
+
+        shortcuts = Gtk.Box(spacing=8, homogeneous=True)
+        for label, ts in self._shortcuts(now, tz, active_end):
+            b = Gtk.Button(label=label)
+            b.connect("clicked", lambda _b, t=ts: self._set(t))
+            shortcuts.append(b)
+        box.append(shortcuts)
+
+        self.days: list[dt.date] = []
+        d = dt.datetime.fromtimestamp(max(self.low, now), tz).date()
+        last = dt.datetime.fromtimestamp(self.high, tz).date()
+        while d <= last and len(self.days) < 15:
+            self.days.append(d)
+            d += dt.timedelta(days=1)
+        names = [
+            text.day(int(dt.datetime(x.year, x.month, x.day, 12, tzinfo=tz).timestamp()), now, tz).capitalize()
+            for x in self.days
+        ]
+        self.day = Gtk.DropDown.new_from_strings(names or ["—"])
+        self.day.set_hexpand(True)
+        self.hour = Gtk.SpinButton.new_with_range(0, 23, 1)
+        self.minute = Gtk.SpinButton.new_with_range(0, 45, 15)
+        # Accessible names: the visible "Day" and "Time" captions are not linked to the fields
+        for widget, name in ((self.day, _("Day")), (self.hour, _("Hour")), (self.minute, _("Minutes"))):
+            widget.update_property([Gtk.AccessibleProperty.LABEL], [name])
+        self.hour.set_activates_default(True)
+        self.minute.set_activates_default(True)
+        grid = Gtk.Grid(column_spacing=12, row_spacing=6)
+        grid.attach(_label(_("Day"), "caption-heading"), 0, 0, 1, 1)
+        grid.attach(_label(_("Time"), "caption-heading"), 1, 0, 2, 1)
+        grid.attach(self.day, 0, 1, 1, 1)
+        grid.attach(self.hour, 1, 1, 1, 1)
+        grid.attach(self.minute, 2, 1, 1, 1)
+        box.append(grid)
+
+        actions = Gtk.Box(spacing=12, homogeneous=True)
+        cancel = Gtk.Button(label=_("Cancel"))
+        cancel.connect("clicked", lambda *_: self.close())
+        ok = Gtk.Button(label=_("Schedule"))
+        ok.add_css_class("suggested-action")
+        ok.connect("clicked", lambda *_: self._confirm())
+        actions.append(cancel)
+        actions.append(ok)
+        box.append(actions)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        toolbar.set_content(box)
+        self.set_child(toolbar)
+        self.set_default_widget(ok)  # Enter schedules
+        self._set(self._round(max(self.low, now + 3600)))
+
+    def _round(self, ts: int) -> int:
+        return ts + (-ts) % 900
+
+    def _shortcuts(self, now: int, tz: dt.tzinfo, active_end: int) -> list[tuple[str, int]]:
+        today = dt.datetime.fromtimestamp(now, tz).date()
+        tomorrow = today + dt.timedelta(days=1)
+        evening = int(dt.datetime(today.year, today.month, today.day, min(active_end, 23), tzinfo=tz).timestamp())
+        noon = int(dt.datetime(tomorrow.year, tomorrow.month, tomorrow.day, 12, 30, tzinfo=tz).timestamp())
+        out = [
+            (_("In 1 hour"), self._round(now + 3600)),
+            (_("Tonight {time}").format(time=text.clock(evening, tz)), evening),
+            (_("Tomorrow 12:30"), noon),
+        ]
+        return [(label, ts) for label, ts in out if self.low <= ts <= self.high]
+
+    def _set(self, ts: int) -> None:
+        local = dt.datetime.fromtimestamp(ts, self.app.tz)
+        if local.date() in self.days:
+            self.day.set_selected(self.days.index(local.date()))
+        self.hour.set_value(local.hour)
+        self.minute.set_value(local.minute - local.minute % 15)
+
+    def _confirm(self) -> None:
+        if not self.days:
+            return
+        d = self.days[self.day.get_selected()]
+        local = dt.datetime(
+            d.year, d.month, d.day, int(self.hour.get_value()), int(self.minute.get_value()), tzinfo=self.app.tz
+        )
+        when = int(local.timestamp())
+        if self.app.client is not None:
+            self.app.client.schedule(when, self._done)
+
+    def _done(self, error: str) -> None:
+        if error:
+            self.app.window_toast(error)
+        else:
+            self.close()

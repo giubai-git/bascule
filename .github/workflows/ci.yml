@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token; actions pinned by commit hash (kept up to date by Dependabot)
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, tests, checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Build (cargo test, pytest, .desktop, AppStream and XML validators)
+        run: nix build -L .#reprise .#reprise-gtk
+      # Tools of the locked nixpkgs (flake.lock), the same locally: nix develop
+      - name: Rust (format, clippy, cargo deny)
+        run: |
+          nix develop -c sh -c 'cd daemon && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo deny --locked check'
+      # Third-party notices up to date with Cargo.lock (a Dependabot update must regenerate them)
+      - name: Third-party notices
+        run: |
+          nix develop -c sh -c 'cd daemon && cargo about generate --locked about.hbs -o ../THIRD-PARTY-LICENSES'
+          git diff --exit-code THIRD-PARTY-LICENSES
+      - name: Python (ruff, mypy)
+        run: nix develop -c sh -c 'ruff check . && ruff format --check . && mypy reprise'
+      - name: Nix (format)
+        run: nix develop -c nixfmt --check $(git ls-files '*.nix')
+
+  msrv:
+    name: Rust 1.89 (declared minimum version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: cargo check
+        run: |
+          rustup toolchain install 1.89 --profile minimal
+          cd daemon && cargo +1.89 check --locked --all-targets
+
+  nixos:
+    name: NixOS test (VM, D-Bus contract included)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
+      - name: NixOS test
+        run: nix build -L .#checks.x86_64-linux.nixos

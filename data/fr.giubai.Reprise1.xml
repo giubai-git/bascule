@@ -1,0 +1,36 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- D-Bus contract of Reprise, checked by the daemon "introspection" test. Do not edit by hand. -->
+<node name="/fr/giubai/Reprise1">
+ <interface name="fr.giubai.Reprise1">
+   <method name="Schedule">
+     <arg name="when" type="t" direction="in"/>
+   </method>
+   <method name="CancelSchedule">
+   </method>
+   <method name="GetHistory">
+     <arg type="aa{sv}" direction="out"/>
+   </method>
+   <method name="Extend">
+     <arg name="until" type="t" direction="in"/>
+     <arg name="reason" type="s" direction="in"/>
+   </method>
+   <method name="RebootSoon">
+     <arg name="reason" type="s" direction="in"/>
+   </method>
+   <property name="ActiveHours" type="(yy)" access="read"/>
+   <property name="BootCheck" type="s" access="read"/>
+   <property name="Deadline" type="t" access="read"/>
+   <property name="Enforced" type="b" access="read"/>
+   <property name="ExtendedUntil" type="t" access="read"/>
+   <property name="GraceGranted" type="b" access="read"/>
+   <property name="Pending" type="b" access="read"/>
+   <property name="PendingSince" type="t" access="read"/>
+   <property name="Phase" type="s" access="read"/>
+   <property name="RebootAt" type="t" access="read"/>
+   <property name="Release" type="a{sv}" access="read"/>
+   <property name="ScheduleWindow" type="(tt)" access="read"/>
+   <property name="Scheduled" type="t" access="read"/>
+   <property name="UiSettings" type="a{sv}" access="read"/>
+ </interface>
+</node>

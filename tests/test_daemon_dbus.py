@@ -1,0 +1,294 @@
+"""Integration test of the daemon (Rust binary) on a private session bus (fake logind and polkit).
+
+Independent of the daemon language: only the D-Bus contract and the state files are checked.
+Needs python-dbusmock, dbus-daemon, the `reprised` binary (REPRISE_DAEMON, otherwise
+daemon/target/debug/reprised) and the right to create directories under /nix/store (disposable
+test machine); otherwise the test is skipped, except with REPRISE_DBUS_TEST_REQUIRED=1 (NixOS
+test), where it fails.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import time
+
+import pytest
+
+dbusmock = pytest.importorskip("dbusmock")
+import struct  # noqa: E402
+
+import dbus  # noqa: E402
+
+
+def make_pe(path, sections):
+    """Minimal PE image with the given sections (fake lanzaboote stub)."""
+    pe_off, table_off = 64, 64 + 24
+    data_off = table_off + 40 * len(sections)
+    out = bytearray(data_off)
+    out[:2] = b"MZ"
+    struct.pack_into("<I", out, 0x3C, pe_off)
+    out[pe_off : pe_off + 4] = b"PE\0\0"
+    struct.pack_into("<H", out, pe_off + 6, len(sections))
+    body = b""
+    for k, (name, content) in enumerate(sections.items()):
+        e = table_off + 40 * k
+        out[e : e + len(name)] = name.encode()
+        struct.pack_into("<IIII", out, e + 8, len(content), 0, len(content), data_off + len(body))
+        body += content
+    path.write_bytes(bytes(out) + body)
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DAEMON = os.environ.get("REPRISE_DAEMON") or os.path.join(
+    os.path.dirname(HERE), "daemon", "target", "debug", "reprised"
+)
+MANAGER = "org.freedesktop.login1.Manager"
+G1 = "/nix/store/" + "1" * 32 + "-nixos-system-test-g1"
+G2 = "/nix/store/" + "2" * 32 + "-nixos-system-test-g2"
+
+
+def _make_system(path, version, notes):
+    os.makedirs(os.path.join(path, "etc/reprise"), exist_ok=True)
+    with open(os.path.join(path, "etc/reprise/release.json"), "w") as f:
+        json.dump({"version": version, "notes": notes}, f)
+
+
+class Proxy:
+    """Properties and methods of fr.giubai.Reprise1 (dbus-python, no cache)."""
+
+    def __init__(self):
+        obj = dbus.SessionBus().get_object("fr.giubai.Reprise1", "/fr/giubai/Reprise1")
+        self._props = dbus.Interface(obj, "org.freedesktop.DBus.Properties")
+        self._iface = dbus.Interface(obj, "fr.giubai.Reprise1")
+
+    def __getattr__(self, name):
+        if name[0].isupper() and name not in ("Schedule", "CancelSchedule", "GetHistory", "Extend", "RebootSoon"):
+            return self._props.Get("fr.giubai.Reprise1", name)
+        return getattr(self._iface, name)
+
+
+def check_error(excinfo, error):
+    assert excinfo.value.get_dbus_name() == f"fr.giubai.Reprise1.Error.{error}", excinfo.value.get_dbus_name()
+
+
+@pytest.fixture(scope="module")
+def env(tmp_path_factory):
+    stop = pytest.fail if os.environ.get("REPRISE_DBUS_TEST_REQUIRED") == "1" else pytest.skip
+    if not os.path.exists(DAEMON):
+        stop(f"daemon missing: {DAEMON}")
+    if not os.access("/nix/store", os.W_OK):
+        stop("/nix/store not writable")
+    tmp = tmp_path_factory.mktemp("reprise")
+    _make_system(G1, "2026.12.01", ["Ancienne"])
+    _make_system(G2, "2026.12.12", ["Teams: direct links", "New wallpaper"])
+    esp = tmp / "esp"
+    (esp / "EFI/Linux").mkdir(parents=True)
+    (esp / "EFI/nixos").mkdir(parents=True)
+    (esp / "EFI/nixos/k.efi").write_bytes(b"k")
+    (esp / "EFI/nixos/i.efi").write_bytes(b"i")
+    make_pe(esp / "EFI/Linux/g2.efi", {".linux": b"\\EFI\\nixos\\k.efi", ".initrd": b"\\EFI\\nixos\\i.efi"})
+    bootctl = tmp / "bootctl"
+    out = json.dumps([{"id": "g2", "isDefault": True, "path": f"{esp}/EFI/Linux/g2.efi", "options": f"init={G2}/init"}])
+    bootctl.write_text(f"#!/bin/sh\n{shutil.which('cat')} <<'EOF'\n{out}\nEOF\n")
+    bootctl.chmod(0o755)
+    booted = tmp / "booted-system"
+    os.symlink(G1, booted)
+    config = tmp / "updates.json"
+    config.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "daemon": {"max-deferral": 3600, "warning-delay": 60, "active-hours-start": 0, "active-hours-end": 0},
+                "ui": {"reminder-interval": 1800},
+                "system": {"esp-path": str(esp), "boot-loader": "lanzaboote", "tpm-check": "none"},
+            }
+        )
+    )
+    state = tmp / "state"
+    state.mkdir()
+    yield {"tmp": tmp, "bootctl": bootctl, "booted": booted, "config": config, "state": state, "esp": esp}
+    for p in (G1, G2):
+        shutil.rmtree(p, ignore_errors=True)
+
+
+class TestDaemon(dbusmock.DBusTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.start_session_bus()
+        cls.dbus_con = cls.get_dbus(system_bus=False)
+
+    @pytest.fixture(autouse=True)
+    def _env(self, env):
+        self.env = env
+
+    def setUp(self):
+        self.logind, self.logind_obj = self.spawn_server_template(
+            "logind", {}, stdout=subprocess.DEVNULL, system_bus=False
+        )
+        self.logind_mock = dbus.Interface(self.logind_obj, dbusmock.MOCK_IFACE)
+        self.logind_mock.AddProperty(MANAGER, "ScheduledShutdown", dbus.Struct(("", dbus.UInt64(0)), signature="st"))
+        self.logind_mock.AddMethod(
+            MANAGER,
+            "ScheduleShutdown",
+            "st",
+            "",
+            "self.Set('%s', 'ScheduledShutdown', dbus.Struct((args[0], args[1]), signature='st'))" % MANAGER,
+        )
+        self.logind_mock.AddMethod(
+            MANAGER,
+            "CancelScheduledShutdown",
+            "",
+            "b",
+            "self.Set('%s', 'ScheduledShutdown', dbus.Struct(('', dbus.UInt64(0)), signature='st')); ret = True"
+            % MANAGER,
+        )
+        self.polkit, self.polkit_obj = self.spawn_server_template(
+            "polkitd", {}, stdout=subprocess.DEVNULL, system_bus=False
+        )
+        dbus.Interface(self.polkit_obj, dbusmock.MOCK_IFACE).SetAllowed(["fr.giubai.reprise.schedule"])
+        self.daemon = None
+
+    def tearDown(self):
+        if self.daemon:
+            self.daemon.terminate()
+            self.daemon.wait(5)
+        for p in (self.logind, self.polkit):
+            p.terminate()
+            p.wait()
+
+    def start_daemon(self):
+        env = dict(
+            os.environ,
+            REPRISE_BUS="session",
+            REPRISE_CONFIG=str(self.env["config"]),
+            REPRISE_STATE_DIR=str(self.env["state"]),
+            REPRISE_BOOTCTL=str(self.env["bootctl"]),
+            REPRISE_BOOTED_SYSTEM=str(self.env["booted"]),
+            REPRISE_JOURNAL="stdout",
+        )
+        # Under systemd (run from the NixOS test), the daemon would ignore the test variables
+        env.pop("INVOCATION_ID", None)
+        self.daemon = subprocess.Popen([DAEMON], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def proxy(self):
+        return Proxy()
+
+    def wait_for(self, predicate, timeout=15):
+        end = time.time() + timeout
+        last = None
+        while time.time() < end:
+            try:
+                last = predicate()
+                if last:
+                    return last
+            except Exception as e:
+                last = e
+            time.sleep(0.3)
+        out = ""
+        if self.daemon:
+            if self.daemon.poll() is None:
+                self.daemon.terminate()
+                self.daemon.wait(5)
+            out = self.daemon.stdout.read()
+            self.daemon = None
+        raise AssertionError(f"timed out: {last!r}\n{out}")
+
+    def scheduled(self):
+        props = dbus.Interface(self.logind_obj, "org.freedesktop.DBus.Properties")
+        kind, usec = props.Get(MANAGER, "ScheduledShutdown")
+        return str(kind), int(usec)
+
+    def test_full_cycle(self):
+        self.start_daemon()
+        p = self.wait_for(lambda: (pr := self.proxy()) and pr.Pending and pr)
+        now = time.time()
+        assert p.Phase == "normal"
+        assert abs(p.RebootAt - (now + 3600)) < 30
+        release = dict(p.Release)
+        assert release["version"] == "2026.12.12" and release["announce"] == True  # noqa: E712
+        assert release["notes"] == ["Teams: direct links", "New wallpaper"]
+        assert p.BootCheck == "ok" and p.Enforced == True  # noqa: E712
+        assert p.UiSettings["reminder-interval"] == 1800
+        kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())
+        assert kind == "reboot" and abs(usec / 1e6 - p.RebootAt) <= 1
+
+        # Scheduling by the user (active local session faked by polkit)
+        when = int(time.time() + 75)
+        p.Schedule(dbus.UInt64(when))
+        self.wait_for(lambda: self.proxy().Scheduled == when)
+        self.wait_for(lambda: abs(self.scheduled()[1] / 1e6 - when) <= 1)
+
+        # Outside the window: refused; support not authorized
+        with pytest.raises(dbus.exceptions.DBusException) as e:
+            p.Schedule(dbus.UInt64(int(time.time() + 10)))
+        check_error(e, "OutOfWindow")
+        with pytest.raises(dbus.exceptions.DBusException) as e:
+            p.RebootSoon("INC-123456")
+        check_error(e, "NotAuthorized")
+
+        hist = json.loads((self.env["state"] / "history.json").read_text())
+        assert hist["in_progress"]["target"] == G2 and hist["in_progress"]["reason"] == "schedule"
+        assert hist["in_progress"]["confirmed"] is False
+
+        # Shutdown decided by the daemon: PrepareForShutdown at the scheduled time (within 1 min)
+        time.sleep(max(0, when - 55 - time.time()))
+        self.logind_mock.EmitSignal(MANAGER, "PrepareForShutdown", "b", [True])
+        self.wait_for(lambda: json.loads((self.env["state"] / "history.json").read_text())["in_progress"]["confirmed"])
+
+        # Restart: the user goes back to G1 in the menu -> target-boot-failed suspension
+        self.daemon.terminate()
+        self.daemon.wait(5)
+        state = json.loads((self.env["state"] / "state.json").read_text())
+        state["boot"]["boot_id"] = "autre-demarrage"
+        (self.env["state"] / "state.json").write_text(json.dumps(state))
+        dbus.Interface(self.logind_obj, "org.freedesktop.DBus.Properties").Set(
+            MANAGER, "ScheduledShutdown", dbus.Struct(("", dbus.UInt64(0)), signature="st")
+        )
+        self.start_daemon()
+        p = self.wait_for(lambda: (pr := self.proxy()) and pr.Phase == "suspended" and pr)
+        assert p.BootCheck == "target-boot-failed" and p.RebootAt == 0
+        assert self.scheduled() == ("", 0)
+        entries = [dict(e) for e in p.GetHistory()]
+        assert entries == [] or all(e["id"] != G2 for e in entries)
+
+    def test_observation_and_support(self):
+        tmp = self.env["tmp"]
+        config = tmp / "updates-observation.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "daemon": {
+                        "max-deferral": 3600,
+                        "warning-delay": 60,
+                        "enforce": False,
+                        "active-hours-start": 0,
+                        "active-hours-end": 0,
+                    },
+                    "system": {"esp-path": str(self.env["esp"]), "boot-loader": "lanzaboote", "tpm-check": "none"},
+                }
+            )
+        )
+        state = tmp / "state-observation"
+        state.mkdir(exist_ok=True)
+        self.env = dict(self.env, config=config, state=state)
+        dbus.Interface(self.polkit_obj, dbusmock.MOCK_IFACE).SetAllowed(
+            ["fr.giubai.reprise.schedule", "fr.giubai.reprise.manage"]
+        )
+        self.start_daemon()
+        p = self.wait_for(lambda: (pr := self.proxy()) and pr.Pending and pr)
+        assert p.Enforced == False and p.RebootAt  # noqa: E712
+        time.sleep(1)
+        assert self.scheduled() == ("", 0)  # observation mode: nothing scheduled in logind
+
+        with pytest.raises(dbus.exceptions.DBusException) as e:
+            p.RebootSoon("John Doe asked")
+        check_error(e, "InvalidReason")
+        p.RebootSoon("INC-123456")
+        kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())
+        assert kind == "reboot" and abs(usec / 1e6 - (time.time() + 60)) < 10  # effective in observation mode
+        assert self.proxy().Enforced == True  # noqa: E712
+        with pytest.raises(dbus.exceptions.DBusException) as e:
+            p.RebootSoon("INC-123457")  # once per hour
+        check_error(e, "TooManyRequests")

@@ -1,0 +1,93 @@
+# NixOS test of the reprise module on an ordinary NixOS machine (KVM required).
+# Run by the continuous integration (GitHub Actions, KVM).
+#
+#   nix build .#checks.x86_64-linux.nixos    (flake)
+#   nix-build tests/nixos.nix                 (system nixpkgs, or --arg pkgs …)
+{
+  pkgs ? import <nixpkgs> { },
+}:
+
+let
+  daemon = pkgs.callPackage ../daemon.nix { };
+  # D-Bus integration test (contract between the Rust daemon and the application): private
+  # bus, fake logind and polkit; needs a writable /nix/store, hence its run inside the VM
+  python = pkgs.python3.withPackages (p: [
+    p.pytest
+    p.python-dbusmock
+    p.dbus-python
+  ]);
+in
+pkgs.testers.runNixOSTest {
+  name = "reprise";
+
+  nodes.machine =
+    { ... }:
+    {
+      imports = [ ../nixos/module.nix ];
+      users.users.agent = {
+        isNormalUser = true;
+        password = "agent";
+      };
+      services.reprise = {
+        enable = true;
+        reboot.enforce = false;
+        # Test machine without an installed boot loader or ESP: explicit choice, ESP not mounted
+        boot.loader = "systemd-boot";
+        boot.espAccess = false;
+      };
+      virtualisation.writableStore = true;
+      time.timeZone = "Europe/Paris";
+      # Fake secret: the daemon must not be able to read it
+      systemd.tmpfiles.rules = [
+        "d /var/lib/sops-nix 0700 root root -"
+        "f /var/lib/sops-nix/key.txt 0600 root root - secret"
+      ];
+    };
+
+  testScript = ''
+    machine.wait_for_unit("reprised.service")
+
+    with subtest("D-Bus interface published"):
+        machine.succeed("busctl get-property fr.giubai.Reprise1 /fr/giubai/Reprise1 fr.giubai.Reprise1 Phase")
+        machine.succeed("busctl call fr.giubai.Reprise1 /fr/giubai/Reprise1 fr.giubai.Reprise1 GetHistory")
+
+    with subtest("D-Bus policy: property change refused"):
+        machine.fail("busctl set-property fr.giubai.Reprise1 /fr/giubai/Reprise1 fr.giubai.Reprise1 Phase s urgent")
+
+    with subtest("Scheduling refused outside the active local session"):
+        machine.fail("su - agent -c 'busctl call fr.giubai.Reprise1 /fr/giubai/Reprise1 fr.giubai.Reprise1 Schedule t 4102444800'")
+
+    with subtest("Support refused without group"):
+        machine.fail("reprisectl reboot-soon --reason INC-123456")
+
+    with subtest("Daemon permissions"):
+        uid = machine.succeed("id -u reprise").strip()
+        machine.fail(f"setpriv --reuid={uid} --regid=902 --clear-groups cat /var/lib/sops-nix/key.txt")
+        machine.succeed("stat -c %a /var/lib/reprise | grep -x 700")
+
+    with subtest("Hardening"):
+        out = machine.succeed("systemd-analyze security reprised.service | tail -1")
+        print(out)
+
+    with subtest("Settings"):
+        machine.succeed("reprisectl config --json | grep -q '\"enforce\": false'")
+        machine.succeed("test -f /etc/reprise/config.json && test -f /etc/reprise/release.json")
+
+    with subtest("Journal catalogs"):
+        machine.wait_for_unit("reprise-catalog.service")
+        machine.succeed("journalctl --list-catalog | grep -q 'Reprise: Settings loaded'")
+        machine.succeed("grep -q '^-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 fr$' /etc/systemd/catalog/reprise.fr.catalog")
+
+    with subtest("D-Bus contract (python-dbusmock, reprised binary)"):
+        machine.succeed(
+            "cp -r ${../tests} /tmp/tests && cd /tmp && "
+            "PATH=${pkgs.dbus}/bin:$PATH REPRISE_DBUS_TEST_REQUIRED=1 "
+            "REPRISE_DAEMON=${daemon}/libexec/reprised "
+            "${python}/bin/python -m pytest -q -p no:cacheprovider /tmp/tests/test_daemon_dbus.py"
+        )
+
+    with subtest("GID owned by the daemon"):
+        machine.succeed("test \"$(getent group 902 | cut -d: -f1)\" = reprise")
+        machine.succeed("test $(awk -F: '$3 == 902' /etc/group | wc -l) -eq 1")
+  '';
+}

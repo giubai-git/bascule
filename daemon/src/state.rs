@@ -1,0 +1,470 @@
+//! Persistent state and history of the daemon (§3.2, §3.6).
+//!
+//! - `/var/lib/reprise/state.json`: sections `targets` (persistent) and `boot` (emptied when
+//!   the boot identifier changes);
+//! - `/var/lib/reprise/history.json`: history and "in progress" entry.
+//!
+//! Atomic and durable writes; versioned formats; an unreadable state is never in the user's
+//! favor (deadline never later).
+
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const STATE_FORMAT: i64 = 1;
+pub const HISTORY_FORMAT: i64 = 1;
+pub const MAX_TARGETS: usize = 5;
+pub const MAX_HISTORY: usize = 20;
+pub const FUTURE_TOLERANCE: i64 = 3600;
+pub const SUSPENSION_PERIOD: i64 = 30 * 86400;
+pub const MIN_DEFERRAL_AFTER_MERGE: i64 = 1;
+pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+pub const STATE_DIR: &str = "/var/lib/reprise";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Target {
+    pub id: String,
+    pub first_seen: i64,
+    pub seq: i64,
+    pub boot_id: String,
+    pub version: String,
+    pub notes: Vec<String>,
+    pub max_deferral: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BootState {
+    pub boot_id: String,
+    /// Real time at the anchor.
+    pub anchor_real: i64,
+    /// CLOCK_BOOTTIME at the anchor.
+    pub anchor_boottime: f64,
+    /// Anchor revised at synchronization (or given up after 1 h).
+    pub anchor_final: bool,
+    /// User schedule (reference time).
+    pub scheduled: i64,
+    pub extended_until: i64,
+    /// Deadline the extension applies to.
+    pub extended_deadline: i64,
+    pub grace_until: i64,
+    pub grace_used: bool,
+    /// Deadline for which the urgent phase has started.
+    pub urgent_for: i64,
+    /// "reason@time" already logged (observation mode).
+    pub would_reboot: Vec<String>,
+    /// Last reboot-soon (limit of once per hour).
+    pub reboot_soon_at: i64,
+    /// Time of the restart requested by reboot-soon.
+    pub soon_at: i64,
+    /// Real time scheduled by the daemon with logind.
+    pub programmed_real: i64,
+    /// Deadline for which an administrator took over.
+    pub overridden_for: i64,
+    /// Postponements for a system account inhibitor.
+    pub postponed_count: i64,
+    pub postponed_to: i64,
+    /// booted-older-generation already logged.
+    pub older_logged: bool,
+    /// Last failed check reason logged.
+    pub check_logged: String,
+    /// Last target logged (event pending).
+    pub pending_logged: String,
+    /// No blocking session since (0: a session blocks).
+    pub calm_since: i64,
+    /// Random delay drawn for the current pending update (`None`: to draw).
+    pub night_offset: Option<i64>,
+    /// Pending update concerned (seq of the oldest generation).
+    pub night_for: i64,
+    /// Real time of the RebootWithFlags request.
+    pub night_requested_real: i64,
+    /// Reference time when going to sleep.
+    pub sleep_started: i64,
+    /// Reference time when resuming from sleep.
+    pub resumed_at: i64,
+    /// Last computed RebootAt (grace period).
+    pub last_reboot_at: i64,
+    /// Desktop wake-up timer started.
+    pub wake_active: bool,
+}
+
+impl Target {
+    /// Release information kept at detection.
+    pub fn release(&self) -> crate::release::PendingRelease {
+        crate::release::PendingRelease {
+            version: self.version.clone(),
+            notes: self.notes.clone(),
+            max_deferral: self.max_deferral,
+        }
+    }
+}
+
+impl BootState {
+    pub fn new(boot_id: String, anchor_real: i64, anchor_boottime: f64) -> Self {
+        BootState { boot_id, anchor_real, anchor_boottime, ..Default::default() }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    pub targets: Vec<Target>,
+    pub next_seq: i64,
+    pub last_suspension: i64,
+    pub suspended_target: String,
+    pub boot: BootState,
+    /// Set when the state was recreated (event state-reset).
+    #[serde(skip)]
+    pub reset_reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InProgress {
+    pub target: String,
+    pub reason: String,
+    pub time: i64,
+    #[serde(default)]
+    pub confirmed: bool,
+}
+
+/// Booted generation: real time, identifier, version, announced notes, reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub time: i64,
+    pub id: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub notes: Vec<String>,
+    #[serde(default)]
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct History {
+    pub entries: Vec<HistoryEntry>,
+    pub in_progress: Option<InProgress>,
+    pub reset_reason: String,
+}
+
+impl History {
+    pub fn append(&mut self, entry: HistoryEntry) {
+        self.entries.push(entry);
+        let excess = self.entries.len().saturating_sub(MAX_HISTORY);
+        self.entries.drain(..excess);
+    }
+}
+
+// ---------------------------------------------------------------- formats
+
+pub fn state_to_json(state: &State) -> Value {
+    let mut v = serde_json::to_value(state).unwrap_or(Value::Null);
+    v["format"] = STATE_FORMAT.into();
+    v
+}
+
+fn state_from_json(raw: Value) -> Result<State, String> {
+    let s: State = serde_json::from_value(raw).map_err(|e| e.to_string())?;
+    Ok(s)
+}
+
+pub fn history_to_json(h: &History) -> Value {
+    let start = h.entries.len().saturating_sub(MAX_HISTORY);
+    serde_json::json!({
+        "format": HISTORY_FORMAT,
+        "entries": &h.entries[start..],
+        "in_progress": h.in_progress,
+    })
+}
+
+/// Invalid entries ignored one by one; invalid structure refused.
+fn history_from_json(raw: Value) -> Result<History, String> {
+    let empty = Vec::new();
+    let entries = match raw.get("entries") {
+        None => &empty,
+        Some(Value::Array(list)) => list,
+        Some(_) => return Err("structure".into()),
+    }
+    .iter()
+    .filter_map(|e| serde_json::from_value::<HistoryEntry>(e.clone()).ok())
+    .collect::<Vec<_>>();
+    let in_progress = raw.get("in_progress").and_then(|ip| serde_json::from_value(ip.clone()).ok());
+    let mut h = History { entries, in_progress, reset_reason: String::new() };
+    let excess = h.entries.len().saturating_sub(MAX_HISTORY);
+    h.entries.drain(..excess);
+    Ok(h)
+}
+
+// ---------------------------------------------------------------- files
+
+/// Content of a file, `None` if missing, unreadable or larger than `limit`.
+pub fn read_bytes(path: impl AsRef<Path>, limit: u64) -> Option<Vec<u8>> {
+    let mut data = Vec::new();
+    File::open(path).ok()?.take(limit + 1).read_to_end(&mut data).ok()?;
+    (data.len() as u64 <= limit).then_some(data)
+}
+
+pub fn encode(content: &Value) -> Vec<u8> {
+    serde_json::to_vec_pretty(content).unwrap_or_default()
+}
+
+/// Temporary file, fsync, rename, fsync of the directory.
+pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let tmp = dir.join(format!(".tmp-{}", std::process::id()));
+    let result = (|| {
+        let mut f = File::create(&tmp)?;
+        f.write_all(data)?;
+        f.sync_all()?;
+        fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+        return result;
+    }
+    File::open(dir)?.sync_all()
+}
+
+/// A single set-aside file per type, replaced each time.
+fn set_aside(path: &Path) {
+    let mut aside = path.as_os_str().to_owned();
+    aside.push(".discarded");
+    let _ = fs::rename(path, aside);
+}
+
+fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Result<T, String>) -> (Option<T>, String) {
+    let Some(data) = read_bytes(path, MAX_FILE_BYTES) else {
+        return (None, if path.exists() { "illisible".into() } else { String::new() });
+    };
+    let Ok(raw) = serde_json::from_slice::<Value>(&data) else {
+        return (None, "illisible".into());
+    };
+    let format = raw.get("format").cloned().unwrap_or(Value::Null);
+    if format != expected {
+        // Unknown or newer format (back to an older generation): never rewritten downwards
+        set_aside(path);
+        return (None, format!("format {format}"));
+    }
+    if !raw.is_object() {
+        return (None, "illisible".into());
+    }
+    match parser(raw) {
+        Ok(v) => (Some(v), String::new()),
+        Err(_) => (None, "illisible".into()),
+    }
+}
+
+pub fn load_state(path: &Path, system_boot_time: i64) -> State {
+    let (state, problem) = load(path, STATE_FORMAT, state_from_json);
+    if let Some(s) = state {
+        return s;
+    }
+    let mut fresh = State::default();
+    if !problem.is_empty() {
+        // Cautious bound: targets assumed known since the system started, and a recent
+        // suspension assumed (no free postponement).
+        fresh.reset_reason = problem;
+        fresh.last_suspension = system_boot_time;
+    }
+    fresh
+}
+
+pub fn load_history(path: &Path) -> History {
+    let (history, problem) = load(path, HISTORY_FORMAT, history_from_json);
+    history.unwrap_or(History { reset_reason: problem, ..Default::default() })
+}
+
+// ---------------------------------------------------------------- rules on targets
+
+/// Brings any future detection date back to now. True if a date changed.
+pub fn clamp_future(state: &mut State, now: i64) -> bool {
+    let mut changed = false;
+    for t in state.targets.iter_mut().filter(|t| t.first_seen > now + FUTURE_TOLERANCE) {
+        t.first_seen = now;
+        changed = true;
+    }
+    changed
+}
+
+/// When booting X: X and the entries detected before X are removed.
+pub fn on_boot(state: &mut State, booted_id: &str) {
+    if let Some(seq) = state.targets.iter().find(|t| t.id == booted_id).map(|t| t.seq) {
+        state.targets.retain(|t| t.seq > seq);
+    }
+}
+
+/// Records a pending generation. True if it is new.
+///
+/// `first_seen_floor`: date imposed for a recreated state (system start time).
+/// Beyond MAX_TARGETS, merged with the newest of the kept entries.
+#[allow(clippy::too_many_arguments)]
+pub fn note_target(
+    state: &mut State,
+    target_id: &str,
+    now: i64,
+    boot_id: &str,
+    version: &str,
+    notes: &[String],
+    max_deferral: i64,
+    first_seen_floor: Option<i64>,
+) -> bool {
+    if state.targets.iter().any(|t| t.id == target_id) {
+        return false;
+    }
+    let new = Target {
+        id: target_id.to_owned(),
+        first_seen: first_seen_floor.map_or(now, |f| now.min(f)),
+        seq: state.next_seq,
+        boot_id: boot_id.to_owned(),
+        version: version.to_owned(),
+        notes: notes.to_vec(),
+        max_deferral,
+    };
+    state.next_seq += 1;
+    if state.targets.len() < MAX_TARGETS {
+        state.targets.push(new);
+        return true;
+    }
+    let last = state.targets.last_mut().expect("MAX_TARGETS > 0");
+    // Smallest security deadline of the two (detection + maxDeferral)
+    let merged_deferral = [&*last, &new]
+        .iter()
+        .filter(|x| x.max_deferral > 0)
+        .map(|x| x.first_seen + x.max_deferral)
+        .min()
+        .map_or(0, |m| MIN_DEFERRAL_AFTER_MERGE.max(m - last.first_seen));
+    let mut merged_notes: Vec<String> = Vec::new();
+    for n in new.notes.iter().chain(&last.notes) {
+        if !merged_notes.contains(n) {
+            merged_notes.push(n.clone());
+        }
+    }
+    merged_notes.truncate(5);
+    *last = Target { first_seen: last.first_seen, notes: merged_notes, max_deferral: merged_deferral, ..new };
+    true
+}
+
+pub fn clear_targets(state: &mut State) {
+    state.targets.clear();
+    state.suspended_target.clear();
+}
+
+/// One target-boot-failed suspension per computer and per 30-day period.
+pub fn may_suspend(state: &State, now: i64) -> bool {
+    state.last_suspension == 0 || now - state.last_suspension >= SUSPENSION_PERIOD
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn note(s: &mut State, id: &str, now: i64, md: i64, notes: &[&str]) -> bool {
+        let notes: Vec<String> = notes.iter().map(|n| n.to_string()).collect();
+        note_target(s, id, now, "b", "v", &notes, md, None)
+    }
+
+    #[test]
+    fn round_trip_and_atomic_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let mut s = State::default();
+        note(&mut s, "g1", 100, 0, &["a"]);
+        s.boot.scheduled = 5;
+        write_atomic(&path, &encode(&state_to_json(&s))).unwrap();
+        assert_eq!(load_state(&path, 0), s);
+        assert!(!dir.path().read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".tmp")));
+    }
+
+    #[test]
+    fn unreadable_state_or_unknown_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        assert_eq!(load_state(&path, 42).reset_reason, ""); // missing: new state without alert
+        fs::write(&path, b"{not json").unwrap();
+        let s = load_state(&path, 42);
+        assert_eq!((s.reset_reason.as_str(), s.last_suspension), ("illisible", 42));
+        fs::write(&path, br#"{"format": 2, "targets": []}"#).unwrap();
+        let s = load_state(&path, 42);
+        assert_eq!(s.reset_reason, "format 2");
+        assert!(dir.path().join("state.json.discarded").exists() && !path.exists());
+        fs::write(&path, br#"{"format": 1, "targets": [1]}"#).unwrap();
+        assert_eq!(load_state(&path, 0).reset_reason, "illisible");
+    }
+
+    #[test]
+    fn new_generation_never_postpones_and_removal_at_boot() {
+        let mut s = State::default();
+        assert!(note(&mut s, "g1", 100, 0, &[]));
+        assert!(!note(&mut s, "g1", 200, 0, &[]));
+        assert!(note(&mut s, "g2", 300, 0, &[]));
+        assert!(note(&mut s, "g3", 400, 0, &[]));
+        assert_eq!(s.targets[0].first_seen, 100);
+        on_boot(&mut s, "g2");
+        assert_eq!(s.targets.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["g3"]);
+        on_boot(&mut s, "ancienne");
+        assert_eq!(s.targets.len(), 1);
+    }
+
+    #[test]
+    fn merge_beyond_five() {
+        let mut s = State::default();
+        for k in 0..5 {
+            note(&mut s, &format!("g{k}"), 100 * k, if k == 4 { 50_000 } else { 0 }, &["x"]);
+        }
+        note(&mut s, "g5", 1000, 0, &["y"]);
+        assert_eq!(s.targets.len(), 5);
+        let last = s.targets.last().unwrap();
+        assert_eq!((last.id.as_str(), last.first_seen, last.max_deferral), ("g5", 400, 50_000));
+        assert_eq!(last.notes, ["y", "x"]);
+        note(&mut s, "g6", 2000, 3600, &[]);
+        let last = s.targets.last().unwrap();
+        assert_eq!(last.max_deferral, 2000 + 3600 - 400); // smallest security deadline
+    }
+
+    #[test]
+    fn future_dates_and_suspension() {
+        let mut s = State::default();
+        note(&mut s, "g1", 10_000, 0, &[]);
+        assert!(clamp_future(&mut s, 100));
+        assert_eq!(s.targets[0].first_seen, 100);
+        assert!(!clamp_future(&mut s, 100));
+        assert!(may_suspend(&s, 5));
+        s.last_suspension = 5;
+        assert!(!may_suspend(&s, 5 + SUSPENSION_PERIOD - 1));
+        assert!(may_suspend(&s, 5 + SUSPENSION_PERIOD));
+    }
+
+    #[test]
+    fn history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.json");
+        let mut h = History::default();
+        for k in 0..30 {
+            h.append(HistoryEntry {
+                time: k,
+                id: format!("g{k}"),
+                version: String::new(),
+                notes: vec![],
+                reason: String::new(),
+            });
+        }
+        h.in_progress = Some(InProgress { target: "x".into(), reason: "deadline".into(), time: 1, confirmed: false });
+        write_atomic(&path, &encode(&history_to_json(&h))).unwrap();
+        let h2 = load_history(&path);
+        assert_eq!(h2.entries.len(), 20);
+        assert_eq!(h2.entries.last().unwrap().id, "g29");
+        assert_eq!(h2.in_progress.unwrap().target, "x");
+        fs::write(
+            &path,
+            br#"{"format": 1, "entries": [{"time": 1, "id": "a", "notes": ["n"]}, {"time": "x", "id": "b"},
+            {"id": "c"}, {"time": 2, "id": "d", "notes": [3]}, "texte"]}"#,
+        )
+        .unwrap();
+        let h3 = load_history(&path);
+        assert_eq!(h3.entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"]);
+    }
+}

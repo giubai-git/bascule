@@ -1,0 +1,7 @@
+# Activation by name on the system bus: handed over to systemd (the daemon starts
+# at boot; this file covers a restart by name).
+[D-BUS Service]
+Name=fr.giubai.Reprise1
+Exec=/bin/false
+User=reprise
+SystemdService=reprised.service

@@ -1,0 +1,3 @@
+# Tests: unwrap allowed (explicit test failure)
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

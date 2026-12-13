@@ -1,0 +1,59 @@
+{
+  lib,
+  rustPlatform,
+  libxml2,
+}:
+
+# reprised daemon and reprisectl tool (Rust, no GTK, no Python).
+rustPlatform.buildRustPackage {
+  pname = "reprise";
+  version = (lib.importTOML ./daemon/Cargo.toml).package.version;
+
+  src = lib.fileset.toSource {
+    root = ./.;
+    # Sources only (never daemon/target of a local build)
+    fileset = lib.fileset.unions [
+      ./daemon/Cargo.toml
+      ./daemon/Cargo.lock
+      ./daemon/src
+      ./daemon/tests
+      ./data
+      ./LICENSE
+      ./THIRD-PARTY-LICENSES
+    ];
+  };
+  cargoRoot = "daemon";
+  buildAndTestSubdir = "daemon";
+  # Dependencies checked by the Cargo.lock checksums (no global hash to maintain)
+  cargoLock.lockFile = ./daemon/Cargo.lock;
+
+  # cargo test: computation (tables and properties), state, detection, release file, fake daemon
+  doCheck = true;
+  # D-Bus and polkit policies, interface contract: well-formed XML
+  nativeCheckInputs = [ libxml2 ];
+  postCheck = ''
+    xmllint --noout data/*.policy data/*.conf data/*.xml
+  '';
+
+  postInstall = ''
+    mkdir -p $out/libexec
+    mv $out/bin/reprised $out/libexec/reprised
+    install -Dm644 data/fr.giubai.Reprise1.conf $out/share/dbus-1/system.d/fr.giubai.Reprise1.conf
+    install -Dm644 data/fr.giubai.Reprise1.service $out/share/dbus-1/system-services/fr.giubai.Reprise1.service
+    install -Dm644 data/fr.giubai.Reprise1.xml $out/share/dbus-1/interfaces/fr.giubai.Reprise1.xml
+    install -Dm644 data/fr.giubai.reprise.policy $out/share/polkit-1/actions/fr.giubai.reprise.policy
+    install -Dm644 data/reprise.catalog $out/lib/systemd/catalog/reprise.catalog
+    install -Dm644 data/reprise.fr.catalog $out/lib/systemd/catalog/reprise.fr.catalog
+    # License and notices of the Rust crates built into the binaries
+    install -Dm644 -t $out/share/doc/reprise LICENSE THIRD-PARTY-LICENSES
+  '';
+
+  meta = {
+    description = "Restart-after-update daemon for NixOS";
+    homepage = "https://github.com/giubai-git/reprise";
+    changelog = "https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md";
+    license = lib.licenses.mit;
+    mainProgram = "reprisectl";
+    platforms = lib.platforms.linux;
+  };
+}
