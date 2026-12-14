@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- Option `release.learnMore` (default true): false hides every "Learn more" button, of the version and of the notes (no link written in the generation).
 - Richer release notes: each note can have a description, a category (`new`, `improvement`, `fix`, `security`, `removed`) and its own "Learn more" link, checked against the allowed prefixes like `detailsUrl`; the window groups the notes by category. Plain strings are still accepted. Up to 10 notes (was 5); D-Bus key `items` in `Release` and in the `GetHistory` entries (`notes` keeps the titles); state files of earlier versions read unchanged.
 - CI: Nix store cache (GitHub Actions cache), aarch64-linux build, `actionlint` and `zizmor` checks of the workflows, tests with Rust 1.89 (instead of a compilation check only).
 - Dependabot: 7-day cooldown before proposing a new release.

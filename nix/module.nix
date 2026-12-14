@@ -133,11 +133,16 @@ let
     lib.filterAttrs (_: v: v != null && v != [ ]) {
       inherit (cfg.release)
         version
-        detailsUrl
         maxDeferral
         ;
+      # learnMore = false: no link at all in the generation (version and notes)
+      detailsUrl = if cfg.release.learnMore then cfg.release.detailsUrl else null;
       notes = map (
-        n: if builtins.isString n then n else lib.filterAttrs (_: v: v != null) n
+        n:
+        if builtins.isString n then
+          n
+        else
+          lib.filterAttrs (k: v: v != null && (cfg.release.learnMore || k != "url")) n
       ) cfg.release.notes;
     }
   );
@@ -284,6 +289,9 @@ in
       detailsUrl = opt (types.nullOr (
         types.strMatching "^https://[^[:space:]]{1,504}$"
       )) null "\"Learn more\" link (an allowed prefix is required).";
+      learnMore =
+        opt types.bool true
+          "Show the \"Learn more\" buttons (link of the version and of each note). False: no link is written in the generation, whatever `detailsUrl` and the `url` of the notes say.";
       maxDeferral = opt (types.nullOr (
         types.ints.between 3600 (60 * 86400)
       )) null "Shortened deadline (s) of a security update.";
@@ -335,11 +343,12 @@ in
             message = "services.reprise.release.notes: no link in the titles and descriptions (web address, www., domain/path); use the url of the note or release.detailsUrl.";
           }
           {
-            assertion = lib.all hasPrefixIn noteUrls;
+            assertion = !cfg.release.learnMore || lib.all hasPrefixIn noteUrls;
             message = "services.reprise.release.notes: the url of a note must start with one of the prefixes of release.allowedUrlPrefixes.";
           }
           {
-            assertion = cfg.release.detailsUrl == null || hasPrefixIn cfg.release.detailsUrl;
+            assertion =
+              !cfg.release.learnMore || cfg.release.detailsUrl == null || hasPrefixIn cfg.release.detailsUrl;
             message = "services.reprise.release.detailsUrl must start with one of the prefixes of release.allowedUrlPrefixes.";
           }
           {

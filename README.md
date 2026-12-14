@@ -111,11 +111,12 @@ services.reprise = {
     ];
     detailsUrl = "https://intranet.example.org/whats-new/2026.12";
     allowedUrlPrefixes = [ "https://intranet.example.org/" ];
+    learnMore = true;                            # false: no "Learn more" button at all
   };
 };
 ```
 
-Up to 10 notes, each a plain title or a title with a description, a category and its own "Learn more" link; the window groups them by category. Write them in the language of the users: they are shown as written, as plain text, and links are only accepted in `url` and `detailsUrl`, within the allowed prefixes. All options and their defaults are described in [`nix/module.nix`](nix/module.nix). A configuration that would be unsupported or dangerous is refused when the system is built.
+Up to 10 notes, each a plain title or a title with a description, a category and its own "Learn more" link; the window groups them by category. Write them in the language of the users: they are shown as written, as plain text, and links are only accepted in `url` and `detailsUrl`, within the allowed prefixes. `learnMore = false` removes every "Learn more" button, for example on computers without access to the intranet. All options and their defaults are described in [`nix/module.nix`](nix/module.nix). A configuration that would be unsupported or dangerous is refused when the system is built.
 
 ## Technical details
 

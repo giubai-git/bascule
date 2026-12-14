@@ -113,11 +113,12 @@ services.reprise = {
     ];
     detailsUrl = "https://intranet.example.org/nouveautes/2026.12";
     allowedUrlPrefixes = [ "https://intranet.example.org/" ];
+    learnMore = true;                            # false : aucun bouton « En savoir plus »
   };
 };
 ```
 
-Jusqu'à 10 notes, chacune un simple titre, ou un titre avec une description, une catégorie et son propre lien « En savoir plus » ; la fenêtre les regroupe par catégorie. Écrivez-les dans la langue des utilisateurs : elles sont affichées telles quelles, en texte brut, et les liens ne sont acceptés que dans `url` et `detailsUrl`, dans les préfixes autorisés. Toutes les options et leurs valeurs par défaut sont décrites dans [`nix/module.nix`](nix/module.nix). Une configuration non prise en charge ou dangereuse est refusée à la construction du système.
+Jusqu'à 10 notes, chacune un simple titre, ou un titre avec une description, une catégorie et son propre lien « En savoir plus » ; la fenêtre les regroupe par catégorie. Écrivez-les dans la langue des utilisateurs : elles sont affichées telles quelles, en texte brut, et les liens ne sont acceptés que dans `url` et `detailsUrl`, dans les préfixes autorisés. `learnMore = false` retire tous les boutons « En savoir plus », par exemple sur des postes sans accès à l'intranet. Toutes les options et leurs valeurs par défaut sont décrites dans [`nix/module.nix`](nix/module.nix). Une configuration non prise en charge ou dangereuse est refusée à la construction du système.
 
 ## Détails techniques
 
