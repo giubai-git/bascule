@@ -221,7 +221,9 @@ class App(Adw.Application):
             self.client.cancel_schedule(lambda err: self.window_toast(err) if err else None)
 
     def _details(self, *_args: Any) -> None:
-        url = str((self.snapshot.get("Release") or {}).get("detailsUrl", ""))
+        self.open_url(str((self.snapshot.get("Release") or {}).get("detailsUrl", "")))
+
+    def open_url(self, url: str) -> None:
         if url.startswith("https://"):  # already validated by the daemon (allowed prefixes)
             Gtk.UriLauncher.new(url).launch(self.window, None, None, None)
 

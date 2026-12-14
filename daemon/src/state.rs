@@ -11,6 +11,7 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
 
+use crate::release::{self, Note};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -32,7 +33,7 @@ pub struct Target {
     pub seq: i64,
     pub boot_id: String,
     pub version: String,
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
     pub max_deferral: i64,
 }
 
@@ -94,8 +95,8 @@ pub struct BootState {
 
 impl Target {
     /// Release information kept at detection.
-    pub fn release(&self) -> crate::release::PendingRelease {
-        crate::release::PendingRelease {
+    pub fn release(&self) -> release::PendingRelease {
+        release::PendingRelease {
             version: self.version.clone(),
             notes: self.notes.clone(),
             max_deferral: self.max_deferral,
@@ -139,7 +140,7 @@ pub struct HistoryEntry {
     #[serde(default)]
     pub version: String,
     #[serde(default)]
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
     #[serde(default)]
     pub reason: String,
 }
@@ -308,7 +309,7 @@ pub fn note_target(
     now: i64,
     boot_id: &str,
     version: &str,
-    notes: &[String],
+    notes: &[Note],
     max_deferral: i64,
     first_seen_floor: Option<i64>,
 ) -> bool {
@@ -337,13 +338,11 @@ pub fn note_target(
         .map(|x| x.first_seen + x.max_deferral)
         .min()
         .map_or(0, |m| MIN_DEFERRAL_AFTER_MERGE.max(m - last.first_seen));
-    let mut merged_notes: Vec<String> = Vec::new();
+    let mut merged_notes: Vec<Note> = Vec::new();
     for n in new.notes.iter().chain(&last.notes) {
-        if !merged_notes.contains(n) {
-            merged_notes.push(n.clone());
-        }
+        release::push_unique(&mut merged_notes, n);
     }
-    merged_notes.truncate(5);
+    merged_notes.truncate(release::MAX_NOTES);
     *last = Target { first_seen: last.first_seen, notes: merged_notes, max_deferral: merged_deferral, ..new };
     true
 }
@@ -371,7 +370,7 @@ mod tests {
     use super::*;
 
     fn note(s: &mut State, id: &str, now: i64, md: i64, notes: &[&str]) -> bool {
-        let notes: Vec<String> = notes.iter().map(|n| n.to_string()).collect();
+        let notes: Vec<Note> = notes.iter().map(|n| Note::short(n)).collect();
         note_target(s, id, now, "b", "v", &notes, md, None)
     }
 
@@ -427,7 +426,7 @@ mod tests {
         assert_eq!(s.targets.len(), 5);
         let last = s.targets.last().unwrap();
         assert_eq!((last.id.as_str(), last.first_seen, last.max_deferral), ("g5", 400, 50_000));
-        assert_eq!(last.notes, ["y", "x"]);
+        assert_eq!(release::titles(&last.notes), ["y", "x"]);
         note(&mut s, "g6", 2000, 3600, &[]);
         let last = s.targets.last().unwrap();
         assert_eq!(last.max_deferral, 2000 + 3600 - 400); // smallest security deadline

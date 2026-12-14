@@ -25,12 +25,28 @@ NOW = int(dt.datetime(2026, 12, 14, 10, 12, tzinfo=TZ).timestamp())  # Monday mo
 FRIDAY_18 = int(dt.datetime(2026, 12, 18, 18, 0, tzinfo=TZ).timestamp())
 SCALE = 2
 SCENES = ("pending", "schedule", "urgent", "history")
-NOTES = {
-    "en": ["Teams links open directly in the application.", "New wallpaper.", "Faster start-up."],
+NOTES = {  # title, description, category, url
+    "en": [
+        (
+            "Teams meeting links",
+            "A meeting link received by e-mail now opens in Teams, without going through the browser.",
+            "improvement",
+            "https://intranet.example.org/whats-new/teams",
+        ),
+        ("Faster start-up", "The computer is ready about ten seconds earlier.", "improvement", ""),
+        ("New wallpaper", "", "new", ""),
+        ("Printing on the floor printers", "Documents no longer stay stuck in the queue.", "fix", ""),
+    ],
     "fr": [
-        "Les liens Teams s'ouvrent directement dans l'application.",
-        "Nouveau fond d'écran.",
-        "Démarrage plus rapide.",
+        (
+            "Liens de réunion Teams",
+            "Un lien de réunion reçu par courriel s'ouvre maintenant dans Teams, sans passer par le navigateur.",
+            "improvement",
+            "https://intranet.example.org/nouveautes/teams",
+        ),
+        ("Démarrage plus rapide", "Le poste est prêt une dizaine de secondes plus tôt.", "improvement", ""),
+        ("Nouveau fond d'écran", "", "new", ""),
+        ("Impression sur les imprimantes d'étage", "Les documents ne restent plus bloqués dans la file.", "fix", ""),
     ],
 }
 
@@ -42,6 +58,11 @@ def fake_daemon(scene: str, lang: str) -> None:
     from gi.repository import Gio, GLib
 
     urgent = scene == "urgent"
+
+    def items(notes: list[tuple[str, str, str, str]]) -> GLib.Variant:
+        keys = ("title", "description", "category", "url")
+        return GLib.Variant("aa{sv}", [{k: GLib.Variant("s", v) for k, v in zip(keys, n, strict=True)} for n in notes])
+
     props = {
         "Pending": GLib.Variant("b", True),
         "Phase": GLib.Variant("s", "urgent" if urgent else "normal"),
@@ -59,7 +80,8 @@ def fake_daemon(scene: str, lang: str) -> None:
                 "version": GLib.Variant("s", "2026.12"),
                 "announce": GLib.Variant("b", True),
                 "security": GLib.Variant("b", False),
-                "notes": GLib.Variant("as", NOTES[lang]),
+                "notes": GLib.Variant("as", [n[0] for n in NOTES[lang]]),
+                "items": items(NOTES[lang]),
                 "detailsUrl": GLib.Variant("s", "https://intranet.example.org/whats-new"),
             },
         ),
@@ -75,12 +97,13 @@ def fake_daemon(scene: str, lang: str) -> None:
         (NOW - 34 * 86400, "2026.11", "schedule", NOTES[lang][1:2]),
     ]
 
-    def entry(t: int, version: str, reason: str, notes: list[str]) -> dict[str, GLib.Variant]:
+    def entry(t: int, version: str, reason: str, notes: list[tuple[str, str, str, str]]) -> dict[str, GLib.Variant]:
         return {
             "time": GLib.Variant("t", t),
             "version": GLib.Variant("s", version),
             "reason": GLib.Variant("s", reason),
-            "notes": GLib.Variant("as", notes),
+            "notes": GLib.Variant("as", [n[0] for n in notes]),
+            "items": items(notes),
         }
 
     with open(os.path.join(ROOT, "data", "fr.giubai.Reprise1.xml")) as f:
@@ -148,7 +171,7 @@ def application(scene: str, out: str) -> None:
 
         win = app.window = MainWindow(app)
         win.connect("close-request", app._on_close)
-        win.set_default_size(560, 740 if scene != "history" else 420)
+        win.set_default_size(560, 940 if scene != "history" else 420)
         app.present()
         if scene == "schedule":
             app.activate_action("schedule", None)

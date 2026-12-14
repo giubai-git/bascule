@@ -12,6 +12,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
+from ..common import notes as whats_new  # noqa: E402
 from ..common import text  # noqa: E402
 from ..common.i18n import _  # noqa: E402
 
@@ -93,12 +94,18 @@ class MainWindow(Adw.ApplicationWindow):
         head.append(self.buttons)
         self.box.append(head)
 
-        self.notes = Adw.PreferencesGroup(title=_("What's new"))
+        # What's new: heading, then the notes without a category and one group per category
+        # (groups rebuilt at each refresh)
+        self.notes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        heading = Gtk.Box(spacing=12)
+        heading.append(_label(_("What's new"), "title-4", wrap=False))
+        heading.get_first_child().set_hexpand(True)
         self.details = Gtk.Button(label=_("Learn more"), action_name="app.details", valign=Gtk.Align.CENTER)
         self.details.add_css_class("flat")
-        self.notes.set_header_suffix(self.details)
+        heading.append(self.details)
+        self.notes.append(heading)
         self.box.append(self.notes)
-        self._note_rows: list[Gtk.Widget] = []
+        self._note_groups: list[Gtk.Widget] = []
 
         info = Adw.PreferencesGroup()
         self.hours = Adw.ActionRow(title=_("Active hours"), subtitle=_("Set by the IT department"))
@@ -153,19 +160,40 @@ class MainWindow(Adw.ApplicationWindow):
             self.schedule.set_visible(window != (0, 0))
             self.cancel.set_visible(bool(scheduled))
 
-        notes = list(rel.get("notes", [])) if pending and phase != "suspended" else []
-        for row in self._note_rows:
-            self.notes.remove(row)
-        self._note_rows = []
-        for note in notes:
-            row = Adw.ActionRow(title=note, use_markup=False, title_lines=0)
-            self.notes.add(row)
-            self._note_rows.append(row)
-        self.notes.set_visible(bool(notes))
+        shown = whats_new.items(rel) if pending and phase != "suspended" else []
+        for group in self._note_groups:
+            self.notes.remove(group)
+        self._note_groups = []
+        groups = whats_new.grouped(shown)
+        for category, entries in groups:
+            group = Adw.PreferencesGroup(title=text.category_title(category) if category else "")
+            for note in entries:
+                group.add(self.note_row(note))
+            self.notes.append(group)
+            self._note_groups.append(group)
+        self.notes.set_visible(bool(groups))
         self.details.set_visible(bool(rel.get("detailsUrl")))
 
         start, end = tuple(s.get("ActiveHours", (0, 0)))
         self.hours_value.set_label(text.active_hours(start, end))
+
+    def note_row(self, note: whats_new.Note) -> Adw.ActionRow:
+        """Title, description under it, "Learn more" button of the note."""
+        row = Adw.ActionRow(
+            title=note["title"], subtitle=note["description"], use_markup=False, title_lines=0, subtitle_lines=0
+        )
+        if note["url"]:
+            button = Gtk.Button(
+                icon_name="adw-external-link-symbolic", valign=Gtk.Align.CENTER, tooltip_text=_("Learn more")
+            )
+            button.add_css_class("flat")
+            # Translators: accessible name of the link button of one note
+            button.update_property(
+                [Gtk.AccessibleProperty.LABEL], [_("Learn more: {title}").format(title=note["title"])]
+            )
+            button.connect("clicked", lambda _b, url=note["url"]: self.app.open_url(url))
+            row.add_suffix(button)
+        return row
 
     def toast(self, message: str) -> None:
         self.toasts.add_toast(Adw.Toast(title=message, use_markup=False))
@@ -191,8 +219,8 @@ class MainWindow(Adw.ApplicationWindow):
                 subtitle=f"{date} · {text.history_reason(str(e.get('reason')))}",
                 use_markup=False,
             )
-            for note in e.get("notes", []):
-                row.add_row(Adw.ActionRow(title=str(note), use_markup=False, title_lines=0))
+            for note in whats_new.items(e):
+                row.add_row(self.note_row(note))
             group.add(row)
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(Adw.HeaderBar())

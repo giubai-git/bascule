@@ -84,7 +84,20 @@ def env(tmp_path_factory):
         stop("/nix/store not writable")
     tmp = tmp_path_factory.mktemp("reprise")
     _make_system(G1, "2026.12.01", ["Ancienne"])
-    _make_system(G2, "2026.12.12", ["Teams: direct links", "New wallpaper"])
+    _make_system(
+        G2,
+        "2026.12.12",
+        [
+            "Teams: direct links",
+            {
+                "title": "New wallpaper",
+                "description": "Chosen by the staff.",
+                "category": "new",
+                "url": "https://intranet.example.org/wallpaper",
+            },
+            {"title": "Trap", "url": "https://elsewhere.example/x"},
+        ],
+    )
     esp = tmp / "esp"
     (esp / "EFI/Linux").mkdir(parents=True)
     (esp / "EFI/nixos").mkdir(parents=True)
@@ -102,7 +115,13 @@ def env(tmp_path_factory):
         json.dumps(
             {
                 "version": 1,
-                "daemon": {"max-deferral": 3600, "warning-delay": 60, "active-hours-start": 0, "active-hours-end": 0},
+                "daemon": {
+                    "max-deferral": 3600,
+                    "warning-delay": 60,
+                    "active-hours-start": 0,
+                    "active-hours-end": 0,
+                    "allowed-url-prefixes": ["https://intranet.example.org/"],
+                },
                 "ui": {"reminder-interval": 1800},
                 "system": {"esp-path": str(esp), "boot-loader": "lanzaboote", "tpm-check": "none"},
             }
@@ -217,7 +236,16 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert abs(p.RebootAt - (now + 3600)) < 30
         release = dict(p.Release)
         assert release["version"] == "2026.12.12" and release["announce"] == True  # noqa: E712
-        assert release["notes"] == ["Teams: direct links", "New wallpaper"]
+        assert release["notes"] == ["Teams: direct links", "New wallpaper", "Trap"]
+        items = [dict(i) for i in release["items"]]
+        assert items[0] == {"title": "Teams: direct links", "description": "", "category": "", "url": ""}
+        assert items[1] == {
+            "title": "New wallpaper",
+            "description": "Chosen by the staff.",
+            "category": "new",
+            "url": "https://intranet.example.org/wallpaper",
+        }
+        assert items[2]["url"] == ""  # outside the allowed prefixes: link dropped, note kept
         assert p.BootCheck == "ok" and p.Enforced == True  # noqa: E712
         assert p.UiSettings["reminder-interval"] == 1800
         kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())

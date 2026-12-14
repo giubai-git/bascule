@@ -188,7 +188,7 @@ D-Bus error messages are in English; the application shows its own translated te
   <property name="Scheduled"      type="t"  access="read"/> <!-- 0 = not scheduled -->
   <property name="ActiveHours"    type="(yy)" access="read"/> <!-- (0,0) = none -->
   <property name="ScheduleWindow" type="(tt)" access="read"/> <!-- earliest, latest accepted time; (0,0) = scheduling impossible -->
-  <property name="Release"        type="a{sv}" access="read"/> <!-- summary of the pending generations (§3.12): version (s, of the target; build date otherwise), announce (b, true if the target version differs from the booted system one), notes (as, of the pending generations whose version is not already announced), detailsUrl (s, of the target, validated again, "" otherwise), security (b, true if one of them has a maxDeferral) -->
+  <property name="Release"        type="a{sv}" access="read"/> <!-- summary of the pending generations (§3.12): version (s, of the target; build date otherwise), announce (b, true if the target version differs from the booted system one), notes (as, titles of the notes of the pending generations whose version is not already announced), items (aa{sv}, the same notes in full: title, description, category, url, each s, "" when absent), detailsUrl (s, of the target, validated again, "" otherwise), security (b, true if one of them has a maxDeferral) -->
   <property name="Enforced"       type="b"  access="read"/> <!-- false in observation mode (§3.9) -->
   <property name="BootCheck"      type="s"  access="read"/> <!-- ok | failed | target-boot-failed | unknown (§3.10, §3.2) -->
   <property name="ExtendedUntil"  type="t"  access="read"/> <!-- support extension, 0 = none (§3.11) -->
@@ -196,7 +196,7 @@ D-Bus error messages are in English; the application shows its own translated te
   <!-- Actions -->
   <method name="Schedule">       <arg name="when" type="t" direction="in"/></method>
   <method name="CancelSchedule"/>
-  <method name="GetHistory">     <arg name="entries" type="aa{sv}" direction="out"/></method> <!-- one entry per dictionary: time (t), id (s), version (s), notes (as), reason (s); unknown keys ignored by clients -->
+  <method name="GetHistory">     <arg name="entries" type="aa{sv}" direction="out"/></method> <!-- one entry per dictionary: time (t), id (s), version (s), notes (as, titles), items (aa{sv}, as in Release), reason (s); unknown keys ignored by clients -->
   <!-- Support (polkit action fr.giubai.reprise.manage, §3.11) -->
   <method name="Extend">         <arg name="until" type="t" direction="in"/><arg name="reason" type="s" direction="in"/></method>
   <method name="RebootSoon">     <arg name="reason" type="s" direction="in"/></method>
@@ -345,19 +345,25 @@ An extension is tied to the current pending update: it disappears at restart. It
 The information of a version is written by Nix into a single file of the generation, `etc/reprise/release.json`:
 ```json
 { "version": "2026.12.12",
-  "notes": ["Teams: meeting links open directly in the application."],
+  "notes": [
+    "New wallpaper.",
+    { "title": "Teams meeting links",
+      "description": "A meeting link received by e-mail now opens in Teams, without going through the browser.",
+      "category": "improvement",
+      "url": "https://intranet.example.org/whats-new/teams" } ],
   "detailsUrl": "https://intranet.example.org/whats-new/2026.12.12",
   "maxDeferral": 86400 }
 ```
 Declared by `services.reprise.release = { version = "2026.12.12"; notes = [ … ]; detailsUrl = "…"; maxDeferral = 86400; }`.
+- `notes`: at most 10. Each note is either a string (its title, short form) or an object: `title` (required, 300 bytes), `description` (optional, 1,000 bytes, shown under the title in the window), `category` (optional: `new`, `improvement`, `fix`, `security` or `removed`; the window groups the notes by category, in this order, after the notes without a category; another value is ignored by the daemon and refused by Nix), `url` (optional "Learn more" link of this note, same rules as `detailsUrl`: a refused link is dropped, the note is kept, event `invalid-url`). Notifications and `reprisectl status` show the titles only. The state and history files keep a note with a title only as a string, as before: files of earlier versions are read unchanged.
 - `version`: short text shown after the product name (setting `product-name`: "NixOS 2026.12.12", 32 characters at most, letters, digits, `.` and `-`). Nix assertion: required as soon as `notes` is not empty. Missing: the application shows the build date of the generation. The technical identifier remains the store path (§3.2); the version is used for display and for **announcing what's new** (below).
 - `maxDeferral` (optional): **shortened deadline** for a security update. It can only bring the deadline closer (step 2 of the computation, §3.2); it is kept in the `targets` section of `state.json` at detection and stays in force if an ordinary generation follows. Nix assertion: at least 3,600 s and more than `warning-delay`. Field `security` of the `Release` property; the application shows "Security update".
 - `detailsUrl` (optional): "Learn more" button in the window and the notification. **Allowed prefixes**: option `release.allowedUrlPrefixes` (default: none, so no link), copied into `config.json` (`daemon` section, key `allowed-url-prefixes`); Nix assertion on `detailsUrl`; the daemon validates it again after normalization (scheme and host in lower case, no `user@` credentials, no port, 512 characters at most) and exposes an empty string otherwise (field `detailsUrl` of `Release`, event `invalid-url`). The anti-phishing rule (§4.1bis) relies on this check. The application opens it with `Gtk.UriLauncher` (default browser).
 - **What's new announced by version**: the notes stay in the Nix configuration as long as nobody changes them, so a technical generation (fix, no new version) carries them again. A note is announced **only if the version changed**: a generation whose version is that of the booted system, or of a more recent generation already kept, brings no note; for a given version, only the notes of the most recent generation count. No procedure to empty the notes is needed. To announce new things, the administrator changes `version` together with `notes`.
-- **Summary of the pending generations**: the `Release` property shows the version and link of the target, `announce` (target version different from that of the booted system), the notes of the pending generations kept by the rule above (from the most recent to the oldest, without duplicates, 5 at most) and `security` true if one of them has a `maxDeferral`: what's new in a generation that was never booted is not lost, and what was already announced does not come back. `announce` false: the window says "An update is installed" (with no version number and no "What's new" section) instead of "<product> 2026.12.12 is installed".
+- **Summary of the pending generations**: the `Release` property shows the version and link of the target, `announce` (target version different from that of the booted system), the notes of the pending generations kept by the rule above (from the most recent to the oldest, without duplicates by title, 10 at most) and `security` true if one of them has a `maxDeferral`: what's new in a generation that was never booted is not lost, and what was already announced does not come back. `announce` false: the window says "An update is installed" (with no version number and no "What's new" section) instead of "<product> 2026.12.12 is installed".
 - Release notes are shown as written, without translation: they are written in the language of the users.
 - A support extension (§3.11) wins over a security deadline (step 3 after step 2; explicit, logged human decision).
-- Content coming from the repository (unsigned Git today): **shown as plain text everywhere** (GTK labels without markup, notification bodies without markup). Nix and the daemon remove from the notes and the version the Unicode characters of the categories Cc, Cf, Co and Cs (control, direction override, invisible characters, private use), in addition to the length limits. **No link in the notes**: GNOME Shell makes clickable any text that looks like an address in a notification body (`scheme://`, `www.`, `domain.tld/`, `Util.findUrls`, checked in GNOME Shell of December 2026), which would bypass the allowed prefixes; the module refuses these notes (assertion) and the daemon drops them (event `invalid-url`). The only link is `detailsUrl`. Support reasons and all logged values get the same cleaning (Cc, Cf, Co, Cs).
+- Content coming from the repository (unsigned Git today): **shown as plain text everywhere** (GTK labels without markup, notification bodies without markup). Nix and the daemon remove from the notes (titles and descriptions) and the version the Unicode characters of the categories Cc, Cf, Co and Cs (control, direction override, invisible characters, private use), in addition to the length limits. **No link in the text of the notes** (titles and descriptions): GNOME Shell makes clickable any text that looks like an address in a notification body (`scheme://`, `www.`, `domain.tld/`, `Util.findUrls`, checked in GNOME Shell of December 2026), which would bypass the allowed prefixes; the module refuses these notes (assertion) and the daemon drops them (event `invalid-url`). The only links are `detailsUrl` and the `url` of each note, both checked against the allowed prefixes. Support reasons and all logged values get the same cleaning (Cc, Cf, Co, Cs).
 
 ### 3.13 Desktop wake-up
 
@@ -440,8 +446,10 @@ GNOME Shell does not check the identifier announced by an application installed 
 │  You can also shut down your computer at the end of     │
 │  the day: the update will apply at the next start.      │
 │  [ Restart now ]  [ Schedule… ]                         │
-│  What's new                                             │
-│   • Teams: meeting links open …                         │
+│  What's new                                Learn more   │
+│  Improvements                                           │
+│   Teams meeting links                                ↗  │
+│   A meeting link received by e-mail now opens …         │
 │  Active hours: 8:00 – 18:00  (Set by the IT department) │
 │  Update history                                      ›  │
 └─────────────────────────────────────────────────────────┘
@@ -451,7 +459,7 @@ GNOME Shell does not check the identifier announced by an application installed 
 - "Schedule…": `Adw.Dialog`, shortcuts (constant: in 1 hour, tonight at the end of active hours, tomorrow 12:30) + day (today → deadline day) and time (15 min steps) bounded by `ScheduleWindow`; daemon errors shown as a translated text chosen from the error name (`Adw.Toast`); "Cancel schedule" if scheduled. Day, hour and minutes fields have accessible names ("Day", "Hour", "Minutes"); Enter schedules (default button).
 - **Accessibility** (reference: EN 301 549, chapter 11, software): every action reachable from the keyboard; information never carried by color alone (the dots of the status icon are doubled by the tooltip and the notifications); libadwaita widgets (high contrast, large text, dark style); decorative icons hidden from screen readers (`PRESENTATION` role); plain text. The forced restart is a time limit required for security, made up for by several days of notice, progressive reminders, free scheduling and the support extension: to be written in an accessibility statement if the organization publishes one.
 - "Restart now": `org.gnome.SessionManager.Reboot` (GNOME end-of-session dialog).
-- Notes shown as passed on by the daemon (cleaned by Nix and the daemon), **as plain text** (`Gtk.Label` without markup).
+- Notes shown as passed on by the daemon (cleaned by Nix and the daemon), **as plain text** (rows without markup): title, description under it, a "Learn more" button (icon, accessible name "Learn more: <title>") when the note has a link. Notes without a category first, then one group per category (New features, Improvements, Fixes, Security, Removed); the "Learn more" of the version stays next to the "What's new" heading. The history shows the notes of each version the same way, without groups.
 - "Schedule…" hidden when `ScheduleWindow = (0, 0)` (less than `warning-delay` before the deadline).
 
 ### 4.3 Notifications (`Gio.Notification`, GNOME Shell `org.gtk.Notifications` interface)
@@ -645,7 +653,7 @@ options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
 | Night restart: margin before active hours | 15 min | technical detail |
 | "Long" sleep opening the grace period | 24 h | the duration of the grace remains adjustable (`absence-grace`) |
 | Periodic check | 5 min | only detection of new generations |
-| What's new: number and length | 5 notes, 300 bytes | format of `release.json`, also enforced by the type of the Nix option |
+| What's new: number and length | 10 notes; title 300 bytes, description 1,000 bytes | format of `release.json`, also enforced by the type of the Nix option |
 | History size | 20 entries | |
 | Switch to frequent reminders | 24 h before `RebootAt` | |
 | Reminders before the last 24 h | every 4 h | |

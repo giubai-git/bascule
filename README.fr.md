@@ -9,7 +9,7 @@ Un ordinateur sous NixOS peut installer une mise à jour tout seul, mais la nouv
 Reprise fonctionne comme Windows Update. Il prévient qu'une mise à jour est prête et présente ses nouveautés. Chacun choisit quand redémarrer. Sans action de sa part, le poste redémarre de lui-même à l'échéance, jamais pendant les heures de travail et toujours après un avertissement.
 
 <p align="center">
-  <img src="docs/screenshots/pending.fr.png" width="440" alt="Fenêtre Mises à jour : Redémarrage nécessaire. NixOS 2026.12 est installé, redémarrage automatique vendredi 18 décembre à 18:00 (dans 4 jours). Boutons Redémarrer maintenant et Planifier. Liste des nouveautés, heures d'activité de 8 h à 18 h, lien vers l'historique des mises à jour.">
+  <img src="docs/screenshots/pending.fr.png" width="440" alt="Fenêtre Mises à jour : Redémarrage nécessaire. NixOS 2026.12 est installé, redémarrage automatique vendredi 18 décembre à 18:00 (dans 4 jours). Boutons Redémarrer maintenant et Planifier. Nouveautés regroupées en Nouvelles fonctions, Améliorations et Corrections, chacune avec une courte explication ; heures d'activité de 8 h à 18 h, lien vers l'historique des mises à jour.">
 </p>
 
 Ce fichier est une traduction de [`README.md`](README.md), qui fait foi. La spécification et le guide de contribution n'existent qu'en anglais.
@@ -18,7 +18,7 @@ Ce fichier est une traduction de [`README.md`](README.md), qui fait foi. La spé
 
 Quand une mise à jour est prête, l'application **Mises à jour** prévient par des notifications et une icône dans la barre du haut. Un clic ouvre sa fenêtre :
 
-- **Redémarrage nécessaire** : la date du redémarrage automatique et les nouveautés de la version.
+- **Redémarrage nécessaire** : la date du redémarrage automatique et les nouveautés de la version, regroupées par catégorie (nouvelles fonctions, améliorations, corrections…), chacune avec son explication et, s'il y en a un, un lien pour en savoir plus.
 - **Planifier…** : choisir un moment qui convient, jusqu'à l'échéance, en deux clics (*Dans 1 heure*, *Ce soir*, *Demain 12:30*, ou n'importe quel jour et heure).
 - **Éteindre suffit** : une mise à jour installée dans la journée s'applique à l'allumage du poste le lendemain matin.
 - **Historique des mises à jour** : les versions installées sur le poste, avec leurs notes.
@@ -102,14 +102,22 @@ services.reprise = {
   support.group = "support-postes";              # ses membres peuvent utiliser reprisectl extend / reboot-soon
   release = {                                    # affiché dans la fenêtre
     version = "2026.12";
-    notes = [ "Nouveau navigateur par défaut." ];
+    notes = [
+      "Nouveau fond d'écran."                    # forme courte : un titre
+      {
+        title = "Liens de réunion Teams";
+        description = "Un lien de réunion reçu par courriel s'ouvre maintenant dans Teams.";
+        category = "improvement";                # new, improvement, fix, security ou removed
+        url = "https://intranet.example.org/nouveautes/teams";
+      }
+    ];
     detailsUrl = "https://intranet.example.org/nouveautes/2026.12";
     allowedUrlPrefixes = [ "https://intranet.example.org/" ];
   };
 };
 ```
 
-Écrivez les notes de version dans la langue des utilisateurs : elles sont affichées telles quelles. Toutes les options et leurs valeurs par défaut sont décrites dans [`nix/module.nix`](nix/module.nix). Une configuration non prise en charge ou dangereuse est refusée à la construction du système.
+Jusqu'à 10 notes, chacune un simple titre, ou un titre avec une description, une catégorie et son propre lien « En savoir plus » ; la fenêtre les regroupe par catégorie. Écrivez-les dans la langue des utilisateurs : elles sont affichées telles quelles, en texte brut, et les liens ne sont acceptés que dans `url` et `detailsUrl`, dans les préfixes autorisés. Toutes les options et leurs valeurs par défaut sont décrites dans [`nix/module.nix`](nix/module.nix). Une configuration non prise en charge ou dangereuse est refusée à la construction du système.
 
 ## Détails techniques
 

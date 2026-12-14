@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: reprise 0.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/giubai-git/reprise/issues\n"
-"POT-Creation-Date: 2026-12-14 07:40+0000\n"
+"POT-Creation-Date: 2026-12-14 21:57+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: reprise/app/main.py:189
+#: reprise/app/main.py:193
 #, python-brace-format
 msgid "Restart failed: {error}"
 msgstr ""
@@ -27,16 +27,16 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
-#: reprise/app/notify.py:59 reprise/app/window.py:253
+#: reprise/app/notify.py:59 reprise/app/window.py:287
 msgid "Schedule"
 msgstr ""
 
-#: reprise/app/notify.py:61 reprise/app/window.py:95
+#: reprise/app/notify.py:61 reprise/app/window.py:103 reprise/app/window.py:187
 msgid "Learn more"
 msgstr ""
 
 #: reprise/app/notify.py:75 reprise/app/tray.py:133 reprise/app/tray.py:150
-#: reprise/app/window.py:81
+#: reprise/app/window.py:84
 msgid "Restart now"
 msgstr ""
 
@@ -70,73 +70,78 @@ msgstr ""
 msgid "Update suspended"
 msgstr ""
 
-#: reprise/app/tray.py:152 reprise/app/window.py:84
+#: reprise/app/tray.py:152 reprise/app/window.py:87
 msgid "Schedule…"
 msgstr ""
 
-#: reprise/app/window.py:86
+#: reprise/app/window.py:89
 msgid "Cancel schedule"
 msgstr ""
 
-#: reprise/app/window.py:94
+#: reprise/app/window.py:101
 msgid "What's new"
 msgstr ""
 
-#: reprise/app/window.py:102
+#: reprise/app/window.py:111
 msgid "Active hours"
 msgstr ""
 
-#: reprise/app/window.py:102
+#: reprise/app/window.py:111
 msgid "Set by the IT department"
 msgstr ""
 
-#: reprise/app/window.py:106 reprise/app/window.py:194
+#: reprise/app/window.py:115 reprise/app/window.py:228
 msgid "Update history"
 msgstr ""
 
-#: reprise/app/window.py:180
-msgid "No update recorded"
-msgstr ""
-
-#: reprise/app/window.py:201
-msgid "Schedule the restart"
+#: reprise/app/window.py:192
+#, python-brace-format
+msgid "Learn more: {title}"
 msgstr ""
 
 #: reprise/app/window.py:214
+msgid "No update recorded"
+msgstr ""
+
+#: reprise/app/window.py:235
+msgid "Schedule the restart"
+msgstr ""
+
+#: reprise/app/window.py:248
 #, python-brace-format
 msgid "At the latest {when}."
 msgstr ""
 
-#: reprise/app/window.py:238 reprise/app/window.py:243
+#: reprise/app/window.py:272 reprise/app/window.py:277
 msgid "Day"
 msgstr ""
 
-#: reprise/app/window.py:238
+#: reprise/app/window.py:272
 msgid "Hour"
 msgstr ""
 
-#: reprise/app/window.py:238
+#: reprise/app/window.py:272
 msgid "Minutes"
 msgstr ""
 
-#: reprise/app/window.py:244
+#: reprise/app/window.py:278
 msgid "Time"
 msgstr ""
 
-#: reprise/app/window.py:251
+#: reprise/app/window.py:285
 msgid "Cancel"
 msgstr ""
 
-#: reprise/app/window.py:276
+#: reprise/app/window.py:310
 msgid "In 1 hour"
 msgstr ""
 
-#: reprise/app/window.py:277
+#: reprise/app/window.py:311
 #, python-brace-format
 msgid "Tonight {time}"
 msgstr ""
 
-#: reprise/app/window.py:278
+#: reprise/app/window.py:312
 msgid "Tomorrow 12:30"
 msgstr ""
 
@@ -328,7 +333,7 @@ msgstr ""
 msgid "Restart postponed to {time}."
 msgstr ""
 
-#: reprise/common/text.py:140 reprise/common/text.py:177
+#: reprise/common/text.py:140 reprise/common/text.py:188
 #, python-brace-format
 msgid "Restart scheduled {when}."
 msgstr ""
@@ -343,96 +348,116 @@ msgstr ""
 msgid "Your computer will restart {when}."
 msgstr ""
 
-#: reprise/common/text.py:153
+#: reprise/common/text.py:155
+msgid "New features"
+msgstr ""
+
+#: reprise/common/text.py:156
+msgid "Improvements"
+msgstr ""
+
+#: reprise/common/text.py:157
+msgid "Fixes"
+msgstr ""
+
+#: reprise/common/text.py:158
+msgid "Security"
+msgstr ""
+
+#: reprise/common/text.py:159
+msgid "Removed"
+msgstr ""
+
+#: reprise/common/text.py:164
 msgid ""
 "You can also shut down your computer at the end of the day: the update will "
 "apply at the next start."
 msgstr ""
 
-#: reprise/common/text.py:157
+#: reprise/common/text.py:168
 msgid "Shutting down at the end of the day also works."
-msgstr ""
-
-#: reprise/common/text.py:167
-#, python-brace-format
-msgid "{product_version} is installed."
-msgstr ""
-
-#: reprise/common/text.py:175
-#, python-brace-format
-msgid "Restart recommended before {when}."
 msgstr ""
 
 #: reprise/common/text.py:178
 #, python-brace-format
+msgid "{product_version} is installed."
+msgstr ""
+
+#: reprise/common/text.py:186
+#, python-brace-format
+msgid "Restart recommended before {when}."
+msgstr ""
+
+#: reprise/common/text.py:189
+#, python-brace-format
 msgid "Automatic restart {when} (in {duration})."
 msgstr ""
 
-#: reprise/common/text.py:183
+#: reprise/common/text.py:194
 #, python-brace-format
 msgid "Restart scheduled {when}"
 msgstr ""
 
-#: reprise/common/text.py:183
+#: reprise/common/text.py:194
 #, python-brace-format
 msgid "Automatic restart {when}"
 msgstr ""
 
-#: reprise/common/text.py:187
+#: reprise/common/text.py:198
 #, python-brace-format
 msgid "Restart recommended before {when}"
 msgstr ""
 
-#: reprise/common/text.py:191
+#: reprise/common/text.py:202
 #, python-brace-format
 msgid "Restart in {duration}"
 msgstr ""
 
-#: reprise/common/text.py:195
+#: reprise/common/text.py:206
 #, python-brace-format
 msgid "Overdue update: restart at {time}"
 msgstr ""
 
-#: reprise/common/text.py:200
+#: reprise/common/text.py:211
 msgid "manual restart"
 msgstr ""
 
-#: reprise/common/text.py:201
+#: reprise/common/text.py:212
 msgid "deadline"
 msgstr ""
 
-#: reprise/common/text.py:202
+#: reprise/common/text.py:213
 msgid "scheduled"
 msgstr ""
 
-#: reprise/common/text.py:203
+#: reprise/common/text.py:214
 msgid "night restart"
 msgstr ""
 
-#: reprise/common/text.py:204
+#: reprise/common/text.py:215
 msgid "support"
 msgstr ""
 
-#: reprise/common/text.py:211
+#: reprise/common/text.py:222
 msgid "Too many requests: try again in a minute."
 msgstr ""
 
-#: reprise/common/text.py:212
+#: reprise/common/text.py:223
 msgid "Scheduling is disabled on this computer."
 msgstr ""
 
-#: reprise/common/text.py:213
+#: reprise/common/text.py:224
 msgid "Scheduling is reserved for the active local session."
 msgstr ""
 
-#: reprise/common/text.py:214
+#: reprise/common/text.py:225
 msgid "Another session is open on this computer."
 msgstr ""
 
-#: reprise/common/text.py:215
+#: reprise/common/text.py:226
 msgid "No pending update."
 msgstr ""
 
-#: reprise/common/text.py:216
+#: reprise/common/text.py:227
 msgid "Time outside the allowed range."
 msgstr ""

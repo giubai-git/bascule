@@ -32,6 +32,44 @@ let
   opt =
     type: default: description:
     mkOption { inherit type default description; };
+
+  # One entry of what's new: a plain string (title only), or a title with a description,
+  # a category and a "Learn more" link (same limits as the daemon, release.rs)
+  noteType = types.either (types.strMatching "^.{1,300}$") (
+    types.submodule {
+      options = {
+        title = mkOption {
+          type = types.strMatching "^.{1,300}$";
+          description = "Title (plain text, 300 bytes, no link).";
+        };
+        description = opt (types.nullOr (
+          types.strMatching "^.{1,1000}$"
+        )) null "Explanation shown under the title in the window (plain text, 1000 bytes, no link).";
+        category = opt (types.nullOr (
+          types.enum [
+            "new"
+            "improvement"
+            "fix"
+            "security"
+            "removed"
+          ]
+        )) null "Category; the window groups the notes by category.";
+        url = opt (types.nullOr (
+          types.strMatching "^https://[^[:space:]]{1,504}$"
+        )) null "\"Learn more\" link of this note (an allowed prefix is required).";
+      };
+    }
+  );
+  # Texts and links of the notes, whatever their form
+  noteTexts =
+    n:
+    if builtins.isString n then
+      [ n ]
+    else
+      [ n.title ] ++ lib.optional (n.description != null) n.description;
+  noteUrls = lib.concatMap (
+    n: lib.optional (!builtins.isString n && n.url != null) n.url
+  ) cfg.release.notes;
   name = types.strMatching "^[a-z_][a-z0-9_-]{0,31}$";
 
   # Effective boot loader and TPM measurement ("auto": derived from the configuration)
@@ -95,10 +133,12 @@ let
     lib.filterAttrs (_: v: v != null && v != [ ]) {
       inherit (cfg.release)
         version
-        notes
         detailsUrl
         maxDeferral
         ;
+      notes = map (
+        n: if builtins.isString n then n else lib.filterAttrs (_: v: v != null) n
+      ) cfg.release.notes;
     }
   );
 
@@ -238,9 +278,9 @@ in
       version = opt (types.nullOr (
         types.strMatching "^[A-Za-z0-9.-]{1,32}$"
       )) null "Displayed version; what's new is announced only when it changes (change it with `notes`).";
-      notes = opt (types.addCheck (types.listOf (types.strMatching "^.{1,300}$")) (
-        l: builtins.length l <= 5
-      )) [ ] "What's new (5 at most, plain text, 300 bytes each, no link).";
+      notes =
+        opt (types.addCheck (types.listOf noteType) (l: builtins.length l <= 10)) [ ]
+          "What's new (10 at most): plain strings, or attribute sets with `title`, `description`, `category` and `url`.";
       detailsUrl = opt (types.nullOr (
         types.strMatching "^https://[^[:space:]]{1,504}$"
       )) null "\"Learn more\" link (an allowed prefix is required).";
@@ -249,7 +289,7 @@ in
       )) null "Shortened deadline (s) of a security update.";
       allowedUrlPrefixes = opt (types.listOf (
         types.strMatching "^https://[^[:space:]]+/$"
-      )) [ ] "Allowed prefixes for `detailsUrl` (also checked by the daemon).";
+      )) [ ] "Allowed prefixes for `detailsUrl` and the links of the notes (also checked by the daemon).";
     };
   };
 
@@ -289,8 +329,14 @@ in
           {
             # GNOME Shell makes links in notification bodies clickable (Util.findUrls):
             # a link in a note would bypass the allowed prefixes
-            assertion = lib.all (n: builtins.match linkPattern n == null) cfg.release.notes;
-            message = "services.reprise.release.notes: no link in the notes (web address, www., domain/path); use release.detailsUrl.";
+            assertion = lib.all (t: builtins.match linkPattern t == null) (
+              lib.concatMap noteTexts cfg.release.notes
+            );
+            message = "services.reprise.release.notes: no link in the titles and descriptions (web address, www., domain/path); use the url of the note or release.detailsUrl.";
+          }
+          {
+            assertion = lib.all hasPrefixIn noteUrls;
+            message = "services.reprise.release.notes: the url of a note must start with one of the prefixes of release.allowedUrlPrefixes.";
           }
           {
             assertion = cfg.release.detailsUrl == null || hasPrefixIn cfg.release.detailsUrl;

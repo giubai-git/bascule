@@ -7,11 +7,16 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
-pub const MAX_NOTES: usize = 5;
+pub const MAX_NOTES: usize = 10;
+/// Title of a note (the whole note in the short form).
 pub const MAX_NOTE_BYTES: usize = 300;
+pub const MAX_DESCRIPTION_BYTES: usize = 1000;
+/// Categories of a note, in the order of the window; any other value is ignored.
+pub const CATEGORIES: [&str; 5] = ["new", "improvement", "fix", "security", "removed"];
 pub const MAX_VERSION_LEN: usize = 32;
 pub const MAX_URL_LEN: usize = 512;
 pub const MAX_FILE_BYTES: u64 = 64 * 1024;
@@ -19,10 +24,75 @@ pub const MAX_FILE_BYTES: u64 = 64 * 1024;
 pub const RELEASE_FILE: &str = "etc/reprise/release.json";
 pub const MIN_MAX_DEFERRAL: i64 = 3600;
 
+/// One entry of what's new: a title, and optionally a description, a category and a link.
+///
+/// Stored as a plain string when it has a title only (short form, files of earlier
+/// versions), otherwise as an object.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "NoteRepr", into = "NoteRepr")]
+pub struct Note {
+    pub title: String,
+    pub description: String,
+    pub category: String,
+    pub url: String,
+}
+
+impl Note {
+    pub fn short(title: &str) -> Self {
+        Note { title: title.to_owned(), ..Default::default() }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum NoteRepr {
+    Short(String),
+    Full {
+        title: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        description: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        category: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        url: String,
+    },
+}
+
+impl From<NoteRepr> for Note {
+    fn from(r: NoteRepr) -> Self {
+        match r {
+            NoteRepr::Short(title) => Note { title, ..Default::default() },
+            NoteRepr::Full { title, description, category, url } => Note { title, description, category, url },
+        }
+    }
+}
+
+impl From<Note> for NoteRepr {
+    fn from(n: Note) -> Self {
+        if n.description.is_empty() && n.category.is_empty() && n.url.is_empty() {
+            NoteRepr::Short(n.title)
+        } else {
+            NoteRepr::Full { title: n.title, description: n.description, category: n.category, url: n.url }
+        }
+    }
+}
+
+/// Adds a note unless one with the same title is already there.
+pub fn push_unique(list: &mut Vec<Note>, note: &Note) {
+    if !list.iter().any(|n| n.title == note.title) {
+        list.push(note.clone());
+    }
+}
+
+/// Titles only (notifications, clients that only know the short form).
+pub fn titles(notes: &[Note]) -> Vec<String> {
+    notes.iter().map(|n| n.title.clone()).collect()
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Release {
     pub version: String,
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
     pub details_url: String,
     /// 0 = no shortened deadline.
     pub max_deferral: i64,
@@ -106,18 +176,30 @@ pub fn parse(data: &[u8], allowed_prefixes: &[String]) -> Release {
     };
     let version = raw.get("version").and_then(Value::as_str).filter(|v| version_ok(v)).unwrap_or("").to_owned();
 
-    let mut notes: Vec<String> = Vec::new();
+    let mut notes: Vec<Note> = Vec::new();
     let mut link_in_notes = false;
     if let Some(list) = raw.get("notes").and_then(Value::as_array) {
-        for note in list.iter().filter_map(Value::as_str) {
-            let cleaned = truncate_utf8(&clean_text(note), MAX_NOTE_BYTES);
-            if contains_link(&cleaned) {
+        for item in list {
+            let field = |k: &str| item.get(k).and_then(Value::as_str).unwrap_or("");
+            let (title, description, category, url_raw) = match item {
+                Value::String(s) => (s.as_str(), "", "", ""),
+                Value::Object(_) => (field("title"), field("description"), field("category"), field("url")),
+                _ => continue,
+            };
+            let title = truncate_utf8(&clean_text(title), MAX_NOTE_BYTES);
+            let description = truncate_utf8(&clean_text(description), MAX_DESCRIPTION_BYTES);
+            if title.is_empty() {
+                continue;
+            }
+            if contains_link(&title) || contains_link(&description) {
                 link_in_notes = true;
                 continue;
             }
-            if !cleaned.is_empty() && !notes.contains(&cleaned) {
-                notes.push(cleaned);
-            }
+            // A refused link is dropped, the note is kept
+            let url = validate_url(url_raw, allowed_prefixes);
+            link_in_notes |= !url_raw.is_empty() && url.is_empty();
+            let category = if CATEGORIES.contains(&category) { category.to_owned() } else { String::new() };
+            push_unique(&mut notes, &Note { title, description, category, url });
             if notes.len() == MAX_NOTES {
                 break;
             }
@@ -135,7 +217,7 @@ pub fn parse(data: &[u8], allowed_prefixes: &[String]) -> Release {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingRelease {
     pub version: String,
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
     pub max_deferral: i64,
 }
 
@@ -144,18 +226,16 @@ pub struct PendingRelease {
 /// Walk from the newest to the oldest: a version already seen (the booted system, or a
 /// newer generation) brings no note; for a given version, only the notes of the newest
 /// generation count.
-pub fn announced_notes(pending: &[PendingRelease], booted_version: &str) -> Vec<String> {
+pub fn announced_notes(pending: &[PendingRelease], booted_version: &str) -> Vec<Note> {
     let mut seen = vec![booted_version.to_owned()];
-    let mut result: Vec<String> = Vec::new();
+    let mut result: Vec<Note> = Vec::new();
     for item in pending.iter().rev() {
         if seen.contains(&item.version) {
             continue;
         }
         seen.push(item.version.clone());
         for note in &item.notes {
-            if !result.contains(note) {
-                result.push(note.clone());
-            }
+            push_unique(&mut result, note);
         }
     }
     result.truncate(MAX_NOTES);
@@ -167,7 +247,7 @@ pub fn announced_notes(pending: &[PendingRelease], booted_version: &str) -> Vec<
 pub struct Synthesis {
     pub version: String,
     pub announce: bool,
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
     pub details_url: String,
     pub security: bool,
 }
@@ -199,7 +279,7 @@ mod tests {
             assert!(!contains_link(t), "{t}");
         }
         let r = parse(br#"{"version": "1", "notes": ["New wallpaper", "See https://trap.example/x"]}"#, &[]);
-        assert_eq!(r.notes, ["New wallpaper"]);
+        assert_eq!(titles(&r.notes), ["New wallpaper"]);
         assert!(r.url_rejected);
     }
 
@@ -209,7 +289,7 @@ mod tests {
             "detailsUrl": "https://intranet.example.org/whats-new/2026.12.12", "maxDeferral": 86400}"#;
         let r = parse(data, &prefixes());
         assert_eq!(r.version, "2026.12.12");
-        assert_eq!(r.notes, ["Teams: direct links", "B"]);
+        assert_eq!(titles(&r.notes), ["Teams: direct links", "B"]);
         assert_eq!(r.details_url, "https://intranet.example.org/whats-new/2026.12.12");
         assert_eq!(r.max_deferral, 86400);
         assert!(!r.url_rejected);
@@ -229,9 +309,9 @@ mod tests {
     fn cleaning_and_length() {
         let note = format!("a\u{202E}b\u{200B}c\u{E000}\n  d {}", "é".repeat(200));
         let r = parse(serde_json::json!({ "notes": [note] }).to_string().as_bytes(), &prefixes());
-        assert!(r.notes[0].starts_with("abc d éé"));
-        assert!(r.notes[0].len() <= MAX_NOTE_BYTES);
-        let many: Vec<String> = (0..8).map(|i| format!("n{i}")).collect();
+        assert!(r.notes[0].title.starts_with("abc d éé"));
+        assert!(r.notes[0].title.len() <= MAX_NOTE_BYTES);
+        let many: Vec<String> = (0..12).map(|i| format!("n{i}")).collect();
         let r = parse(serde_json::json!({ "notes": many }).to_string().as_bytes(), &prefixes());
         assert_eq!(r.notes.len(), MAX_NOTES);
     }
@@ -267,10 +347,50 @@ mod tests {
         assert_eq!(validate_url("https://intranet.example.org?q#f", &p), "https://intranet.example.org/?q#f");
     }
 
+    #[test]
+    fn structured_notes() {
+        let data = serde_json::json!({ "version": "2", "notes": [
+            "Short",
+            { "title": "Teams", "description": "Links open in the application.", "category": "improvement",
+              "url": "https://intranet.example.org/teams" },
+            { "title": "Odd", "category": "other", "url": "https://elsewhere.example/x" },
+            { "title": "Trap", "description": "see www.example.org" },
+            { "description": "no title" },
+            { "title": "Short" },
+            42,
+        ]});
+        let r = parse(data.to_string().as_bytes(), &prefixes());
+        assert_eq!(titles(&r.notes), ["Short", "Teams", "Odd"]);
+        assert_eq!(r.notes[0], Note::short("Short"));
+        let teams = &r.notes[1];
+        assert_eq!(teams.description, "Links open in the application.");
+        assert_eq!(
+            (teams.category.as_str(), teams.url.as_str()),
+            ("improvement", "https://intranet.example.org/teams")
+        );
+        // Unknown category ignored, refused link dropped (and reported), the note is kept
+        assert_eq!((r.notes[2].category.as_str(), r.notes[2].url.as_str()), ("", ""));
+        assert!(r.url_rejected);
+        let long = serde_json::json!({ "notes": [{ "title": "t", "description": "d".repeat(3000) }] });
+        assert_eq!(parse(long.to_string().as_bytes(), &[]).notes[0].description.len(), MAX_DESCRIPTION_BYTES);
+    }
+
+    #[test]
+    fn note_storage_forms() {
+        // Short form kept as a string: files of earlier versions read and written unchanged
+        assert_eq!(serde_json::to_string(&Note::short("A")).unwrap(), r#""A""#);
+        assert_eq!(serde_json::from_str::<Note>(r#""A""#).unwrap(), Note::short("A"));
+        let full = Note { title: "T".into(), description: "D".into(), category: "fix".into(), url: String::new() };
+        let text = serde_json::to_string(&full).unwrap();
+        assert_eq!(text, r#"{"title":"T","description":"D","category":"fix"}"#);
+        assert_eq!(serde_json::from_str::<Note>(&text).unwrap(), full);
+        assert!(serde_json::from_str::<Note>("3").is_err());
+    }
+
     fn pr(version: &str, notes: &[&str], md: i64) -> PendingRelease {
         PendingRelease {
             version: version.into(),
-            notes: notes.iter().map(|s| s.to_string()).collect(),
+            notes: notes.iter().map(|s| Note::short(s)).collect(),
             max_deferral: md,
         }
     }
@@ -280,16 +400,19 @@ mod tests {
         // Technical generation (same version as the booted system): no note
         assert!(announced_notes(&[pr("v1", &["A"], 0)], "v1").is_empty());
         // Two generations with the same version: notes of the newest only
-        assert_eq!(announced_notes(&[pr("v2", &["A"], 0), pr("v2", &["B"], 0)], "v1"), ["B"]);
+        assert_eq!(titles(&announced_notes(&[pr("v2", &["A"], 0), pr("v2", &["B"], 0)], "v1")), ["B"]);
         // Successive versions: newest first, no duplicate
-        assert_eq!(announced_notes(&[pr("v2", &["A", "C"], 0), pr("v3", &["B", "A"], 0)], "v1"), ["B", "A", "C"]);
+        assert_eq!(
+            titles(&announced_notes(&[pr("v2", &["A", "C"], 0), pr("v3", &["B", "A"], 0)], "v1")),
+            ["B", "A", "C"]
+        );
         let s = synthesis(
             &[pr("v2", &["A"], 86400), pr("v3", &[], 0)],
             &Release { version: "v3".into(), ..Default::default() },
             "v1",
         );
         assert!(s.announce && s.security);
-        assert_eq!(s.notes, ["A"]);
+        assert_eq!(titles(&s.notes), ["A"]);
         let s = synthesis(&[], &Release { version: "v1".into(), ..Default::default() }, "v1");
         assert!(!s.announce && !s.security);
     }

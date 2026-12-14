@@ -81,7 +81,7 @@ fn daemon(extra: serde_json::Value) -> (tempfile::TempDir, Daemon<FakeSys>, i64)
     let mut d = Daemon::open(sys, config.to_str().unwrap(), dir.path().to_path_buf());
     let now = d.now();
     let bid = d.state.boot.boot_id.clone();
-    st::note_target(&mut d.state, GEN, now - 7200, &bid, "v2", &["n".into()], 0, None);
+    st::note_target(&mut d.state, GEN, now - 7200, &bid, "v2", &[release::Note::short("n")], 0, None);
     (dir, d, now)
 }
 

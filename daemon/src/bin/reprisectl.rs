@@ -238,8 +238,11 @@ async fn history(json_out: bool) -> zbus::Result<u8> {
             e["reason"].as_str().unwrap_or(""),
             id.rsplit('/').next().unwrap_or(id)
         );
-        for note in e["notes"].as_array().into_iter().flatten() {
-            println!("    • {}", note.as_str().unwrap_or(""));
+        for note in e["items"].as_array().into_iter().flatten() {
+            println!("    • {}", note["title"].as_str().unwrap_or(""));
+            if let Some(d) = note["description"].as_str().filter(|d| !d.is_empty()) {
+                println!("      {d}");
+            }
         }
     }
     Ok(EXIT_OK)

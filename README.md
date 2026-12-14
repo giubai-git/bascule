@@ -9,14 +9,14 @@ A NixOS computer can install an update on its own, but the new version only take
 Reprise works like Windows Update. It tells people that an update is ready and what is new in it. They choose when to restart. If they wait too long, the computer restarts by itself at the deadline, never during working hours and always after a warning.
 
 <p align="center">
-  <img src="docs/screenshots/pending.en.png" width="440" alt="The Updates window: Restart required. NixOS 2026.12 is installed, automatic restart Friday, December 18 at 18:00 (in 4 days). Buttons Restart now and Schedule. List of what's new, active hours 8:00 to 18:00, link to the update history.">
+  <img src="docs/screenshots/pending.en.png" width="440" alt="The Updates window: Restart required. NixOS 2026.12 is installed, automatic restart Friday, December 18 at 18:00 (in 4 days). Buttons Restart now and Schedule. What's new, grouped into New features, Improvements and Fixes, each note with a short explanation. Active hours 8:00 to 18:00, link to the update history.">
 </p>
 
 ## What people see
 
 When an update is ready, the **Updates** application tells the person with notifications and an icon in the top bar. A click opens its window:
 
-- **Restart required**: the date of the automatic restart, and what is new in the version.
+- **Restart required**: the date of the automatic restart, and what is new in the version, grouped by category (new features, improvements, fixes…), each with its explanation and, if there is one, a link to learn more.
 - **Schedule…**: pick a time that suits the person, up to the deadline, in two clicks (*In 1 hour*, *Tonight*, *Tomorrow 12:30*, or any day and time).
 - **Shutting down is enough**: an update installed during the day applies when the computer is switched on the next morning.
 - **Update history**: the versions installed on the computer, with their notes.
@@ -100,14 +100,22 @@ services.reprise = {
   support.group = "desktop-support";             # members can use reprisectl extend / reboot-soon
   release = {                                    # shown in the window
     version = "2026.12";
-    notes = [ "New default browser." ];
+    notes = [
+      "New wallpaper."                           # short form: a title
+      {
+        title = "Teams meeting links";
+        description = "A meeting link received by e-mail now opens in Teams.";
+        category = "improvement";                # new, improvement, fix, security or removed
+        url = "https://intranet.example.org/whats-new/teams";
+      }
+    ];
     detailsUrl = "https://intranet.example.org/whats-new/2026.12";
     allowedUrlPrefixes = [ "https://intranet.example.org/" ];
   };
 };
 ```
 
-Write the release notes in the language of the users: they are shown as written. All options and their defaults are described in [`nix/module.nix`](nix/module.nix). A configuration that would be unsupported or dangerous is refused when the system is built.
+Up to 10 notes, each a plain title or a title with a description, a category and its own "Learn more" link; the window groups them by category. Write them in the language of the users: they are shown as written, as plain text, and links are only accepted in `url` and `detailsUrl`, within the allowed prefixes. All options and their defaults are described in [`nix/module.nix`](nix/module.nix). A configuration that would be unsupported or dangerous is refused when the system is built.
 
 ## Technical details
 

@@ -149,6 +149,17 @@ def text_grace(ts: int, now: int, tz: dt.tzinfo) -> str:
 
 
 # The pending generation is the default boot entry: shutting down and starting again applies it.
+def category_title(category: str) -> str:
+    """Title of a group of notes in the window."""
+    return {
+        "new": _("New features"),
+        "improvement": _("Improvements"),
+        "fix": _("Fixes"),
+        "security": _("Security"),
+        "removed": _("Removed"),
+    }.get(category, "")
+
+
 def text_shutdown_hint() -> str:
     return _("You can also shut down your computer at the end of the day: the update will apply at the next start.")
 

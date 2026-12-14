@@ -11,7 +11,7 @@ use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::{OwnedVariant, Variant};
 
-use crate::release::Synthesis;
+use crate::release::{self, Note, Synthesis};
 use crate::state::HistoryEntry;
 
 pub const BUS_NAME: &str = "fr.giubai.Reprise1";
@@ -198,7 +198,8 @@ impl Iface {
             Some(r) => dict(vec![
                 ("version", Variant::from(r.version)),
                 ("announce", Variant::from(r.announce)),
-                ("notes", Variant::from(r.notes)),
+                ("notes", Variant::from(release::titles(&r.notes))),
+                ("items", Variant::from(items(&r.notes))),
                 ("detailsUrl", Variant::from(r.details_url)),
                 ("security", Variant::from(r.security)),
             ]),
@@ -247,7 +248,22 @@ impl Iface {
     }
 }
 
-/// History as `a{sv}` dictionaries (time, id, version, notes, reason).
+/// Notes as `a{sv}` dictionaries: title, description, category, url (empty when absent).
+pub fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
+    notes
+        .iter()
+        .map(|n| {
+            dict(vec![
+                ("title", Variant::from(n.title.as_str())),
+                ("description", Variant::from(n.description.as_str())),
+                ("category", Variant::from(n.category.as_str())),
+                ("url", Variant::from(n.url.as_str())),
+            ])
+        })
+        .collect()
+}
+
+/// History as `a{sv}` dictionaries (time, id, version, notes and items, reason).
 pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVariant>> {
     entries
         .iter()
@@ -256,7 +272,8 @@ pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVaria
                 ("time", Variant::from(e.time.max(0) as u64)),
                 ("id", Variant::from(e.id.as_str())),
                 ("version", Variant::from(e.version.as_str())),
-                ("notes", Variant::from(e.notes.clone())),
+                ("notes", Variant::from(release::titles(&e.notes))),
+                ("items", Variant::from(items(&e.notes))),
                 ("reason", Variant::from(e.reason.as_str())),
             ])
         })
