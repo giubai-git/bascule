@@ -14,13 +14,19 @@ Reprise works like Windows Update. It tells people that an update is ready and w
 
 ## What people see
 
-When an update is ready, an **Updates** application opens a window, and reminders follow until the restart:
+When an update is ready, the **Updates** application tells the person with notifications and an icon in the top bar. A click opens its window:
 
 - **Restart required**: the date of the automatic restart, and what is new in the version.
 - **Schedule…**: pick a time that suits the person, up to the deadline, in two clicks (*In 1 hour*, *Tonight*, *Tomorrow 12:30*, or any day and time).
 - **Shutting down is enough**: an update installed during the day applies when the computer is switched on the next morning.
-- **Last warning**: 15 minutes before an automatic restart, an alert asks the person to save their work.
 - **Update history**: the versions installed on the computer, with their notes.
+
+Until the restart:
+
+- **A status icon** in the top bar, as long as an update is waiting. Hovering over it shows the time of the restart; its menu offers *Restart now*, *Schedule…* and *Open Updates*. It changes look on the last day, then in the last minutes.
+- **Reminders** (notifications) with *Restart*, *Schedule* and *Later* buttons: every 4 hours, then every hour during the last day (an interval the administrator can change). Once a restart is scheduled, a single notification confirms the time, and the reminders stop.
+- **Last warning**: 15 minutes (by default) before an automatic restart, an urgent notification asks the person to save their work; a last one comes 1 minute before.
+- **After the restart**, a notification says that the computer is up to date and lists what's new.
 
 <table>
   <tr>

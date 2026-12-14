@@ -16,13 +16,19 @@ Ce fichier est une traduction de [`README.md`](README.md), qui fait foi. La spé
 
 ## Ce que voient les utilisateurs
 
-Quand une mise à jour est prête, l'application **Mises à jour** ouvre une fenêtre, puis des rappels suivent jusqu'au redémarrage :
+Quand une mise à jour est prête, l'application **Mises à jour** prévient par des notifications et une icône dans la barre du haut. Un clic ouvre sa fenêtre :
 
 - **Redémarrage nécessaire** : la date du redémarrage automatique et les nouveautés de la version.
 - **Planifier…** : choisir un moment qui convient, jusqu'à l'échéance, en deux clics (*Dans 1 heure*, *Ce soir*, *Demain 12:30*, ou n'importe quel jour et heure).
 - **Éteindre suffit** : une mise à jour installée dans la journée s'applique à l'allumage du poste le lendemain matin.
-- **Dernier avertissement** : 15 minutes avant un redémarrage automatique, une alerte demande d'enregistrer son travail.
 - **Historique des mises à jour** : les versions installées sur le poste, avec leurs notes.
+
+Jusqu'au redémarrage :
+
+- **Une icône d'état** dans la barre du haut, tant qu'une mise à jour attend. Au survol, elle indique l'heure du redémarrage ; son menu propose *Redémarrer maintenant*, *Planifier…* et *Ouvrir Mises à jour*. Elle change d'aspect le dernier jour, puis dans les dernières minutes.
+- **Des rappels** (notifications) avec les boutons *Redémarrer*, *Planifier* et *Plus tard* : toutes les 4 heures, puis toutes les heures le dernier jour (intervalle réglable par l'administrateur). Une fois le redémarrage planifié, une seule notification confirme l'heure, et les rappels s'arrêtent.
+- **Dernier avertissement** : 15 minutes (par défaut) avant un redémarrage automatique, une notification urgente demande d'enregistrer son travail ; une dernière arrive 1 minute avant.
+- **Après le redémarrage**, une notification indique que le poste est à jour et liste les nouveautés.
 
 <table>
   <tr>
