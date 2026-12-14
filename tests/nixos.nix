@@ -15,6 +15,7 @@ let
     p.pytest
     p.python-dbusmock
     p.dbus-python
+    p.pygobject3 # imported by the logind template of python-dbusmock
   ]);
 in
 pkgs.testers.runNixOSTest {
