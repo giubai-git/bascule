@@ -15,6 +15,7 @@ struct FakeSys {
     refuse: Cell<bool>,
     chassis: RefCell<String>,
     wake_calls: RefCell<Vec<bool>>,
+    logind_down: Cell<bool>,
 }
 
 impl SysApi for FakeSys {
@@ -47,6 +48,9 @@ impl SysApi for FakeSys {
         Ok(Vec::new())
     }
     async fn sessions(&self) -> Result<Vec<SessionInfo>, String> {
+        if self.logind_down.get() {
+            return Err("timeout".into());
+        }
         Ok(self.sessions.borrow().clone())
     }
     async fn chassis(&self) -> String {
@@ -222,4 +226,73 @@ async fn scheduling_and_support() {
     assert!(matches!(d.extend(":1.1", until + 3600, "INC-1234").await, Err(ReprError::AlreadyExtended(_))));
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", false, 0, "other")];
     assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
+}
+
+fn pending(d: &Daemon<FakeSys>) -> Vec<PendingTarget> {
+    d.state.targets.iter().map(|t| PendingTarget { first_seen: t.first_seen, max_deferral: t.max_deferral }).collect()
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn rollback_then_new_update_keeps_its_own_deadline() {
+    // reboot-soon on G2, rollback by an administrator (nothing pending), then G3 in the same boot
+    let (_dir, mut d, now) = daemon(serde_json::json!({"max-deferral": 604_800}));
+    d.state.boot.soon_at = now + 900;
+    d.state.boot.grace_until = now + 600;
+    d.state.boot.scheduled = now + 1800;
+    st::clear_targets(&mut d.state);
+    let bid = d.state.boot.boot_id.clone();
+    let g3 = "/nix/store/44444444444444444444444444444444-nixos-system-y";
+    st::note_target(&mut d.state, g3, now, &bid, "v3", &[], 0, None);
+    let (_r, at) = d.compute(now + 1000, &pending(&d), false).await;
+    assert!(at >= now + 604_800, "G3 restarted {} s after its detection", at - now);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn expired_reboot_soon_is_dropped() {
+    let (_dir, mut d, now) = daemon(serde_json::json!({"max-deferral": 604_800}));
+    d.state.boot.soon_at = now - SOON_STALE - 1; // restart did not happen
+    let (_r, at) = d.compute(now, &pending(&d), false).await;
+    assert_eq!(d.state.boot.soon_at, 0);
+    assert!(at > now + 86_400);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn other_session_rule_closed_when_logind_fails() {
+    let (_dir, mut d, _now) = daemon(serde_json::json!({}));
+    d.sys.logind_down.set(true);
+    assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
+    d.sys.logind_down.set(false);
+    assert!(d.cancel_schedule(":1.1").await.is_ok());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn late_shutdown_is_not_ours() {
+    let (_dir, mut d, _now) = daemon(serde_json::json!({}));
+    let ip = || Some(InProgress { target: GEN.into(), reason: "deadline".into(), time: 0, confirmed: false });
+    d.history.in_progress = ip();
+    d.state.boot.programmed_real = system::real_now() - CONFIRM_LATE - 60;
+    d.on_prepare_shutdown(true);
+    assert!(!d.history.in_progress.as_ref().unwrap().confirmed);
+    d.history.in_progress = ip();
+    d.state.boot.programmed_real = system::real_now() - 10;
+    d.on_prepare_shutdown(true);
+    assert!(d.history.in_progress.as_ref().unwrap().confirmed);
+}
+
+#[test]
+fn random_draw_in_range() {
+    for _ in 0..50 {
+        assert!((0..=10).contains(&random_below(10)));
+    }
+    assert_eq!(random_below(0), 0);
+}
+
+#[test]
+fn rate_limit_per_uid() {
+    let (_dir, mut d, _now) = daemon(serde_json::json!({}));
+    for _ in 0..RATE_LIMIT {
+        assert!(d.rate(1000).is_ok());
+    }
+    assert!(matches!(d.rate(1000), Err(ReprError::TooManyRequests(_))));
+    assert!(d.rate(1001).is_ok()); // other UID: own budget
 }

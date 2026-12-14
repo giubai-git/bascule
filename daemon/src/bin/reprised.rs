@@ -59,6 +59,18 @@ async fn main() -> zbus::Result<()> {
             bootctl = Some(Box::pin(async move { system::run_command(&argv).await }));
         }
         tokio::select! {
+            // Sleep and shutdown first: logind waits for delay inhibitors 5 s at most
+            biased;
+            Some(signal) = sleep_signals.next() => {
+                if let Ok(args) = signal.args() && daemon.on_prepare_sleep(args.start).await {
+                    wanted = true;
+                }
+            }
+            Some(signal) = shutdown_signals.next() => {
+                if let Ok(args) = signal.args() {
+                    daemon.on_prepare_shutdown(args.start);
+                }
+            }
             output = async { bootctl.as_mut().expect("pass in progress").await }, if bootctl.is_some() => {
                 bootctl = None;
                 let next = daemon.pass(output).await;
@@ -96,16 +108,6 @@ async fn main() -> zbus::Result<()> {
                     wanted = true;
                 }
                 let _ = req.reply.send(result);
-            }
-            Some(signal) = sleep_signals.next() => {
-                if let Ok(args) = signal.args() && daemon.on_prepare_sleep(args.start).await {
-                    wanted = true;
-                }
-            }
-            Some(signal) = shutdown_signals.next() => {
-                if let Ok(args) = signal.args() {
-                    daemon.on_prepare_shutdown(args.start);
-                }
             }
         }
     }

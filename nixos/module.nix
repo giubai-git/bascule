@@ -161,7 +161,7 @@ in
         type = types.strMatching "^/[^[:space:]]*$";
         default = config.boot.loader.efi.efiSysMountPoint;
         defaultText = lib.literalExpression "config.boot.loader.efi.efiSysMountPoint";
-        description = "Point de montage de l'ESP.";
+        description = "Mount point of the ESP.";
       };
       espAccess =
         opt types.bool true
@@ -280,7 +280,7 @@ in
           }
           {
             assertion = tpmCheck != "pcrlock" || loader == "lanzaboote";
-            message = "services.reprise.boot.tpmCheck = \"pcrlock\" exige lanzaboote.";
+            message = "services.reprise.boot.tpmCheck = \"pcrlock\" requires lanzaboote.";
           }
           {
             assertion = cfg.release.notes == [ ] || cfg.release.version != null;
@@ -496,7 +496,7 @@ in
         assertions = [
           {
             assertion = cfg.enable;
-            message = "services.reprise.ui.enable exige services.reprise.enable.";
+            message = "services.reprise.ui.enable requires services.reprise.enable.";
           }
           {
             assertion = lib.versionAtLeast pkgs.libadwaita.version "1.5";

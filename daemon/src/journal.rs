@@ -45,10 +45,11 @@ pub enum Event {
     WakeArmed,
     NightRefused,
     GidShared,
+    StateWriteFailed,
 }
 
 impl Event {
-    pub const ALL: [Event; 30] = [
+    pub const ALL: [Event; 31] = [
         Event::Config,
         Event::ConfigInvalid,
         Event::Pending,
@@ -79,6 +80,7 @@ impl Event {
         Event::WakeArmed,
         Event::NightRefused,
         Event::GidShared,
+        Event::StateWriteFailed,
     ];
 
     pub fn name(self) -> &'static str {
@@ -113,6 +115,30 @@ impl Event {
             Event::WakeArmed => "wake-armed",
             Event::NightRefused => "night-refused",
             Event::GidShared => "gid-shared",
+            Event::StateWriteFailed => "state-write-failed",
+        }
+    }
+
+    /// syslog priority: failures visible with `journalctl -p warning` (and to a log collection).
+    pub fn priority(self) -> u8 {
+        use Event::*;
+        match self {
+            TargetBootFailed | BootCheckFailed | GidShared | StateWriteFailed => 3,
+            DetectFailed
+            | InvalidTarget
+            | StateReset
+            | ConfigInvalid
+            | InvalidUrl
+            | ScheduleBlocked
+            | NightRefused
+            | ClockJump
+            | ClockUnsynced
+            | TzFallback
+            | ScheduleOverridden
+            | InhibitorPostponed
+            | TargetBootFailedRepeat => 4,
+            Reboot | Applied | Extended | RebootSoon | Grace => 5,
+            _ => 6,
         }
     }
 }
@@ -124,11 +150,14 @@ pub static ENTRIES: LazyLock<HashMap<String, (String, String)>> = LazyLock::new(
     re.captures_iter(CATALOG).map(|c| (c[3].to_owned(), (c[1].to_owned(), c[2].to_owned()))).collect()
 });
 
+/// Longest value of a field (the effective settings of one section fit).
+pub const MAX_FIELD_CHARS: usize = 1000;
+
 /// Value of a field on one line, without misleading characters (controls, bidirectional,
-/// invisible), 500 characters at most.
+/// invisible), MAX_FIELD_CHARS characters at most.
 fn clean(value: &str) -> String {
     let spaced: String = value.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    crate::release::clean_text(&spaced).chars().take(500).collect()
+    crate::release::clean_text(&spaced).chars().take(MAX_FIELD_CHARS).collect()
 }
 
 /// Native journal encoding (`NAME=value` fields, values on one line).
@@ -136,7 +165,7 @@ fn encode(event: Event, fields: &[(&str, String)]) -> Vec<u8> {
     let (id, subject) = ENTRIES.get(event.name()).cloned().unwrap_or_default();
     let mut lines = vec![
         format!("MESSAGE={}", if subject.is_empty() { event.name() } else { &subject }),
-        "PRIORITY=6".to_owned(),
+        format!("PRIORITY={}", event.priority()),
         "SYSLOG_IDENTIFIER=reprised".to_owned(),
         format!("REPRISE_EVENT={}", event.name()),
     ];
@@ -209,10 +238,21 @@ mod tests {
     }
 
     #[test]
+    fn priorities() {
+        assert_eq!(Event::TargetBootFailed.priority(), 3);
+        assert_eq!(Event::DetectFailed.priority(), 4);
+        assert_eq!(Event::Reboot.priority(), 5);
+        assert_eq!(Event::Pending.priority(), 6);
+        let data = String::from_utf8(encode(Event::GidShared, &[])).unwrap();
+        assert!(data.contains("PRIORITY=3\n"), "{data}");
+    }
+
+    #[test]
     fn encoding_without_forged_line() {
-        let data = String::from_utf8(encode(Event::Scheduled, &[("reason", "INC-1\nMESSAGE=faux".into())])).unwrap();
-        assert!(data.contains("REPRISE_REASON=INC-1 MESSAGE=faux\n"));
+        let data = String::from_utf8(encode(Event::Scheduled, &[("reason", "INC-1\nMESSAGE=fake".into())])).unwrap();
+        assert!(data.contains("REPRISE_REASON=INC-1 MESSAGE=fake\n"));
         assert_eq!(data.matches("\nMESSAGE=").count() + usize::from(data.starts_with("MESSAGE=")), 1);
+        assert!(data.contains("PRIORITY=6\n"));
         assert!(data.contains("MESSAGE_ID=4f6c1a2e8b3d4c51a9e07d2f6b1c8a35"));
         // Bidirectional and invisible characters removed (misleading display in journalctl)
         let data = String::from_utf8(encode(Event::Extended, &[("reason", "INC-123456 \u{202E}fdp\u{200B}x".into())]))

@@ -238,10 +238,10 @@ fn set_aside(path: &Path) {
 
 fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Result<T, String>) -> (Option<T>, String) {
     let Some(data) = read_bytes(path, MAX_FILE_BYTES) else {
-        return (None, if path.exists() { "illisible".into() } else { String::new() });
+        return (None, if path.exists() { "unreadable".into() } else { String::new() });
     };
     let Ok(raw) = serde_json::from_slice::<Value>(&data) else {
-        return (None, "illisible".into());
+        return (None, "unreadable".into());
     };
     let format = raw.get("format").cloned().unwrap_or(Value::Null);
     if format != expected {
@@ -250,11 +250,11 @@ fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Result<T, String>) -
         return (None, format!("format {format}"));
     }
     if !raw.is_object() {
-        return (None, "illisible".into());
+        return (None, "unreadable".into());
     }
     match parser(raw) {
         Ok(v) => (Some(v), String::new()),
-        Err(_) => (None, "illisible".into()),
+        Err(_) => (None, "unreadable".into()),
     }
 }
 
@@ -348,9 +348,17 @@ pub fn note_target(
     true
 }
 
+/// Nothing pending any more (the default entry is the booted system again, for example after
+/// a rollback by an administrator): the targets and everything tied to the pending update are
+/// dropped, so that a later update starts from its own deadline. Kept: clock anchor, logind
+/// schedule and wake-up timer (reconciled by the pass), reboot-soon hourly limit, logged marks.
 pub fn clear_targets(state: &mut State) {
     state.targets.clear();
     state.suspended_target.clear();
+    let b = &mut state.boot;
+    (b.scheduled, b.extended_until, b.extended_deadline, b.grace_until, b.grace_used) = (0, 0, 0, 0, false);
+    (b.urgent_for, b.soon_at, b.overridden_for, b.postponed_count, b.postponed_to) = (0, 0, 0, 0, 0);
+    (b.night_offset, b.night_for, b.last_reboot_at, b.pending_logged) = (None, 0, 0, String::new());
 }
 
 /// One target-boot-failed suspension per computer and per 30-day period.
@@ -386,13 +394,13 @@ mod tests {
         assert_eq!(load_state(&path, 42).reset_reason, ""); // missing: new state without alert
         fs::write(&path, b"{not json").unwrap();
         let s = load_state(&path, 42);
-        assert_eq!((s.reset_reason.as_str(), s.last_suspension), ("illisible", 42));
+        assert_eq!((s.reset_reason.as_str(), s.last_suspension), ("unreadable", 42));
         fs::write(&path, br#"{"format": 2, "targets": []}"#).unwrap();
         let s = load_state(&path, 42);
         assert_eq!(s.reset_reason, "format 2");
         assert!(dir.path().join("state.json.discarded").exists() && !path.exists());
         fs::write(&path, br#"{"format": 1, "targets": [1]}"#).unwrap();
-        assert_eq!(load_state(&path, 0).reset_reason, "illisible");
+        assert_eq!(load_state(&path, 0).reset_reason, "unreadable");
     }
 
     #[test]
@@ -405,7 +413,7 @@ mod tests {
         assert_eq!(s.targets[0].first_seen, 100);
         on_boot(&mut s, "g2");
         assert_eq!(s.targets.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["g3"]);
-        on_boot(&mut s, "ancienne");
+        on_boot(&mut s, "older");
         assert_eq!(s.targets.len(), 1);
     }
 
@@ -423,6 +431,25 @@ mod tests {
         note(&mut s, "g6", 2000, 3600, &[]);
         let last = s.targets.last().unwrap();
         assert_eq!(last.max_deferral, 2000 + 3600 - 400); // smallest security deadline
+    }
+
+    #[test]
+    fn nothing_pending_resets_the_pending_update() {
+        let mut s = State::default();
+        note(&mut s, "g1", 100, 0, &[]);
+        s.suspended_target = "g1".into();
+        let b = &mut s.boot;
+        (b.anchor_real, b.scheduled, b.soon_at, b.reboot_soon_at, b.grace_until, b.grace_used) = (7, 1, 2, 3, 4, true);
+        (b.extended_until, b.extended_deadline, b.urgent_for, b.overridden_for) = (5, 6, 8, 9);
+        (b.postponed_count, b.night_offset, b.programmed_real, b.wake_active) = (1, Some(10), 11, true);
+        clear_targets(&mut s);
+        let b = &s.boot;
+        assert!(s.targets.is_empty() && s.suspended_target.is_empty());
+        assert_eq!((b.scheduled, b.soon_at, b.grace_until, b.grace_used, b.extended_until), (0, 0, 0, false, 0));
+        assert_eq!((b.extended_deadline, b.urgent_for, b.overridden_for, b.postponed_count), (0, 0, 0, 0));
+        assert_eq!(b.night_offset, None);
+        // Kept: clock anchor, hourly limit of reboot-soon, logind schedule and wake-up timer
+        assert_eq!((b.anchor_real, b.reboot_soon_at, b.programmed_real, b.wake_active), (7, 3, 11, true));
     }
 
     #[test]
@@ -461,7 +488,7 @@ mod tests {
         fs::write(
             &path,
             br#"{"format": 1, "entries": [{"time": 1, "id": "a", "notes": ["n"]}, {"time": "x", "id": "b"},
-            {"id": "c"}, {"time": 2, "id": "d", "notes": [3]}, "texte"]}"#,
+            {"id": "c"}, {"time": 2, "id": "d", "notes": [3]}, "text"]}"#,
         )
         .unwrap();
         let h3 = load_history(&path);

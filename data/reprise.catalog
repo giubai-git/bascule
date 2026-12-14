@@ -131,7 +131,7 @@ Event "clock-unsynced".
 Subject: Reprise: Unreadable state or unknown format: state recreated with cautious bounds
 Defined-By: Reprise
 
-Event "state-reset". Unreadable state file or unknown format (back to an older generation). Cautious bounds applied; the old file is kept as .ecarte.
+Event "state-reset". Unreadable state file or unknown format (back to an older generation). Cautious bounds applied; the old file is kept as .discarded.
 
 -- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a46
 Subject: Reprise: Schedule refused by logind (blocking inhibitor)
@@ -180,3 +180,9 @@ Subject: Reprise: Unreadable time zone: hours computed in UTC
 Defined-By: Reprise
 
 Event "tz-fallback" (once per daemon start). /etc/localtime is missing or unreadable: active hours, the scheduling window and the night restart are computed in UTC, hence shifted. Set time.timeZone (for example "Europe/Paris") or run timedatectl set-timezone. The time zone is read again at every pass: the fix applies without restarting the daemon.
+
+-- 4a4d62bf7f964ceb8b8d7a99c07fe04c
+Subject: Reprise: State could not be written to disk
+Defined-By: Reprise
+
+Event "state-write-failed". The daemon could not write /var/lib/reprise/state.json or history.json (REPRISE_ERROR: disk full, input/output error, permissions). It keeps working from memory and tries again at the next change, but a restart of the daemon or of the computer would lose the latest state (schedule, extension, restart reason). Check the free space and the file system of /var/lib, then the permissions of /var/lib/reprise (owner reprise, mode 0700).

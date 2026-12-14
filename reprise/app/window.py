@@ -173,11 +173,15 @@ class MainWindow(Adw.ApplicationWindow):
     # ------------------------------------------------------------ history
 
     def show_history(self) -> None:
+        if self.app.client is not None:
+            self.app.client.history(self._show_history)
+
+    def _show_history(self, oldest_first: list[dict[str, Any]]) -> None:
         tz = self.app.tz
         page_box = Adw.PreferencesPage()
         group = Adw.PreferencesGroup()
         page_box.add(group)
-        entries = list(reversed(self.app.client.history())) if self.app.client else []
+        entries = list(reversed(oldest_first))
         if not entries:
             group.add(Adw.ActionRow(title=_("No update recorded")))
         for e in entries:

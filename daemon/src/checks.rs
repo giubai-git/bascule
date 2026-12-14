@@ -71,8 +71,8 @@ pub fn boot_check(
     };
     match files {
         Ok(files) if files.iter().all(|f| Path::new(f).is_file()) => {}
-        Ok(_) => return BootCheck::failed("noyau-initrd"),
-        Err(e) => return BootCheck::failed(format!("noyau-initrd: {e}")),
+        Ok(_) => return BootCheck::failed("kernel-initrd"),
+        Err(e) => return BootCheck::failed(format!("kernel-initrd: {e}")),
     }
     if tpm_check == "pcrlock" && loader == "lanzaboote" {
         let found = match detect::pcrlock_component(&target.image, pcrlock_dir) {
@@ -129,12 +129,12 @@ mod tests {
         let esp = dir.path().join("boot");
         std::fs::create_dir_all(esp.join("EFI/nixos")).unwrap();
         std::fs::write(esp.join("EFI/nixos/k.efi"), b"k").unwrap();
-        assert_eq!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, "none"), BootCheck::failed("noyau-initrd"));
+        assert_eq!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, "none"), BootCheck::failed("kernel-initrd"));
         std::fs::write(esp.join("EFI/nixos/i.efi"), b"i").unwrap();
         assert!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, "none").ok);
         // pcrlock ignored with systemd-boot (components written by lanzaboote only)
         assert!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, "pcrlock").ok);
-        assert!(check(&entry(&esp, ""), &esp, "none").reason.starts_with("noyau-initrd"));
+        assert!(check(&entry(&esp, ""), &esp, "none").reason.starts_with("kernel-initrd"));
         let absent =
             BootTarget { image: esp.join("loader/entries/missing.conf").to_string_lossy().into(), ..entry(&esp, "/k") };
         assert_eq!(check(&absent, &esp, "none"), BootCheck::failed("image"));

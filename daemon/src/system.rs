@@ -15,6 +15,9 @@ use zbus::{Connection, proxy};
 use zbus::{OwnedObjectPath, Variant};
 
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// Reading of all sessions (three calls per session): bounded as a whole, so that a slow logind
+/// cannot hold the loop beyond the logind delay for sleep and shutdown signals.
+pub const SESSIONS_TIMEOUT: Duration = Duration::from_secs(4);
 pub const SUBPROCESS_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_OUTPUT: u64 = 1024 * 1024;
 pub const WAKE_TIMER: &str = "reprise-wake.timer";
@@ -238,6 +241,15 @@ trait SystemdService {
     fn outcome(&self) -> zbus::Result<String>;
 }
 
+/// Blocking shutdown inhibitors held by system accounts, root included (fwupd and PackageKit
+/// run as root): (who, UID).
+pub fn system_shutdown_blockers(list: Vec<Inhibitor>) -> Vec<(String, u32)> {
+    list.into_iter()
+        .filter(|(what, _, _, mode, uid, _)| mode == "block" && what.split(':').any(|w| w == "shutdown") && *uid < 1000)
+        .map(|(_, who, _, _, uid, _)| (who, uid))
+        .collect()
+}
+
 /// Call bounded to 5 s; error and timeout as text.
 async fn call<T, E: std::fmt::Display>(fut: impl Future<Output = Result<T, E>>) -> Result<T, String> {
     match tokio::time::timeout(CALL_TIMEOUT, fut).await {
@@ -246,33 +258,45 @@ async fn call<T, E: std::fmt::Display>(fut: impl Future<Output = Result<T, E>>) 
     }
 }
 
-/// Real implementation, on the system bus (or the session bus for tests).
+/// Real implementation, on the system bus (or the session bus for tests). Proxies created once,
+/// without property cache (values read when needed, no signal subscription).
 pub struct ZbusSys {
     pub conn: Connection,
     pub login: LoginManagerProxy<'static>,
+    dbus: zbus::fdo::DBusProxy<'static>,
+    authority: AuthorityProxy<'static>,
+    hostname: HostnameProxy<'static>,
+    timedate: TimedateProxy<'static>,
+    systemd: SystemdManagerProxy<'static>,
 }
 
 impl ZbusSys {
     pub async fn new(conn: Connection) -> zbus::Result<Self> {
-        let login = LoginManagerProxy::builder(&conn).cache_properties(proxy::CacheProperties::No).build().await?;
-        Ok(ZbusSys { conn, login })
+        use proxy::CacheProperties::No;
+        Ok(ZbusSys {
+            login: LoginManagerProxy::builder(&conn).cache_properties(No).build().await?,
+            dbus: zbus::fdo::DBusProxy::builder(&conn).cache_properties(No).build().await?,
+            authority: AuthorityProxy::builder(&conn).cache_properties(No).build().await?,
+            hostname: HostnameProxy::builder(&conn).cache_properties(No).build().await?,
+            timedate: TimedateProxy::builder(&conn).cache_properties(No).build().await?,
+            systemd: SystemdManagerProxy::builder(&conn).cache_properties(No).build().await?,
+            conn,
+        })
     }
 }
 
 impl SysApi for ZbusSys {
     async fn caller_uid(&self, sender: &str) -> Result<u32, String> {
-        let dbus = call(zbus::fdo::DBusProxy::new(&self.conn)).await?;
         let name = zbus::names::BusName::try_from(sender).map_err(|e| e.to_string())?;
-        call(dbus.get_connection_unix_user(name)).await
+        call(self.dbus.get_connection_unix_user(name)).await
     }
 
     async fn authorized(&self, sender: &str, action: &str) -> bool {
-        let work = async {
-            let proxy = AuthorityProxy::new(&self.conn).await?;
-            let subject = ("system-bus-name", HashMap::from([("name", Variant::from(sender))]));
-            proxy.check_authorization(&subject, action, HashMap::new(), 0, "").await
-        };
-        matches!(call(work).await, Ok((true, _, _)))
+        let subject = ("system-bus-name", HashMap::from([("name", Variant::from(sender))]));
+        matches!(
+            call(self.authority.check_authorization(&subject, action, HashMap::new(), 0, "")).await,
+            Ok((true, _, _))
+        )
     }
 
     async fn scheduled_shutdown(&self) -> Result<(String, u64), String> {
@@ -296,21 +320,56 @@ impl SysApi for ZbusSys {
     }
 
     async fn blocking_shutdown_inhibitors(&self) -> Result<Vec<(String, u32)>, String> {
-        let list = call(self.login.list_inhibitors()).await?;
-        Ok(list
-            .into_iter()
-            .filter(|(what, _, _, mode, uid, _)| {
-                mode == "block" && what.split(':').any(|w| w == "shutdown") && (1..1000).contains(uid)
-            })
-            .map(|(_, who, _, _, uid, _)| (who, uid))
-            .collect())
+        Ok(system_shutdown_blockers(call(self.login.list_inhibitors()).await?))
     }
 
     async fn sessions(&self) -> Result<Vec<SessionInfo>, String> {
+        match tokio::time::timeout(SESSIONS_TIMEOUT, self.read_sessions()).await {
+            Ok(r) => r,
+            Err(_) => Err(format!("sessions: timeout of {} s exceeded", SESSIONS_TIMEOUT.as_secs())),
+        }
+    }
+
+    async fn chassis(&self) -> String {
+        call(self.hostname.chassis()).await.unwrap_or_default()
+    }
+
+    async fn wake_timer(&self, active: bool) -> Result<(), String> {
+        let work = async {
+            if active {
+                self.systemd.start_unit(WAKE_TIMER, "replace").await
+            } else {
+                self.systemd.stop_unit(WAKE_TIMER, "replace").await
+            }
+        };
+        call(work).await.map(|_| ())
+    }
+
+    async fn ntp_synchronized(&self) -> bool {
+        call(self.timedate.ntp_synchronized())
+            .await
+            .unwrap_or_else(|_| std::path::Path::new("/run/systemd/timesync/synchronized").exists())
+    }
+
+    async fn unit_result(&self, unit: &str) -> String {
+        let work = async {
+            let path = self.systemd.load_unit(unit).await?;
+            let service =
+                SystemdServiceProxy::builder(&self.conn).path(path).cache_properties(proxy::CacheProperties::No);
+            service.build().await?.outcome().await
+        };
+        call(work).await.unwrap_or_else(|_| "unknown".into())
+    }
+}
+
+impl ZbusSys {
+    async fn read_sessions(&self) -> Result<Vec<SessionInfo>, String> {
         let list = call(self.login.list_sessions()).await?;
         let mut out = Vec::new();
         for (_sid, uid, user, _seat, path) in list {
-            let Ok(s) = call(LoginSessionProxy::builder(&self.conn).path(path).build()).await else {
+            let builder =
+                LoginSessionProxy::builder(&self.conn).path(path).cache_properties(proxy::CacheProperties::No);
+            let Ok(s) = call(builder.build()).await else {
                 continue;
             };
             let Ok(class) = call(s.class()).await else {
@@ -326,40 +385,25 @@ impl SysApi for ZbusSys {
         }
         Ok(out)
     }
-
-    async fn chassis(&self) -> String {
-        let work = async { HostnameProxy::new(&self.conn).await?.chassis().await };
-        call(work).await.unwrap_or_default()
-    }
-
-    async fn wake_timer(&self, active: bool) -> Result<(), String> {
-        let work = async {
-            let systemd = SystemdManagerProxy::new(&self.conn).await?;
-            if active {
-                systemd.start_unit(WAKE_TIMER, "replace").await
-            } else {
-                systemd.stop_unit(WAKE_TIMER, "replace").await
-            }
-        };
-        call(work).await.map(|_| ())
-    }
-
-    async fn ntp_synchronized(&self) -> bool {
-        let work = async { TimedateProxy::new(&self.conn).await?.ntp_synchronized().await };
-        call(work).await.unwrap_or_else(|_| std::path::Path::new("/run/systemd/timesync/synchronized").exists())
-    }
-
-    async fn unit_result(&self, unit: &str) -> String {
-        let work = async {
-            let path = SystemdManagerProxy::new(&self.conn).await?.load_unit(unit).await?;
-            SystemdServiceProxy::builder(&self.conn).path(path).build().await?.outcome().await
-        };
-        call(work).await.unwrap_or_else(|_| "unknown".into())
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn system_blockers_include_root() {
+        let inh = |what: &str, mode: &str, uid: u32| {
+            (what.to_owned(), format!("who{uid}"), String::new(), mode.to_owned(), uid, 1)
+        };
+        let list = vec![
+            inh("shutdown:sleep", "block", 0), // fwupd (root)
+            inh("shutdown", "block", 980),     // system account
+            inh("shutdown", "block", 1000),    // user session: not a system account
+            inh("shutdown", "delay", 0),       // delay: honored by logind anyway
+            inh("sleep", "block", 0),          // not shutdown
+        ];
+        assert_eq!(super::system_shutdown_blockers(list), [("who0".to_owned(), 0), ("who980".to_owned(), 980)]);
+    }
+
     #[test]
     fn test_variables_ignored_under_systemd() {
         assert_eq!(super::test_value(false, Some("x".into())).as_deref(), Some("x"));

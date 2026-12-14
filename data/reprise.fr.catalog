@@ -130,7 +130,7 @@ Defined-By: Reprise
 Subject: Reprise : État illisible ou de format inconnu : état recréé avec des bornes prudentes
 Defined-By: Reprise
 
-Événement « state-reset ». Fichier d'état illisible ou d'un format inconnu (retour à une ancienne génération). Bornes prudentes appliquées ; l'ancien fichier est gardé en .ecarte.
+Événement « state-reset ». Fichier d'état illisible ou d'un format inconnu (retour à une ancienne génération). Bornes prudentes appliquées ; l'ancien fichier est gardé en .discarded.
 
 -- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a46 fr
 Subject: Reprise : Programmation refusée par logind (verrou bloquant)
@@ -179,3 +179,9 @@ Subject: Reprise : Fuseau horaire illisible : heures calculées en UTC
 Defined-By: Reprise
 
 Événement « tz-fallback » (une fois par démarrage du démon). /etc/localtime est absent ou illisible : les heures d'activité, la fenêtre de planification et le redémarrage de nuit sont calculés en UTC, donc décalés d'une à deux heures en France. Configurer time.timeZone (par exemple "Europe/Paris") ou timedatectl set-timezone. Le fuseau est relu à chaque passage : la correction est prise en compte sans redémarrer le démon.
+
+-- 4a4d62bf7f964ceb8b8d7a99c07fe04c fr
+Subject: Reprise : État impossible à écrire sur le disque
+Defined-By: Reprise
+
+Événement « state-write-failed ». Le démon n'a pas pu écrire /var/lib/reprise/state.json ou history.json (REPRISE_ERROR : disque plein, erreur d'entrée-sortie, droits). Il continue à partir de la mémoire et réessaie à la prochaine modification, mais un redémarrage du démon ou du poste perdrait le dernier état (planification, dérogation, motif du redémarrage). Vérifier l'espace libre et le système de fichiers de /var/lib, puis les droits de /var/lib/reprise (propriétaire reprise, mode 0700).

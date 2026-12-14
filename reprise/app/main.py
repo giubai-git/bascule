@@ -59,12 +59,12 @@ class App(Adw.Application):
             # Login screen or session without the "user" class: nothing to do
             GLib.idle_add(self.quit)
             return
-        self.hold()  # keeps running without a window (session service)
         try:
             self.client = Client(self._on_change)
         except GLib.Error:
-            self.client = None
+            self.client = None  # system bus unavailable: nothing to show, the application ends
             return
+        self.hold()  # keeps running without a window (session service)
         try:
             from .tray import Tray
 
@@ -160,9 +160,13 @@ class App(Adw.Application):
 
     def _announce_up_to_date(self) -> None:
         assert self.client is not None
-        entries = self.client.history()
+        self.client.history(self._on_history)
+
+    def _on_history(self, entries: list[dict[str, Any]]) -> None:
         if entries:
             self.booted_version = str(entries[-1].get("version", ""))
+            if self.window is not None:
+                self.window.refresh(self.snapshot, self.tz, self.booted_version)
         try:
             with open(STATE_FILE) as f:
                 last: str | None = f.read().strip()

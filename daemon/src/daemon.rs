@@ -34,6 +34,10 @@ pub const SHUTDOWN_WHY: &str = "Confirm the restart decided by the daemon";
 pub const MAX_WOULD_REBOOT: usize = 20;
 /// Night request considered in progress (confirmation at shutdown).
 pub const NIGHT_REQUEST_VALIDITY: i64 = 300;
+/// A shutdown later than this after the scheduled time is not ours (confirmation at shutdown).
+pub const CONFIRM_LATE: i64 = 300;
+/// reboot-soon request abandoned when its time is this far behind (restart did not happen).
+pub const SOON_STALE: i64 = 600;
 /// Check 10 min before the time.
 pub const PRECHECK_BEFORE: i64 = 600;
 /// Postponement when a system account holds a blocking inhibitor.
@@ -48,10 +52,20 @@ fn env(name: &str, default: &str) -> String {
     system::test_env(name).unwrap_or_else(|| default.to_owned())
 }
 
+/// Random draw in [0, n]; without a random source, a value derived from the boot identifier, so
+/// that the fleet stays spread out.
 fn random_below(n: i64) -> i64 {
     let mut b = [0u8; 8];
-    let _ = getrandom::fill(&mut b);
-    (u64::from_le_bytes(b) % (n.max(0) as u64 + 1)) as i64
+    let seed = match getrandom::fill(&mut b) {
+        Ok(()) => u64::from_le_bytes(b),
+        Err(_) => {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            system::boot_id().hash(&mut h);
+            h.finish()
+        }
+    };
+    (seed % (n.max(0) as u64 + 1)) as i64
 }
 
 fn to_u64(v: i64) -> u64 {
@@ -94,7 +108,9 @@ impl<S: SysApi> Daemon<S> {
 
     pub fn open(sys: S, config_path: &str, state_dir: PathBuf) -> Self {
         let (settings, problems) = settings::parse(st::read_bytes(config_path, st::MAX_FILE_BYTES).as_deref());
-        journal!(Event::Config, values = settings::as_json(&settings));
+        // One field per section: each one fits in a journal field
+        let values = settings::as_json(&settings);
+        journal!(Event::Config, daemon = values["daemon"], ui = values["ui"], system = values["system"]);
         if !problems.is_empty() {
             journal!(Event::ConfigInvalid, keys = problems.join(","));
         }
@@ -435,6 +451,11 @@ impl<S: SysApi> Daemon<S> {
             self.state.boot.urgent_for = key;
         }
         let mut reboot_at = r.reboot_at;
+        if self.state.boot.soon_at != 0 && now - self.state.boot.soon_at > SOON_STALE {
+            // reboot-soon whose restart did not happen (cancelled, refused): back to the policy time
+            journal!(Event::ScheduleBlocked, reason = "reboot-soon request expired");
+            self.state.boot.soon_at = 0;
+        }
         let soon_at = self.state.boot.soon_at;
         if soon_at != 0 && !pending.is_empty() && !suspended {
             reboot_at =
@@ -719,9 +740,11 @@ impl<S: SysApi> Daemon<S> {
     // ------------------------------------------------------------ D-Bus actions
 
     fn rate(&mut self, uid: u32) -> Result<(), ReprError> {
-        let q = self.calls.entry(uid).or_default();
         let t = Instant::now();
-        while q.front().is_some_and(|&f| t.duration_since(f).as_secs() > 60) {
+        let old = |f: &Instant| t.duration_since(*f).as_secs() > 60;
+        self.calls.retain(|_, q| q.back().is_some_and(|f| !old(f))); // UIDs without recent calls
+        let q = self.calls.entry(uid).or_default();
+        while q.front().is_some_and(old) {
             q.pop_front();
         }
         if q.len() >= RATE_LIMIT {
@@ -749,7 +772,8 @@ impl<S: SysApi> Daemon<S> {
                 ReprError::NotAuthorized("Scheduling is reserved for the active local session.".into()),
             ));
         }
-        let others = self.sys.sessions().await.unwrap_or_default().iter().any(|s| s.class == "user" && s.uid != uid);
+        // logind unavailable: refused (the rule must not open on an error)
+        let others = self.sys.sessions().await.map_or(true, |l| l.iter().any(|s| s.class == "user" && s.uid != uid));
         if others {
             return Err(Self::refuse(
                 uid,
@@ -877,7 +901,8 @@ impl<S: SysApi> Daemon<S> {
             return;
         }
         let (b, real) = (&self.state.boot, system::real_now());
-        let ours = (b.programmed_real != 0 && real >= b.programmed_real - 60)
+        let ours = (b.programmed_real != 0
+            && (b.programmed_real - 60..=b.programmed_real + CONFIRM_LATE).contains(&real))
             || (b.night_requested_real != 0 && real - b.night_requested_real < NIGHT_REQUEST_VALIDITY);
         if ours && let Some(ip) = self.history.in_progress.as_mut() {
             ip.confirmed = true;
@@ -904,7 +929,7 @@ impl<S: SysApi> Daemon<S> {
             Ok::<_, std::io::Error>(())
         })();
         if let Err(e) = result {
-            journal!(Event::StateReset, file = "write", reason = e);
+            journal!(Event::StateWriteFailed, error = e);
         }
     }
 }

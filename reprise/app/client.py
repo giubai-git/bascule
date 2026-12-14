@@ -65,9 +65,14 @@ class Client:
     def cancel_schedule(self, done: Callable[[str], None]) -> None:
         self._call("CancelSchedule", None, done)
 
-    def history(self) -> list[dict[str, Any]]:
-        try:
-            result = self.proxy.call_sync("GetHistory", None, Gio.DBusCallFlags.NONE, 5000, None)
-        except GLib.Error:
-            return []
-        return [dict(e) for e in result.unpack()[0]]
+    def history(self, done: Callable[[list[dict[str, Any]]], None]) -> None:
+        """History (oldest first), delivered to `done` without blocking the interface; [] on error."""
+
+        def finish(proxy: Gio.DBusProxy, res: Gio.AsyncResult) -> None:
+            try:
+                entries = [dict(e) for e in proxy.call_finish(res).unpack()[0]]
+            except GLib.Error:
+                entries = []
+            done(entries)
+
+        self.proxy.call("GetHistory", None, Gio.DBusCallFlags.NONE, 5000, None, finish)
