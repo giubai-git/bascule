@@ -21,7 +21,7 @@ pkgs.testers.runNixOSTest {
   name = "reprise";
 
   nodes.machine =
-    { ... }:
+    { lib, ... }:
     {
       imports = [ ../nixos/module.nix ];
       users.users.agent = {
@@ -35,7 +35,14 @@ pkgs.testers.runNixOSTest {
         boot.loader = "systemd-boot";
         boot.espAccess = false;
       };
+      # The D-Bus test creates fake generations in /nix/store: store writable, and not bind-mounted
+      # read-only by NixOS (boot.nixStoreMountOpts contains "ro" by default)
       virtualisation.writableStore = true;
+      boot.nixStoreMountOpts = lib.mkForce [
+        "x-initrd.mount"
+        "nodev"
+        "nosuid"
+      ];
       time.timeZone = "Europe/Paris";
       # Fake secret: the daemon must not be able to read it
       systemd.tmpfiles.rules = [
