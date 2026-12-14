@@ -5,6 +5,7 @@ pub mod journal;
 pub mod checks;
 pub mod daemon;
 pub mod detect;
+pub mod guard;
 pub mod iface;
 pub mod policy;
 pub mod release;

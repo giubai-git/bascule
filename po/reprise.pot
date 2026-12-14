@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: reprise 0.2.0\n"
+"Project-Id-Version: reprise 0.2.1\n"
 "Report-Msgid-Bugs-To: https://github.com/giubai-git/reprise/issues\n"
-"POT-Creation-Date: 2026-12-14 21:57+0000\n"
+"POT-Creation-Date: 2026-12-14 22:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -27,7 +27,7 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
-#: reprise/app/notify.py:59 reprise/app/window.py:287
+#: reprise/app/notify.py:59 reprise/app/window.py:286
 msgid "Schedule"
 msgstr ""
 
@@ -90,58 +90,59 @@ msgstr ""
 msgid "Set by the IT department"
 msgstr ""
 
-#: reprise/app/window.py:115 reprise/app/window.py:228
+#: reprise/app/window.py:115 reprise/app/window.py:227
 msgid "Update history"
 msgstr ""
 
-#: reprise/app/window.py:192
+#. Translators: accessible name of the link button of one note
+#: reprise/app/window.py:191
 #, python-brace-format
 msgid "Learn more: {title}"
 msgstr ""
 
-#: reprise/app/window.py:214
+#: reprise/app/window.py:213
 msgid "No update recorded"
 msgstr ""
 
-#: reprise/app/window.py:235
+#: reprise/app/window.py:234
 msgid "Schedule the restart"
 msgstr ""
 
-#: reprise/app/window.py:248
+#: reprise/app/window.py:247
 #, python-brace-format
 msgid "At the latest {when}."
 msgstr ""
 
-#: reprise/app/window.py:272 reprise/app/window.py:277
+#: reprise/app/window.py:271 reprise/app/window.py:276
 msgid "Day"
 msgstr ""
 
-#: reprise/app/window.py:272
+#: reprise/app/window.py:271
 msgid "Hour"
 msgstr ""
 
-#: reprise/app/window.py:272
+#: reprise/app/window.py:271
 msgid "Minutes"
 msgstr ""
 
-#: reprise/app/window.py:278
+#: reprise/app/window.py:277
 msgid "Time"
 msgstr ""
 
-#: reprise/app/window.py:285
+#: reprise/app/window.py:284
 msgid "Cancel"
 msgstr ""
 
-#: reprise/app/window.py:310
+#: reprise/app/window.py:309
 msgid "In 1 hour"
 msgstr ""
 
-#: reprise/app/window.py:311
+#: reprise/app/window.py:310
 #, python-brace-format
 msgid "Tonight {time}"
 msgstr ""
 
-#: reprise/app/window.py:312
+#: reprise/app/window.py:311
 msgid "Tomorrow 12:30"
 msgstr ""
 
@@ -348,23 +349,23 @@ msgstr ""
 msgid "Your computer will restart {when}."
 msgstr ""
 
-#: reprise/common/text.py:155
+#: reprise/common/text.py:154
 msgid "New features"
 msgstr ""
 
-#: reprise/common/text.py:156
+#: reprise/common/text.py:155
 msgid "Improvements"
 msgstr ""
 
-#: reprise/common/text.py:157
+#: reprise/common/text.py:156
 msgid "Fixes"
 msgstr ""
 
-#: reprise/common/text.py:158
+#: reprise/common/text.py:157
 msgid "Security"
 msgstr ""
 
-#: reprise/common/text.py:159
+#: reprise/common/text.py:158
 msgid "Removed"
 msgstr ""
 

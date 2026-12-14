@@ -78,6 +78,19 @@ fn path(v: &Value) -> Option<String> {
     text(v, |s| s.starts_with('/') && !s.contains("..")).map(str::to_owned)
 }
 
+/// Allowed prefix of a link: `https://`, a host (no credentials, no port), and a final `/`, as
+/// required by the NixOS module; otherwise a prefix such as `https://` alone would allow every link.
+fn url_prefix(t: &str) -> bool {
+    let Some(rest) = t.strip_prefix("https://") else {
+        return false;
+    };
+    let host = rest.split('/').next().unwrap_or("");
+    t.ends_with('/')
+        && !host.is_empty()
+        && !host.contains(['@', ':'])
+        && !t.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 fn printable(s: &str) -> bool {
     !s.chars().any(char::is_control)
 }
@@ -121,9 +134,8 @@ fn apply(s: &mut Settings, section: &str, key: &str, v: &Value) -> bool {
         }
         ("daemon", "allowed-url-prefixes") => set!(
             allowed_url_prefixes,
-            v.as_array().and_then(|a| {
-                a.iter().map(|x| text(x, |t| t.starts_with("https://")).map(str::to_owned)).collect::<Option<Vec<_>>>()
-            })
+            v.as_array()
+                .and_then(|a| { a.iter().map(|x| text(x, url_prefix).map(str::to_owned)).collect::<Option<Vec<_>>>() })
         ),
         ("ui", "reminder-interval") => set!(reminder_interval, int(v, 300, day)),
         ("ui", "product-name") => {
@@ -242,6 +254,26 @@ mod tests {
         assert_eq!(problems, ["system.tpm-check"]);
         let (_, problems) = parse(Some(br#"{"version": 1, "system": {"boot-loader": "grub"}}"#));
         assert_eq!(problems, ["system.boot-loader"]);
+    }
+
+    #[test]
+    fn url_prefixes_like_the_module() {
+        for ok in ["https://intranet.example.org/", "https://intranet/", "https://a.example/whats-new/"] {
+            assert!(url_prefix(ok), "{ok}");
+        }
+        for bad in [
+            "https://",
+            "https:///",
+            "https://intranet.example.org",
+            "http://intranet/",
+            "https://u@intranet/",
+            "https://intranet:8443/",
+            "https://intra net/",
+        ] {
+            assert!(!url_prefix(bad), "{bad}");
+        }
+        let (s, problems) = parse(Some(br#"{"version": 1, "daemon": {"allowed-url-prefixes": ["https://"]}}"#));
+        assert!(s.allowed_url_prefixes.is_empty() && problems == ["daemon.allowed-url-prefixes"]);
     }
 
     #[test]

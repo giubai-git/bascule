@@ -257,7 +257,12 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert code == 0 and status["Pending"] is True and status["RebootAt"] == p.RebootAt
         assert status["Release"]["version"] == "2026.12.12" and status["Release"]["notes"] == release["notes"]
         code, out = self.ctl("history", "--json")
-        assert code == 0 and isinstance(json.loads(out), list)
+        entries = json.loads(out)
+        assert code == 0 and entries[-1]["notes"] == ["Ancienne"]
+        assert entries[-1]["items"] == [{"title": "Ancienne", "description": "", "category": "", "url": ""}]
+        assert status["Release"]["items"][1]["description"] == "Chosen by the staff."
+        code, out = self.ctl("history")
+        assert code == 0 and "• Ancienne" in out, out
 
         # Scheduling by the user (active local session faked by polkit)
         when = int(time.time() + 75)
@@ -278,10 +283,24 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert hist["in_progress"]["target"] == G2 and hist["in_progress"]["reason"] == "schedule"
         assert hist["in_progress"]["confirmed"] is False
 
-        # Shutdown decided by the daemon: PrepareForShutdown at the scheduled time (within 1 min)
+        # Sleep: the guard cancels the daemon's schedule before sleep; scheduled again on resume
+        self.logind_mock.EmitSignal(MANAGER, "PrepareForSleep", "b", [True])
+        self.wait_for(lambda: self.scheduled()[0] == "")
+        self.logind_mock.EmitSignal(MANAGER, "PrepareForSleep", "b", [False])
+        self.wait_for(lambda: self.scheduled()[0] == "reboot" and abs(self.scheduled()[1] / 1e6 - when) <= 1)
+
+        # Shutdown decided by the daemon: PrepareForShutdown at the scheduled time (within 1 min);
+        # the guard records the confirmation (read at the next start)
+        confirmed = self.env["state"] / "shutdown-confirmed"
+        in_progress_time = json.loads((self.env["state"] / "history.json").read_text())["in_progress"]["time"]
         time.sleep(max(0, when - 55 - time.time()))
         self.logind_mock.EmitSignal(MANAGER, "PrepareForShutdown", "b", [True])
-        self.wait_for(lambda: json.loads((self.env["state"] / "history.json").read_text())["in_progress"]["confirmed"])
+        self.wait_for(lambda: confirmed.exists() and json.loads(confirmed.read_text())["time"] == in_progress_time)
+        # Shutdown cancelled: confirmation withdrawn; then the shutdown happens after all
+        self.logind_mock.EmitSignal(MANAGER, "PrepareForShutdown", "b", [False])
+        self.wait_for(lambda: not confirmed.exists())
+        self.logind_mock.EmitSignal(MANAGER, "PrepareForShutdown", "b", [True])
+        self.wait_for(confirmed.exists)
 
         # Restart: the user goes back to G1 in the menu -> target-boot-failed suspension
         self.daemon.terminate()

@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: reprise 0.2.0\n"
+"Project-Id-Version: reprise 0.2.1\n"
 "Report-Msgid-Bugs-To: https://github.com/giubai-git/reprise/issues\n"
-"POT-Creation-Date: 2026-12-14 21:57+0000\n"
+"POT-Creation-Date: 2026-12-14 22:55+0000\n"
 "PO-Revision-Date: 2026-12-14 00:00+0100\n"
 "Last-Translator: Anthony Bailly\n"
 "Language-Team: French\n"
@@ -25,7 +25,7 @@ msgstr "Redémarrage impossible : {error}"
 msgid "Restart"
 msgstr "Redémarrer"
 
-#: reprise/app/notify.py:59 reprise/app/window.py:287
+#: reprise/app/notify.py:59 reprise/app/window.py:286
 msgid "Schedule"
 msgstr "Planifier"
 
@@ -88,58 +88,59 @@ msgstr "Heures d'activité"
 msgid "Set by the IT department"
 msgstr "Définies par le service informatique"
 
-#: reprise/app/window.py:115 reprise/app/window.py:228
+#: reprise/app/window.py:115 reprise/app/window.py:227
 msgid "Update history"
 msgstr "Historique des mises à jour"
 
-#: reprise/app/window.py:192
+#. Translators: accessible name of the link button of one note
+#: reprise/app/window.py:191
 #, python-brace-format
 msgid "Learn more: {title}"
 msgstr "En savoir plus : {title}"
 
-#: reprise/app/window.py:214
+#: reprise/app/window.py:213
 msgid "No update recorded"
 msgstr "Aucune mise à jour enregistrée"
 
-#: reprise/app/window.py:235
+#: reprise/app/window.py:234
 msgid "Schedule the restart"
 msgstr "Planifier le redémarrage"
 
-#: reprise/app/window.py:248
+#: reprise/app/window.py:247
 #, python-brace-format
 msgid "At the latest {when}."
 msgstr "Au plus tard {when}."
 
-#: reprise/app/window.py:272 reprise/app/window.py:277
+#: reprise/app/window.py:271 reprise/app/window.py:276
 msgid "Day"
 msgstr "Jour"
 
-#: reprise/app/window.py:272
+#: reprise/app/window.py:271
 msgid "Hour"
 msgstr "Heure"
 
-#: reprise/app/window.py:272
+#: reprise/app/window.py:271
 msgid "Minutes"
 msgstr "Minutes"
 
-#: reprise/app/window.py:278
+#: reprise/app/window.py:277
 msgid "Time"
 msgstr "Heure"
 
-#: reprise/app/window.py:285
+#: reprise/app/window.py:284
 msgid "Cancel"
 msgstr "Annuler"
 
-#: reprise/app/window.py:310
+#: reprise/app/window.py:309
 msgid "In 1 hour"
 msgstr "Dans 1 heure"
 
-#: reprise/app/window.py:311
+#: reprise/app/window.py:310
 #, python-brace-format
 msgid "Tonight {time}"
 msgstr "Ce soir {time}"
 
-#: reprise/app/window.py:312
+#: reprise/app/window.py:311
 msgid "Tomorrow 12:30"
 msgstr "Demain 12:30"
 
@@ -348,23 +349,23 @@ msgstr ""
 msgid "Your computer will restart {when}."
 msgstr "Votre poste redémarrera {when}."
 
-#: reprise/common/text.py:155
+#: reprise/common/text.py:154
 msgid "New features"
 msgstr "Nouvelles fonctions"
 
-#: reprise/common/text.py:156
+#: reprise/common/text.py:155
 msgid "Improvements"
 msgstr "Améliorations"
 
-#: reprise/common/text.py:157
+#: reprise/common/text.py:156
 msgid "Fixes"
 msgstr "Corrections"
 
-#: reprise/common/text.py:158
+#: reprise/common/text.py:157
 msgid "Security"
 msgstr "Sécurité"
 
-#: reprise/common/text.py:159
+#: reprise/common/text.py:158
 msgid "Removed"
 msgstr "Fonctions retirées"
 

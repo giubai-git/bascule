@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use reprise::{settings, state, system};
 use serde_json::{Value, json};
-use zbus::OwnedVariant;
+use zbus::{OwnedVariant, Variant};
 
 const EXIT_OK: u8 = 0;
 const EXIT_ERROR: u8 = 1;
@@ -138,21 +138,34 @@ fn parse_date(value: &str) -> Result<u64, String> {
         .ok_or_else(|| tr("expected date: YYYY-MM-DD [HH:MM]", "date attendue : AAAA-MM-JJ [HH:MM]").to_owned())
 }
 
-/// D-Bus value -> JSON (texts, booleans, integers, lists of texts).
-fn plain(v: &OwnedVariant) -> Value {
-    if let Ok(b) = bool::try_from(v) {
-        return json!(b);
+/// D-Bus value -> JSON, whatever its type (dictionaries and lists of dictionaries included:
+/// `items` of `Release` and of the history).
+fn plain(v: &Variant<'_>) -> Value {
+    match v {
+        Variant::Bool(b) => json!(b),
+        Variant::U8(n) => json!(n),
+        Variant::I16(n) => json!(n),
+        Variant::U16(n) => json!(n),
+        Variant::I32(n) => json!(n),
+        Variant::U32(n) => json!(n),
+        Variant::I64(n) => json!(n),
+        Variant::U64(n) => json!(n),
+        Variant::F64(n) => json!(n),
+        Variant::Str(s) => json!(s.as_str()),
+        Variant::Signature(s) => json!(s.to_string()),
+        Variant::ObjectPath(p) => json!(p.as_str()),
+        Variant::Variant(inner) => plain(inner),
+        Variant::Array(a) => Value::Array(a.inner().iter().map(plain).collect()),
+        Variant::Dict(d) => Value::Object(
+            d.iter()
+                .map(|(k, v)| {
+                    (if let Variant::Str(s) = k { s.as_str().to_owned() } else { format!("{k:?}") }, plain(v))
+                })
+                .collect(),
+        ),
+        Variant::Structure(s) => Value::Array(s.fields().iter().map(plain).collect()),
+        Variant::Fd(_) => Value::Null,
     }
-    if let Ok(n) = u64::try_from(v) {
-        return json!(n);
-    }
-    if let Ok(s) = <&str>::try_from(v) {
-        return json!(s);
-    }
-    if let Ok(list) = <Vec<String>>::try_from(v.try_clone().expect("value")) {
-        return json!(list);
-    }
-    Value::Null
 }
 
 fn plain_dict(d: &HashMap<String, OwnedVariant>) -> Value {

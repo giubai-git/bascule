@@ -1,7 +1,8 @@
 {
   description = "Reprise: restart after an update for NixOS (system daemon and GNOME application)";
 
-  # Exact version pinned in flake.lock (updated by Dependabot or `nix flake update`)
+  # Exact version pinned in flake.lock (updated by hand once a month: `nix flake update`; Dependabot
+  # only updates Cargo.lock and the GitHub actions)
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =

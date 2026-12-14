@@ -188,9 +188,8 @@ class MainWindow(Adw.ApplicationWindow):
             )
             button.add_css_class("flat")
             # Translators: accessible name of the link button of one note
-            button.update_property(
-                [Gtk.AccessibleProperty.LABEL], [_("Learn more: {title}").format(title=note["title"])]
-            )
+            label = _("Learn more: {title}").format(title=note["title"])
+            button.update_property([Gtk.AccessibleProperty.LABEL], [label])
             button.connect("clicked", lambda _b, url=note["url"]: self.app.open_url(url))
             row.add_suffix(button)
         return row

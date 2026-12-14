@@ -409,11 +409,18 @@ in
 
         # ESP readable (never writable) by the daemon group, after the existing options
         fileSystems = mkIf cfg.boot.espAccess {
-          ${cfg.boot.espPath}.options = lib.mkAfter [
-            "fmask=0137"
-            "dmask=0027"
-            "gid=${toString cfg.gid}"
-          ];
+          ${cfg.boot.espPath} = {
+            options = lib.mkAfter [
+              "fmask=0137"
+              "dmask=0027"
+              "gid=${toString cfg.gid}"
+            ];
+            # ESP not declared: clear message instead of the NixOS one on fsType (lowest
+            # priority, used only when no other module defines it)
+            fsType = lib.mkOverride 1500 (
+              throw "services.reprise.boot.espAccess: fileSystems.\"${cfg.boot.espPath}\" (the ESP) must be declared, or set boot.espAccess = false and make the ESP readable another way."
+            );
+          };
         };
 
         # Daemon permissions: restart, delay inhibitors, wake-up timer. Nothing else.
@@ -508,7 +515,7 @@ in
             SystemCallArchitectures = "native";
             # Filtered call: EPERM error handled by the daemon, instead of killing it
             SystemCallErrorNumber = "EPERM";
-            # "~@resources": to check in a VM with the asynchronous runtime (tokio)
+            # Checked in the NixOS test (asynchronous runtime included)
             SystemCallFilter = [
               "@system-service"
               "~@privileged @resources"

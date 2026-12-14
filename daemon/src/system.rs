@@ -139,6 +139,15 @@ pub struct SessionInfo {
     pub user: String,
 }
 
+/// Interactive session (local, SSH, remote desktop): every "user" class of logind, among them
+/// root logins ("user-early", systemd 256), sessions without a user service manager
+/// ("user-light", "user-early-light", systemd 258) and sessions not set up yet
+/// ("user-incomplete", systemd-homed). Not interactive: "greeter", "lock-screen",
+/// "background", "background-light", "manager", "manager-early".
+pub fn interactive(class: &str) -> bool {
+    class == "user" || class.starts_with("user-")
+}
+
 /// What the daemon needs from the system; replaced by a fake in the tests.
 pub trait SysApi {
     async fn caller_uid(&self, sender: &str) -> Result<u32, String>;
@@ -407,6 +416,16 @@ mod tests {
             inh("sleep", "block", 0),          // not shutdown
         ];
         assert_eq!(super::system_shutdown_blockers(list), [("who0".to_owned(), 0), ("who980".to_owned(), 980)]);
+    }
+
+    #[test]
+    fn interactive_classes() {
+        for c in ["user", "user-early", "user-incomplete", "user-light", "user-early-light"] {
+            assert!(super::interactive(c), "{c}");
+        }
+        for c in ["greeter", "lock-screen", "background", "background-light", "manager", "manager-early", ""] {
+            assert!(!super::interactive(c), "{c}");
+        }
     }
 
     #[test]

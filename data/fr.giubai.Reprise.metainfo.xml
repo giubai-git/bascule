@@ -19,6 +19,23 @@
     <keyword>Reprise</keyword>
     <keyword>NixOS</keyword>
   </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Restart required, with what's new</caption>
+      <caption xml:lang="fr">Redémarrage nécessaire, avec les nouveautés</caption>
+      <image>https://raw.githubusercontent.com/giubai-git/reprise/main/docs/screenshots/pending.en.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choosing the time of the restart</caption>
+      <caption xml:lang="fr">Choix du moment du redémarrage</caption>
+      <image>https://raw.githubusercontent.com/giubai-git/reprise/main/docs/screenshots/schedule.en.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Update history</caption>
+      <caption xml:lang="fr">Historique des mises à jour</caption>
+      <image>https://raw.githubusercontent.com/giubai-git/reprise/main/docs/screenshots/history.en.png</image>
+    </screenshot>
+  </screenshots>
   <url type="homepage">https://github.com/giubai-git/reprise</url>
   <developer id="fr.giubai">
     <name>Anthony Bailly</name>
@@ -26,6 +43,13 @@
   <content_rating type="oars-1.1"/>
   <launchable type="desktop-id">fr.giubai.Reprise.desktop</launchable>
   <releases>
+    <release version="0.2.1" date="2026-12-14">
+      <description>
+        <p>Release notes with a description, a category and a link per note; fixes for sleep, shutdown and root sessions.</p>
+        <p xml:lang="fr">Notes de version avec description, catégorie et lien par note ; corrections pour la veille, l'arrêt et les sessions root.</p>
+      </description>
+      <url type="details">https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md</url>
+    </release>
     <release version="0.2.0" date="2026-12-14">
       <description>
         <p>Daemon rewritten in Rust; English interface with a French translation.</p>

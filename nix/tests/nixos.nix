@@ -74,8 +74,11 @@ pkgs.testers.runNixOSTest {
         machine.succeed("stat -c %a /var/lib/reprise | grep -x 700")
 
     with subtest("Hardening"):
+        # Exposure measured at 0.5 (SAFE) on 14/12/2026: any loss of hardening fails the test
         out = machine.succeed("systemd-analyze security reprised.service | tail -1")
         print(out)
+        score = float(out.split(":")[-1].split()[0])
+        assert score <= 1.0, f"systemd-analyze exposure {score} > 1.0"
 
     with subtest("Settings"):
         machine.succeed("reprisectl config --json | grep -q '\"enforce\": false'")

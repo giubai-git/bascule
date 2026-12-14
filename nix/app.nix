@@ -28,13 +28,8 @@ python3Packages.buildPythonApplication {
       ../data
       ../daemon/Cargo.toml
       ../po
-      ../tests/__init__.py
-      ../tests/conftest.py
-      ../tests/test_i18n.py
-      ../tests/test_notify.py
-      ../tests/test_tray.py
-      ../tests/test_contract.py
-      ../tests/test_version.py
+      # Every Python test: a new test file is run without being listed here
+      (lib.fileset.fileFilter (f: f.hasExt "py") ../tests)
     ];
   };
 
@@ -58,15 +53,9 @@ python3Packages.buildPythonApplication {
     desktop-file-utils
     appstream
   ];
-  # Notifications without GTK; status icon skipped without python-dbusmock; translations;
-  # D-Bus contract; version
-  enabledTestPaths = [
-    "tests/test_i18n.py"
-    "tests/test_notify.py"
-    "tests/test_tray.py"
-    "tests/test_contract.py"
-    "tests/test_version.py"
-  ];
+  # All tests of tests/ but the D-Bus integration test, which needs dbus-daemon and a writable
+  # store (run in the NixOS test)
+  disabledTestPaths = [ "tests/test_daemon_dbus.py" ];
 
   dontWrapGApps = true;
   preFixup = ''

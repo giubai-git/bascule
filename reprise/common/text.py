@@ -148,7 +148,6 @@ def text_grace(ts: int, now: int, tz: dt.tzinfo) -> str:
     return _("Your computer will restart {when}.").format(when=when(ts, now, tz))
 
 
-# The pending generation is the default boot entry: shutting down and starting again applies it.
 def category_title(category: str) -> str:
     """Title of a group of notes in the window."""
     return {
@@ -160,6 +159,7 @@ def category_title(category: str) -> str:
     }.get(category, "")
 
 
+# The pending generation is the default boot entry: shutting down and starting again applies it.
 def text_shutdown_hint() -> str:
     return _("You can also shut down your computer at the end of the day: the update will apply at the next start.")
 

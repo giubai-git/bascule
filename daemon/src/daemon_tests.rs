@@ -1,4 +1,5 @@
-//! Night restart, kiosk, grace period, wake-up, shared GID (daemon with a fake system).
+//! Night restart, kiosk, grace period, wake-up, shared GID, logind schedule, sleep and shutdown
+//! (daemon and guard with a fake system).
 
 use std::cell::{Cell, RefCell};
 use std::os::fd::OwnedFd;
@@ -16,6 +17,10 @@ struct FakeSys {
     chassis: RefCell<String>,
     wake_calls: RefCell<Vec<bool>>,
     logind_down: Cell<bool>,
+    /// logind schedule (kind, microseconds)
+    scheduled: RefCell<(String, u64)>,
+    cancels: Cell<u32>,
+    inhibitors: RefCell<Vec<(String, u32)>>,
 }
 
 impl SysApi for FakeSys {
@@ -26,12 +31,15 @@ impl SysApi for FakeSys {
         true
     }
     async fn scheduled_shutdown(&self) -> Result<(String, u64), String> {
-        Ok((String::new(), 0))
+        Ok(self.scheduled.borrow().clone())
     }
-    async fn schedule_reboot(&self, _real_ts: i64) -> Result<(), String> {
+    async fn schedule_reboot(&self, real_ts: i64) -> Result<(), String> {
+        *self.scheduled.borrow_mut() = ("reboot".into(), real_ts as u64 * 1_000_000);
         Ok(())
     }
     async fn cancel_scheduled(&self) -> Result<bool, String> {
+        self.cancels.set(self.cancels.get() + 1);
+        *self.scheduled.borrow_mut() = (String::new(), 0);
         Ok(true)
     }
     async fn reboot_now(&self) -> Result<(), String> {
@@ -45,7 +53,7 @@ impl SysApi for FakeSys {
         Err("no logind".into())
     }
     async fn blocking_shutdown_inhibitors(&self) -> Result<Vec<(String, u32)>, String> {
-        Ok(Vec::new())
+        Ok(self.inhibitors.borrow().clone())
     }
     async fn sessions(&self) -> Result<Vec<SessionInfo>, String> {
         if self.logind_down.get() {
@@ -119,6 +127,12 @@ async fn night_open_session_or_login_screen() {
     d.state.boot.calm_since = now - 700;
     d.night(now, &outcome(now, true), false).await;
     assert_eq!((d.sys.reboots.get(), d.state.boot.calm_since), (0, 0));
+    // Root logged in over SSH (class "user-early" since systemd 256): blocks too
+    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    *d.sys.sessions.borrow_mut() = vec![session(0, "user-early", false, 0, "root")];
+    d.state.boot.calm_since = now - 700;
+    d.night(now, &outcome(now, true), false).await;
+    assert_eq!((d.sys.reboots.get(), d.state.boot.calm_since), (0, 0));
     let (_dir, mut d, now) = daemon(serde_json::json!({}));
     *d.sys.sessions.borrow_mut() = vec![session(60, "greeter", false, 0, "gdm")];
     d.state.boot.calm_since = now - 700;
@@ -165,12 +179,12 @@ async fn grace_period_on_resume() {
     b.last_reboot_at = now + 600;
     b.scheduled = now - 10;
     b.sleep_started = now - 3 * 86400;
-    assert!(d.on_prepare_sleep(false).await);
+    assert!(d.on_prepare_sleep(false, system::boottime()));
     let b = &d.state.boot;
     assert!(b.grace_used && (b.grace_until - (now + 14400)).abs() <= 2 && b.scheduled == 0);
     let first = b.grace_until;
     d.state.boot.sleep_started = d.now() - 3 * 86400;
-    d.on_prepare_sleep(false).await;
+    d.on_prepare_sleep(false, system::boottime());
     assert_eq!(d.state.boot.grace_until, first); // once per pending update
 }
 
@@ -220,6 +234,10 @@ async fn scheduling_and_support() {
     d.reboot_soon(":1.1", "INC-123456").await.unwrap();
     assert!(matches!(d.reboot_soon(":1.1", "INC-123457").await, Err(ReprError::TooManyRequests(_))));
     assert!(d.enforced());
+    // Out-of-range times: refused, never wrapped around (no overflow, even in a debug build)
+    assert!(matches!(d.schedule(":1.1", u64::MAX).await, Err(ReprError::OutOfWindow(_))));
+    assert!(matches!(d.extend(":1.1", u64::MAX, "INC-1234").await, Err(ReprError::OutOfWindow(_))));
+    d.calls.clear(); // per-UID limit (10 calls a minute): tested in rate_limit_per_uid
     // Extension: one per deadline, forward only
     let until = d.to_real(r.deadline) as u64 + 3600;
     d.extend(":1.1", until, "INC-1234").await.unwrap();
@@ -263,20 +281,12 @@ async fn other_session_rule_closed_when_logind_fails() {
     assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
     d.sys.logind_down.set(false);
     assert!(d.cancel_schedule(":1.1").await.is_ok());
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn late_shutdown_is_not_ours() {
-    let (_dir, mut d, _now) = daemon(serde_json::json!({}));
-    let ip = || Some(InProgress { target: GEN.into(), reason: "deadline".into(), time: 0, confirmed: false });
-    d.history.in_progress = ip();
-    d.state.boot.programmed_real = system::real_now() - CONFIRM_LATE - 60;
-    d.on_prepare_shutdown(true);
-    assert!(!d.history.in_progress.as_ref().unwrap().confirmed);
-    d.history.in_progress = ip();
-    d.state.boot.programmed_real = system::real_now() - 10;
-    d.on_prepare_shutdown(true);
-    assert!(d.history.in_progress.as_ref().unwrap().confirmed);
+    // An administrator logged in as root counts as another session
+    *d.sys.sessions.borrow_mut() = vec![session(0, "user-early", false, 0, "root")];
+    assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
+    *d.sys.sessions.borrow_mut() =
+        vec![session(1000, "user", false, 0, "agent"), session(0, "manager-early", false, 0, "root")];
+    assert!(d.cancel_schedule(":1.1").await.is_ok());
 }
 
 #[test]
@@ -305,4 +315,182 @@ async fn offset_is_stable() {
         assert_eq!(d.offset(), first);
         std::thread::sleep(std::time::Duration::from_millis(7));
     }
+}
+
+// ---------------------------------------------------------------- logind schedule (reconcile)
+
+fn deadline_outcome(now: i64) -> Outcome {
+    Outcome { reboot_at: now + 3600, ..outcome(now, true) }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn reconcile_schedules_then_respects_the_administrator() {
+    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let r = deadline_outcome(now);
+    d.reconcile(now, r.reboot_at, &r).await;
+    let at = d.to_real(r.reboot_at);
+    assert_eq!(d.sys.scheduled.borrow().clone(), ("reboot".to_owned(), at as u64 * 1_000_000));
+    assert_eq!(d.state.boot.programmed_real, at);
+    assert_eq!(d.shared.reboot_real.load(Relaxed), at); // known to the guard at once
+    assert_eq!(d.history.in_progress.as_ref().unwrap().reason, "deadline");
+    // An administrator replaces the schedule: respected for this deadline, never overwritten
+    *d.sys.scheduled.borrow_mut() = ("poweroff".into(), (at as u64 + 7200) * 1_000_000);
+    d.reconcile(now, r.reboot_at, &r).await;
+    assert_eq!((d.state.boot.programmed_real, d.state.boot.overridden_for), (0, r.deadline));
+    assert_eq!(d.sys.scheduled.borrow().0, "poweroff");
+    *d.sys.scheduled.borrow_mut() = (String::new(), 0); // and then cancels it
+    d.reconcile(now, r.reboot_at, &r).await;
+    assert_eq!(d.sys.scheduled.borrow().0, "");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn reconcile_cancels_its_own_schedule_when_no_longer_wanted() {
+    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let r = deadline_outcome(now);
+    d.reconcile(now, r.reboot_at, &r).await;
+    d.settings.enforce = false; // observation mode now: nothing scheduled any more
+    d.reconcile(now, r.reboot_at, &r).await;
+    assert_eq!((d.sys.cancels.get(), d.state.boot.programmed_real), (1, 0));
+    assert!(d.history.in_progress.is_none());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn nothing_scheduled_while_going_to_sleep() {
+    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let r = deadline_outcome(now);
+    d.shared.sleeping.store(true, Relaxed);
+    d.reconcile(now, r.reboot_at, &r).await;
+    assert_eq!(d.sys.scheduled.borrow().0, "");
+    d.state.boot.calm_since = now - 700;
+    d.night(now, &outcome(now, true), false).await;
+    assert_eq!(d.sys.reboots.get(), 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn system_inhibitor_postpones_twice() {
+    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    *d.sys.inhibitors.borrow_mut() = vec![("fwupd".into(), 0)];
+    d.precheck(now, now + 300).await;
+    assert_eq!((d.state.boot.postponed_count, d.state.boot.postponed_to), (1, now + 300 + POSTPONE));
+    d.precheck(now + POSTPONE, now + POSTPONE + 300).await;
+    d.precheck(now + 2 * POSTPONE, now + 2 * POSTPONE + 300).await;
+    assert_eq!(d.state.boot.postponed_count, MAX_POSTPONES); // twice at most
+    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    *d.sys.inhibitors.borrow_mut() = vec![("fwupd".into(), 0)];
+    d.precheck(now, now + 3600).await; // more than 10 min before: not checked yet
+    assert_eq!(d.state.boot.postponed_count, 0);
+}
+
+// ---------------------------------------------------------------- sleep and shutdown (guard)
+
+fn guard(dir: &std::path::Path) -> guard::Guard<FakeSys> {
+    guard::Guard::new(FakeSys::default(), Arc::new(Shared::default()), dir.join(guard::CONFIRMED_FILE))
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn guard_cancels_only_the_daemon_schedule_before_sleep() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut g = guard(dir.path());
+    let at = system::real_now() + 3600;
+    g.shared.reboot_real.store(at, Relaxed);
+    *g.sys.scheduled.borrow_mut() = ("reboot".into(), at as u64 * 1_000_000);
+    g.on_sleep(true).await;
+    assert_eq!(g.sys.cancels.get(), 1);
+    assert!(g.shared.sleeping.load(Relaxed));
+    g.on_sleep(false).await;
+    assert!(!g.shared.sleeping.load(Relaxed));
+    // Schedule of an administrator: left alone
+    *g.sys.scheduled.borrow_mut() = ("poweroff".into(), at as u64 * 1_000_000);
+    g.on_sleep(true).await;
+    assert_eq!(g.sys.cancels.get(), 1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn guard_waits_for_a_request_under_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut g = guard(dir.path());
+    let at = system::real_now() + 3600;
+    *g.sys.scheduled.borrow_mut() = ("reboot".into(), at as u64 * 1_000_000);
+    let shared = g.shared.clone();
+    shared.scheduling.store(true, Relaxed);
+    // The loop finishes its request to logind while the guard handles the sleep signal
+    let loop_side = async {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        shared.reboot_real.store(at, Relaxed);
+        shared.scheduling.store(false, Relaxed);
+    };
+    let started = Instant::now();
+    tokio::join!(g.on_sleep(true), loop_side);
+    assert_eq!(g.sys.cancels.get(), 1);
+    assert!(started.elapsed() < guard::SCHEDULING_WAIT);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn guard_is_not_held_up_by_a_long_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut g = guard(dir.path());
+    let at = system::real_now() + 3600;
+    g.shared.reboot_real.store(at, Relaxed);
+    *g.sys.scheduled.borrow_mut() = ("reboot".into(), at as u64 * 1_000_000);
+    // Pass waiting on a slow service (8 s) next to the guard, as in reprised
+    let pass = tokio::time::sleep(std::time::Duration::from_secs(8));
+    let started = Instant::now();
+    tokio::select! {
+        _ = pass => panic!("the guard waited for the pass"),
+        _ = g.on_sleep(true) => {}
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert_eq!(g.sys.cancels.get(), 1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn guard_confirms_only_the_daemon_shutdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut g = guard(dir.path());
+    let path = g.confirmed_path.clone();
+    g.shared.in_progress.store(42, Relaxed);
+    g.shared.reboot_real.store(system::real_now() - guard::CONFIRM_LATE - 60, Relaxed); // too late
+    g.on_shutdown(true).await;
+    assert!(!path.exists());
+    g.shared.reboot_real.store(system::real_now() - 10, Relaxed);
+    g.on_shutdown(true).await;
+    assert_eq!(guard::take_confirmation(&path), Some(42));
+    assert!(!path.exists()); // read once
+    // Shutdown cancelled: confirmation withdrawn
+    g.on_shutdown(true).await;
+    g.on_shutdown(false).await;
+    assert!(!path.exists());
+    // Night request
+    g.shared.reboot_real.store(0, Relaxed);
+    g.shared.night_real.store(system::real_now() - 30, Relaxed);
+    g.on_shutdown(true).await;
+    assert!(path.exists());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn confirmed_shutdown_then_other_generation_suspends() {
+    let (dir, mut d, _now) = daemon(serde_json::json!({}));
+    let ip = |time| Some(InProgress { target: GEN.into(), reason: "deadline".into(), time, confirmed: false });
+    d.booted = "/nix/store/44444444444444444444444444444444-nixos-system-old".into();
+    // Confirmation for another entry: not ours, no suspension
+    d.history.in_progress = ip(7);
+    std::fs::write(dir.path().join(guard::CONFIRMED_FILE), r#"{"time": 8}"#).unwrap();
+    d.handle_previous_boot();
+    assert!(d.state.suspended_target.is_empty());
+    assert!(!dir.path().join(guard::CONFIRMED_FILE).exists());
+    // Confirmed: the target did not boot -> target-boot-failed
+    d.history.in_progress = ip(7);
+    std::fs::write(dir.path().join(guard::CONFIRMED_FILE), r#"{"time": 7}"#).unwrap();
+    d.handle_previous_boot();
+    assert_eq!(d.state.suspended_target, GEN);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn sleep_forgets_the_cancelled_schedule() {
+    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    d.state.boot.programmed_real = system::real_now() + 3600;
+    assert!(!d.on_prepare_sleep(true, system::boottime()));
+    assert_eq!(d.state.boot.programmed_real, 0);
+    assert_eq!(d.shared.reboot_real.load(Relaxed), 0);
+    assert!((d.state.boot.sleep_started - now).abs() <= 2);
 }

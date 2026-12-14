@@ -5,15 +5,16 @@
 //! mode, history, support tool, night restart, kiosk, grace period, desktop wake-up.
 
 use std::collections::{HashMap, VecDeque};
-use std::os::fd::OwnedFd;
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use regex::Regex;
 
 use crate::checks::{self, BootCheck};
 use crate::detect::{self, BootTarget};
+use crate::guard::{self, NIGHT_REQUEST_VALIDITY, Shared};
 use crate::iface::{ReprError, View};
 use crate::journal::Event;
 use crate::policy::{self, Inputs, NightInputs, Outcome, PendingTarget, Phase};
@@ -29,13 +30,7 @@ pub const RATE_LIMIT: usize = 10;
 pub const REBOOT_SOON_INTERVAL: i64 = 3600;
 pub const ACTION_SCHEDULE: &str = "fr.giubai.reprise.schedule";
 pub const ACTION_MANAGE: &str = "fr.giubai.reprise.manage";
-pub const SLEEP_WHY: &str = "Cancel the scheduled restart before sleep";
-pub const SHUTDOWN_WHY: &str = "Confirm the restart decided by the daemon";
 pub const MAX_WOULD_REBOOT: usize = 20;
-/// Night request considered in progress (confirmation at shutdown).
-pub const NIGHT_REQUEST_VALIDITY: i64 = 300;
-/// A shutdown later than this after the scheduled time is not ours (confirmation at shutdown).
-pub const CONFIRM_LATE: i64 = 300;
 /// reboot-soon request abandoned when its time is this far behind (restart did not happen).
 pub const SOON_STALE: i64 = 600;
 /// Check 10 min before the time.
@@ -68,6 +63,11 @@ fn random_below(n: i64) -> i64 {
     (seed % (n.max(0) as u64 + 1)) as i64
 }
 
+/// Real time received over D-Bus -> reference time; `None` if out of range (no wrap-around).
+fn reference_from_real(real: u64, offset: i64) -> Option<i64> {
+    i64::try_from(real).ok()?.checked_add(offset)
+}
+
 fn to_u64(v: i64) -> u64 {
     v.max(0) as u64
 }
@@ -92,8 +92,8 @@ pub struct Daemon<S: SysApi> {
     pub first_seen_floor: Option<i64>,
     pub boottime_at_start: f64,
     calls: HashMap<u32, VecDeque<Instant>>,
-    pub fd_sleep: Option<OwnedFd>,
-    pub fd_shutdown: Option<OwnedFd>,
+    /// Shared with the sleep and shutdown task (guard.rs).
+    pub shared: Arc<Shared>,
     saved_state: Vec<u8>,
     saved_history: Vec<u8>,
 }
@@ -158,13 +158,32 @@ impl<S: SysApi> Daemon<S> {
             first_seen_floor,
             boottime_at_start,
             calls: HashMap::new(),
-            fd_sleep: None,
-            fd_shutdown: None,
+            shared: Arc::new(Shared::default()),
             saved_state: Vec::new(),
             saved_history: Vec::new(),
         };
         d.view = d.empty_view();
+        d.sync_shared();
         d
+    }
+
+    /// `shutdown-confirmed` file, next to the state (written by the sleep and shutdown task).
+    pub fn confirmed_path(&self) -> PathBuf {
+        self.state_path.with_file_name(guard::CONFIRMED_FILE)
+    }
+
+    /// What the sleep and shutdown task must know: logind schedule, night request, entry in progress.
+    fn sync_shared(&self) {
+        let s = &self.shared;
+        s.reboot_real.store(self.state.boot.programmed_real, Relaxed);
+        s.night_real.store(self.state.boot.night_requested_real, Relaxed);
+        s.in_progress.store(self.history.in_progress.as_ref().map_or(0, |ip| ip.time), Relaxed);
+    }
+
+    /// Reference time at a given CLOCK_BOOTTIME reading (time of a logind signal).
+    fn reference_at(&self, boottime: f64) -> i64 {
+        let b = &self.state.boot;
+        policy::reference_now(b.anchor_real, b.anchor_boottime, boottime)
     }
 
     // ------------------------------------------------------------ clock
@@ -213,8 +232,8 @@ impl<S: SysApi> Daemon<S> {
 
     // ------------------------------------------------------------ start
 
-    /// Daemon start: booted generation, previous boot, delay inhibitors.
-    pub async fn start(&mut self) {
+    /// Daemon start: booted generation, previous boot (delay inhibitors: guard.rs).
+    pub fn start(&mut self) {
         match detect::booted_system(&self.booted_link) {
             Ok(b) => {
                 self.booted = b;
@@ -225,19 +244,20 @@ impl<S: SysApi> Daemon<S> {
         if !self.booted.is_empty() {
             self.handle_previous_boot();
         }
-        match self.sys.inhibit_delay("sleep", SLEEP_WHY).await {
-            Ok(fd) => self.fd_sleep = Some(fd),
-            Err(e) => journal!(Event::ScheduleBlocked, error = format!("delay inhibitor unavailable: {e}")),
-        }
-        if let Ok(fd) = self.sys.inhibit_delay("shutdown", SHUTDOWN_WHY).await {
-            self.fd_shutdown = Some(fd);
-        }
     }
 
     /// "In progress" entry, target-boot-failed suspension, applied entry, removal of targets.
     pub fn handle_previous_boot(&mut self) {
         let now = self.now();
-        let ip = self.history.in_progress.take();
+        let mut ip = self.history.in_progress.take();
+        // Confirmation written at shutdown by the sleep and shutdown task (files written before 0.2.1:
+        // `confirmed` already in the entry)
+        let confirmed_at = guard::take_confirmation(&self.confirmed_path());
+        if let Some(ip) = ip.as_mut()
+            && confirmed_at == Some(ip.time)
+        {
+            ip.confirmed = true;
+        }
         let mut reason = "user".to_owned();
         let failed = ip.as_ref().is_some_and(|ip| ip.confirmed && ip.target != self.booted);
         if let Some(ip) = &ip {
@@ -270,7 +290,8 @@ impl<S: SysApi> Daemon<S> {
                 notes = release::announced_notes(&pending, previous_version.as_deref().unwrap_or(""));
             }
             self.history.append(HistoryEntry {
-                time: system::real_now(),
+                // Start of the computer, not of the daemon (restarted later, possibly)
+                time: system::system_boot_time(system::real_now()),
                 id: self.booted.clone(),
                 version: version.clone(),
                 notes,
@@ -502,6 +523,9 @@ impl<S: SysApi> Daemon<S> {
 
     /// logind schedule matching the expected state (a single slot, administrator respected).
     async fn reconcile(&mut self, now: i64, reboot_at: i64, r: &Outcome) {
+        if self.shared.sleeping.load(Relaxed) {
+            return; // going to sleep: the schedule was cancelled by the guard, nothing is scheduled
+        }
         let key = if r.deadline != 0 { r.deadline } else { r.scheduled };
         let desired = if reboot_at != 0 && self.enforced() { self.to_real(reboot_at) } else { 0 };
         let (kind, usec) = match self.sys.scheduled_shutdown().await {
@@ -549,16 +573,22 @@ impl<S: SysApi> Daemon<S> {
 
     /// Durable reason in the history, then request to logind. False: refused (retried at the next pass).
     async fn begin_reboot(&mut self, now: i64, reason: &str, at_real: i64, refused: Event) -> bool {
+        if self.shared.sleeping.load(Relaxed) {
+            return false; // going to sleep: retried after resume
+        }
         let target = self.target.as_ref().map(|t| t.system.clone()).unwrap_or_default();
         self.history.in_progress =
             Some(InProgress { target, reason: reason.to_owned(), time: at_real, confirmed: false });
         self.save(true);
+        // The guard waits for the end of the request before acting on sleep
+        self.shared.scheduling.store(true, Relaxed);
         let result = if reason == "opportunistic" {
             self.sys.reboot_now().await
         } else {
             self.sys.schedule_reboot(at_real).await
         };
         if let Err(e) = result {
+            self.shared.scheduling.store(false, Relaxed);
             journal!(refused, error = e);
             return false;
         }
@@ -567,6 +597,8 @@ impl<S: SysApi> Daemon<S> {
         } else {
             self.state.boot.programmed_real = at_real;
         }
+        self.sync_shared();
+        self.shared.scheduling.store(false, Relaxed);
         let oldest = self.state.targets.iter().map(|t| t.first_seen).min().unwrap_or(now);
         journal!(Event::Reboot, reason = reason, at = at_real, since = now - oldest);
         true
@@ -595,7 +627,7 @@ impl<S: SysApi> Daemon<S> {
 
     // ------------------------------------------------------------ night restart
 
-    /// A user session (local, SSH, remote desktop, locked) blocks.
+    /// A user session (local, SSH, remote desktop, locked; root included) blocks.
     ///
     /// The login screen (greeter) does not count; the session of the kiosk account
     /// (`kiosk-user`) does not block if logind reports it idle for 10 min.
@@ -603,7 +635,7 @@ impl<S: SysApi> Daemon<S> {
         let real = system::real_now();
         let kiosk = self.settings.kiosk_user.as_deref();
         Ok(self.sys.sessions().await?.iter().any(|s| {
-            s.class == "user"
+            system::interactive(&s.class)
                 && !(kiosk == Some(s.user.as_str())
                     && s.idle
                     && s.idle_since != 0
@@ -777,7 +809,8 @@ impl<S: SysApi> Daemon<S> {
             ));
         }
         // logind unavailable: refused (the rule must not open on an error)
-        let others = self.sys.sessions().await.map_or(true, |l| l.iter().any(|s| s.class == "user" && s.uid != uid));
+        let others =
+            self.sys.sessions().await.map_or(true, |l| l.iter().any(|s| system::interactive(&s.class) && s.uid != uid));
         if others {
             return Err(Self::refuse(
                 uid,
@@ -793,10 +826,14 @@ impl<S: SysApi> Daemon<S> {
             return Err(Self::refuse(uid, ReprError::NothingPending("No pending update.".into())));
         }
         let (low, high) = self.view.schedule_window;
+        let out_of_window = || ReprError::OutOfWindow("Time outside the allowed range.".into());
         if low == 0 || when_real < low || when_real > high {
-            return Err(Self::refuse(uid, ReprError::OutOfWindow("Time outside the allowed range.".into())));
+            return Err(Self::refuse(uid, out_of_window()));
         }
-        self.state.boot.scheduled = when_real as i64 + self.offset();
+        let Some(scheduled) = reference_from_real(when_real, self.offset()) else {
+            return Err(Self::refuse(uid, out_of_window()));
+        };
+        self.state.boot.scheduled = scheduled;
         self.state.boot.urgent_for = 0;
         journal!(Event::Scheduled, uid = uid, at = when_real);
         Ok(())
@@ -830,7 +867,7 @@ impl<S: SysApi> Daemon<S> {
         if !r.pending || r.security_deadline == 0 {
             return Err(ReprError::NothingPending("No current deadline.".into()));
         }
-        let until = until_real as i64 + self.offset();
+        let until = reference_from_real(until_real, self.offset()).unwrap_or(0);
         if until <= r.deadline {
             return Err(ReprError::OutOfWindow(
                 "The date must be after the current deadline (to bring it forward: reboot-soon).".into(),
@@ -868,19 +905,17 @@ impl<S: SysApi> Daemon<S> {
 
     // ------------------------------------------------------------ sleep and shutdown
 
-    /// `PrepareForSleep`: cancel before sleep, grace period on resume. True: a pass is needed.
-    pub async fn on_prepare_sleep(&mut self, start: bool) -> bool {
+    /// `PrepareForSleep`, after the guard (which cancelled the daemon's schedule before sleep):
+    /// times of sleep and resume, grace period on resume. `boottime`: CLOCK_BOOTTIME when the
+    /// signal came. True: a pass is needed.
+    pub fn on_prepare_sleep(&mut self, start: bool, boottime: f64) -> bool {
         if start {
-            self.state.boot.sleep_started = self.now();
-            if self.state.boot.programmed_real != 0 {
-                let _ = self.sys.cancel_scheduled().await; // logind unavailable: nothing to cancel
-                self.state.boot.programmed_real = 0;
-                self.save(false);
-            }
-            self.fd_sleep = None; // releases the delay inhibitor: sleep can start
+            self.state.boot.sleep_started = self.reference_at(boottime);
+            self.state.boot.programmed_real = 0; // cancelled by the guard if logind still had it
+            self.save(false);
             return false;
         }
-        let now = self.now();
+        let now = self.reference_at(boottime);
         let b = &mut self.state.boot;
         b.resumed_at = now;
         let slept = if b.sleep_started != 0 { now - b.sleep_started } else { 0 };
@@ -895,30 +930,14 @@ impl<S: SysApi> Daemon<S> {
             journal!(Event::Grace, before = before, after = after, slept = slept);
         }
         self.save(false);
-        self.fd_sleep = self.sys.inhibit_delay("sleep", SLEEP_WHY).await.ok();
         true
-    }
-
-    /// `PrepareForShutdown(true)`: confirms the "in progress" entry if the shutdown is the daemon's.
-    pub fn on_prepare_shutdown(&mut self, start: bool) {
-        if !start {
-            return;
-        }
-        let (b, real) = (&self.state.boot, system::real_now());
-        let ours = (b.programmed_real != 0
-            && (b.programmed_real - 60..=b.programmed_real + CONFIRM_LATE).contains(&real))
-            || (b.night_requested_real != 0 && real - b.night_requested_real < NIGHT_REQUEST_VALIDITY);
-        if ours && let Some(ip) = self.history.in_progress.as_mut() {
-            ip.confirmed = true;
-            self.save(true);
-        }
-        self.fd_shutdown = None; // releases the delay inhibitor: shutdown goes on
     }
 
     // ------------------------------------------------------------ files
 
     /// Writes only if the content changed (history: always when asked).
     pub fn save(&mut self, force_history: bool) {
+        self.sync_shared();
         let data = st::encode(&st::state_to_json(&self.state));
         let hdata = st::encode(&st::history_to_json(&self.history));
         let result = (|| {

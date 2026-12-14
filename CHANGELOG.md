@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-14
+
 ### Added
 
 - Option `release.learnMore` (default true): false hides every "Learn more" button, of the version and of the notes (no link written in the generation).
@@ -19,11 +21,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Fixed
 
+- `reprisectl history` showed no release note any more, and `status --json` and `history --json` gave `"items": null`: D-Bus values of any shape are now converted (dictionaries and lists of dictionaries included).
+- Sleep and shutdown are handled by a task of their own (guard), next to the loop: the schedule is cancelled before sleep and the confirmation written before shutdown even while a pass waits for a slow system service (the loop could miss the 5 s logind delay, and logind would then restart at once on wake-up after the time). The confirmation now goes to `/var/lib/reprise/shutdown-confirmed`, read at the next start.
+- A cancelled shutdown (`PrepareForShutdown(false)`) withdraws the confirmation and takes the inhibitor again (it could later be taken for a failed boot of the target).
+- Watchdog sent by the loop itself (a stuck loop is now restarted by systemd).
+- History entries dated with the start of the computer, not of the daemon.
+- `boot.espAccess` without `fileSystems.<espPath>` declared: clear error message instead of the NixOS one on `fsType`.
+- Python tests: every file of `tests/` is run by the package build (a new test was left out).
 - French durations: non-breaking space between the number and the unit (« dans 4 jours » no longer splits across two lines).
 - The offset between the reference time and the real time is rounded from both clocks read with their fraction of a second: it could jump by one second, so a time chosen by the user came back one second off.
 
 ### Security
 
+- Night restart and the "other session" rule now count every interactive session of logind: root logins (class `user-early` since systemd 256), `user-light`, `user-early-light` and `user-incomplete`, not only `user` (an administrator logged in as root could be disconnected by a night restart).
+- Allowed link prefixes checked by the daemon as strictly as by the NixOS module (host required, no credentials or port, final `/`): a prefix such as `https://` alone allowed every link.
+- Times received over D-Bus (`Schedule`, `Extend`) converted without wrap-around.
+- NixOS test: the `systemd-analyze security` exposure of the daemon must stay at 1.0 or below (0.5 today).
 - `SECURITY.md`: e-mail contact in addition to GitHub private vulnerability reporting.
 
 ## [0.2.0] — 2026-12-14
@@ -59,5 +72,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 First version: `reprised` daemon, Updates application, `reprisectl` tool, NixOS module `services.reprise` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
 
-[Unreleased]: https://github.com/giubai-git/reprise/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/giubai-git/reprise/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/giubai-git/reprise/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/giubai-git/reprise/releases/tag/v0.2.0
