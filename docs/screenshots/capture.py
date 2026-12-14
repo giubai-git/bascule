@@ -1,0 +1,194 @@
+"""Screenshots of the Updates application for the README.
+
+The application runs against a fake daemon (same D-Bus interface, values chosen per scene) at a
+fixed date, and each window is rendered to a PNG file by GTK itself. Run from the repository root:
+
+    msgfmt po/fr.po -o /tmp/locale/fr/LC_MESSAGES/reprise.mo
+    REPRISE_LOCALEDIR=/tmp/locale xvfb-run -s "-screen 0 1600x1200x24" \
+        dbus-run-session -- python3 docs/screenshots/capture.py
+
+Needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons and the Inter font.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import os
+import subprocess
+import sys
+import zoneinfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+TZ = zoneinfo.ZoneInfo("Europe/Paris")
+NOW = int(dt.datetime(2026, 12, 14, 10, 12, tzinfo=TZ).timestamp())  # Monday morning
+FRIDAY_18 = int(dt.datetime(2026, 12, 18, 18, 0, tzinfo=TZ).timestamp())
+SCALE = 2
+SCENES = ("pending", "schedule", "urgent", "history")
+NOTES = {
+    "en": ["Teams links open directly in the application.", "New wallpaper.", "Faster start-up."],
+    "fr": [
+        "Les liens Teams s'ouvrent directement dans l'application.",
+        "Nouveau fond d'écran.",
+        "Démarrage plus rapide.",
+    ],
+}
+
+
+# ---------------------------------------------------------------- fake daemon (child process)
+
+
+def fake_daemon(scene: str, lang: str) -> None:
+    from gi.repository import Gio, GLib
+
+    urgent = scene == "urgent"
+    props = {
+        "Pending": GLib.Variant("b", True),
+        "Phase": GLib.Variant("s", "urgent" if urgent else "normal"),
+        "GraceGranted": GLib.Variant("b", False),
+        "PendingSince": GLib.Variant("t", NOW - 3 * 86400),
+        "RebootAt": GLib.Variant("t", NOW + 10 * 60 if urgent else FRIDAY_18),
+        "Deadline": GLib.Variant("t", FRIDAY_18),
+        "Scheduled": GLib.Variant("t", 0),
+        "ExtendedUntil": GLib.Variant("t", 0),
+        "ActiveHours": GLib.Variant("(yy)", (8, 18)),
+        "ScheduleWindow": GLib.Variant("(tt)", (0, 0) if urgent else (NOW + 300, FRIDAY_18)),
+        "Release": GLib.Variant(
+            "a{sv}",
+            {
+                "version": GLib.Variant("s", "2026.12"),
+                "announce": GLib.Variant("b", True),
+                "security": GLib.Variant("b", False),
+                "notes": GLib.Variant("as", NOTES[lang]),
+                "detailsUrl": GLib.Variant("s", "https://intranet.example.org/whats-new"),
+            },
+        ),
+        "Enforced": GLib.Variant("b", True),
+        "BootCheck": GLib.Variant("s", "ok"),
+        "UiSettings": GLib.Variant(
+            "a{sv}", {"reminder-interval": GLib.Variant("u", 1800), "product-name": GLib.Variant("s", "NixOS")}
+        ),
+    }
+    history = [  # oldest first, as sent by the daemon; 2026.12 is still pending
+        (NOW - 97 * 86400, "2026.09", "user", []),
+        (NOW - 62 * 86400, "2026.10", "opportunistic", NOTES[lang][2:]),
+        (NOW - 34 * 86400, "2026.11", "schedule", NOTES[lang][1:2]),
+    ]
+
+    def entry(t: int, version: str, reason: str, notes: list[str]) -> dict[str, GLib.Variant]:
+        return {
+            "time": GLib.Variant("t", t),
+            "version": GLib.Variant("s", version),
+            "reason": GLib.Variant("s", reason),
+            "notes": GLib.Variant("as", notes),
+        }
+
+    with open(os.path.join(ROOT, "data", "fr.giubai.Reprise1.xml")) as f:
+        iface = Gio.DBusNodeInfo.new_for_xml(f.read()).interfaces[0]
+
+    def call(_c, _s, _p, _i, method, _params, invocation):  # type: ignore[no-untyped-def]
+        if method == "GetHistory":
+            invocation.return_value(GLib.Variant("(aa{sv})", ([entry(*h) for h in history],)))
+        else:
+            invocation.return_dbus_error("fr.giubai.Reprise1.Error.NotAuthorized", "screenshots")
+
+    def get(_c, _s, _p, _i, name):  # type: ignore[no-untyped-def]
+        return props.get(name)
+
+    def acquired(conn, _name):  # type: ignore[no-untyped-def]
+        conn.register_object("/fr/giubai/Reprise1", iface, call, get, None)
+
+    def owned(_conn, _name):  # type: ignore[no-untyped-def]
+        print("ready", flush=True)
+
+    Gio.bus_own_name(Gio.BusType.SESSION, "fr.giubai.Reprise1", Gio.BusNameOwnerFlags.NONE, acquired, owned, None)
+    GLib.MainLoop().run()
+
+
+# ---------------------------------------------------------------- application (child process)
+
+
+def application(scene: str, out: str) -> None:
+    import time
+
+    time.time = lambda: float(NOW)  # fixed date for reproducible texts
+    sys.path.insert(0, ROOT)
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    gi.require_version("Graphene", "1.0")
+    from gi.repository import GLib, Graphene, Gtk
+
+    from reprise.app import main as app_main
+    from reprise.app import session
+
+    session.local_tz = lambda: TZ
+    app_main.App._run_plan = lambda self: False  # no notifications (no GNOME Shell here)
+    app_main.App._announce_up_to_date = lambda self: None
+    app = app_main.App()
+
+    def render(widget: Gtk.Widget) -> bool:
+        w, h = widget.get_width(), widget.get_height()
+        print("size", w, h, file=sys.stderr)
+        snap = Gtk.Snapshot()
+        snap.scale(SCALE, SCALE)  # sharp on high-density screens
+        Gtk.WidgetPaintable.new(widget).snapshot(snap, w, h)
+        bounds = Graphene.Rect().init(0, 0, w * SCALE, h * SCALE)
+        texture = widget.get_native().get_renderer().render_texture(snap.to_node(), bounds)
+        texture.save_to_png(out)
+        app.quit()
+        return False
+
+    def ready() -> bool:
+        settings = Gtk.Settings.get_default()
+        settings.set_property("gtk-font-name", "Inter 11")
+        settings.set_property("gtk-icon-theme-name", "Adwaita")
+        from reprise.app.window import MainWindow
+
+        win = app.window = MainWindow(app)
+        win.connect("close-request", app._on_close)
+        win.set_default_size(560, 740 if scene != "history" else 420)
+        app.present()
+        if scene == "schedule":
+            app.activate_action("schedule", None)
+        elif scene == "history":
+            win.show_history()
+        GLib.timeout_add(1500, render, win)
+        return False
+
+    app.connect("startup", lambda *_: GLib.idle_add(ready))
+    app.run([])
+
+
+# ---------------------------------------------------------------- driver
+
+
+def main() -> None:
+    if len(sys.argv) == 4 and sys.argv[1] == "--daemon":
+        return fake_daemon(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 4 and sys.argv[1] == "--app":
+        return application(sys.argv[2], sys.argv[3])
+    for lang in ("en", "fr"):
+        env = dict(
+            os.environ,
+            LANGUAGE=lang,
+            LANG="fr_FR.UTF-8" if lang == "fr" else "en_US.UTF-8",
+            REPRISE_BUS="session",
+            REPRISE_SKIP_SESSION_CHECK="1",
+            GTK_A11Y="none",
+        )
+        for scene in SCENES:
+            daemon = subprocess.Popen(
+                [sys.executable, __file__, "--daemon", scene, lang], stdout=subprocess.PIPE, text=True
+            )
+            assert daemon.stdout is not None and daemon.stdout.readline().strip() == "ready"
+            out = os.path.join(HERE, f"{scene}.{lang}.png")
+            subprocess.run([sys.executable, __file__, "--app", scene, out], env=env, check=True, timeout=60)
+            daemon.terminate()
+            daemon.wait()
+            print(out)
+
+
+if __name__ == "__main__":
+    main()

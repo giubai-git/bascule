@@ -1,0 +1,50 @@
+# Contributing to Reprise
+
+Contributions are welcome through pull requests on `main`. The CI must pass; fill in the checklist of the pull request template.
+
+## Development
+
+```sh
+nix develop                                  # tools at the versions of the locked nixpkgs (those of the CI)
+nix build .#reprise .#reprise-gtk           # builds; cargo test, pytest, .desktop, AppStream and XML validators
+nix build .#checks.x86_64-linux.nixos        # NixOS test in a virtual machine (KVM), D-Bus test included
+cd daemon && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo deny check
+REPRISE_UPDATE_INTROSPECTION=1 cargo test introspection   # after an intended change of the D-Bus interface
+ruff check . && ruff format --check . && mypy reprise
+python -m pytest tests                       # application; D-Bus test of the binary if python-dbusmock is present
+nix fmt                                      # formatting of the Nix files
+nix flake update                             # once a month: new nixpkgs (flake.lock), then CI
+(cd daemon && cargo about generate --locked about.hbs -o ../THIRD-PARTY-LICENSES)   # after any Cargo.lock change
+```
+
+The `REPRISE_*` test variables (session bus, paths, journal on standard output) are ignored when the daemon runs under systemd; only `REPRISE_BOOTCTL` is read in production.
+
+Layout: `daemon/` (daemon and `reprisectl`, Rust), `reprise/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus), `docs/` (specification, screenshots). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Reprise1`.
+
+## Translations
+
+- Application: gettext catalogs in `po/` (domain `reprise`), compiled at build time into `share/locale`. English is used when no translation matches.
+- `.desktop` files, AppStream metadata and polkit messages: English with French entries (`[fr]`, `xml:lang="fr"`).
+- Journal catalog: `data/reprise.catalog` (English) and `data/reprise.fr.catalog` (French).
+
+To add a language: copy `po/reprise.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. After a change of the texts: `xgettext` (command in `docs/specification.md`, §4.7), then `msgmerge -U po/fr.po po/reprise.pot`. `tests/test_i18n.py` fails if a text has no French translation.
+
+## Screenshots
+
+The images of the README (`docs/screenshots/`) are made by the real application, against a fake daemon, at a fixed date. After a visible change of the window or of the texts:
+
+```sh
+mkdir -p /tmp/locale/fr/LC_MESSAGES && msgfmt po/fr.po -o /tmp/locale/fr/LC_MESSAGES/reprise.mo
+REPRISE_LOCALEDIR=/tmp/locale xvfb-run -a -s "-screen 0 1600x1200x24" \
+    dbus-run-session -- python3 docs/screenshots/capture.py
+```
+
+It needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons with SVG support (librsvg) and the Inter font.
+
+## Publishing
+
+Repository settings (public repository): ruleset on `main` (pull request required, required checks: the jobs of the CI, no force push, no deletion), ruleset on `v*` tags (no update, no deletion), private vulnerability reporting, secret scanning with push protection, Dependabot alerts.
+
+Releases: update `CHANGELOG.md` and the version in `daemon/Cargo.toml`, then create a signed annotated tag (`git tag -s vX.Y.Z`, key declared on GitHub). Systems that pin Reprise with npins pin the commit hash.
+
+Commits written with an assistant carry a `Co-authored-by` trailer.

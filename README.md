@@ -2,26 +2,55 @@
 
 *English · [Français](README.fr.md)*
 
-Restart after an update for NixOS, in the manner of Windows Update: when a new generation is ready to boot (installed by Comin, `nixos-rebuild boot` or anything else), Reprise tells the user, lets them schedule the restart, then forces it after a delay, outside active hours, with a notice. It also presents what's new in the version.
+**Reprise restarts NixOS computers after an update, at a time that suits the people who use them.**
 
-The user interface is in English, with a French translation chosen from the computer's language.
+A NixOS computer can install an update on its own, but the new version only takes effect after a restart. On a fleet of shared computers, few people restart on their own, so updates, security fixes included, can wait for weeks.
 
-## How it works
+Reprise works like Windows Update. It tells people that an update is ready and what is new in it. They choose when to restart. If they wait too long, the computer restarts by itself at the deadline, never during working hours and always after a warning.
 
-- **`reprised` daemon** (Rust, unprivileged system user, about 8 MB of memory): detects the pending generation with `bootctl`, computes the deadline (active hours, security deadline, grace period after an absence), and schedules the restart with logind, which carries it out even if the daemon stops. It checks that the new generation can boot (image, kernel, initrd; TPM policy with lanzaboote), restarts idle computers at night, and has an observation mode for a pilot.
-- **Updates application** (Python, GTK 4, libadwaita): window, progressive reminders, urgent alert 15 min before, status icon, scheduling, history, what's new. It decides nothing: closing it does not prevent the restart.
-- **`reprisectl`** (Rust): status, history and settings (text or JSON); extension and quick restart for a support group.
-- **D-Bus interface** `fr.giubai.Reprise1`, with permissions limited by polkit.
+<p align="center">
+  <img src="docs/screenshots/pending.en.png" width="440" alt="The Updates window: Restart required. NixOS 2026.12 is installed, automatic restart Friday, December 18 at 18:00 (in 4 days). Buttons Restart now and Schedule. List of what's new, active hours 8:00 to 18:00, link to the update history.">
+</p>
 
-Full specification: [`docs/specification.md`](docs/specification.md).
+## What people see
+
+When an update is ready, an **Updates** application opens a window, and reminders follow until the restart:
+
+- **Restart required**: the date of the automatic restart, and what is new in the version.
+- **Schedule…**: pick a time that suits the person, up to the deadline, in two clicks (*In 1 hour*, *Tonight*, *Tomorrow 12:30*, or any day and time).
+- **Shutting down is enough**: an update installed during the day applies when the computer is switched on the next morning.
+- **Last warning**: 15 minutes before an automatic restart, an alert asks the person to save their work.
+- **Update history**: the versions installed on the computer, with their notes.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/schedule.en.png" width="260" alt="Schedule the restart dialog: at the latest Friday, December 18 at 18:00. Shortcuts In 1 hour, Tonight 18:00, Tomorrow 12:30; day and time fields; Cancel and Schedule buttons."><br><sub>Choosing the time</sub></td>
+    <td align="center"><img src="docs/screenshots/urgent.en.png" width="260" alt="The Updates window shortly before the deadline: automatic restart today at 10:22 (in 10 minutes), only the Restart now button remains."><br><sub>10 minutes before the deadline</sub></td>
+    <td align="center"><img src="docs/screenshots/history.en.png" width="260" alt="Update history: NixOS 2026.11 scheduled, 2026.10 night restart, 2026.09 manual restart, with their dates."><br><sub>Update history</sub></td>
+  </tr>
+</table>
+
+The application only informs: closing it does not prevent the restart. It follows the language of the computer (English, or French).
+
+## What administrators get
+
+- **A deadline you set**, for example 7 days after the update, earlier for a security fix.
+- **Active hours** (for example 8:00 to 18:00): never an automatic restart during them.
+- **Night restarts** of computers that nobody is using, so that most updates go unnoticed.
+- **No surprise for someone back from leave**: a grace period after a long absence.
+- **Safety first**: before forcing a restart, Reprise checks that the new version can start. If a computer fails to start it, Reprise stops forcing restarts on that computer and tells its user to contact support.
+- **A pilot mode** (observation): reminders only, no forced restart, while you check the behavior on a few computers.
+- **A tool for support**: postpone the deadline of one computer, or ask for a quick restart, by ticket number.
+- **Everything in the system journal**, ready for your monitoring tools.
+- **Nothing sent over the network**, no personal data kept outside the computer.
 
 ## Requirements
 
-- NixOS on UEFI with **systemd-boot** (ESP only, no XBOOTLDR) or **lanzaboote**. GRUB is not supported.
-- systemd 262 or later; libadwaita 1.5 or later for the application (nixpkgs 26.11).
-- ESP declared in `fileSystems`; no `boot.initrd.secrets` if the module makes the ESP readable (option `boot.espAccess`, enabled by default).
-- Application: GNOME, with a StatusNotifierItem (AppIndicator) extension for the status icon. The daemon alone works without an interface (servers, kiosks).
-- Disk encrypted and bound to the TPM without lanzaboote: no TPM check is possible, keep `reboot.enforce = false`.
+- NixOS on UEFI, started with **systemd-boot** or **lanzaboote** (GRUB is not supported).
+- nixpkgs 26.11 or later (systemd 262, libadwaita 1.5).
+- For the application: the GNOME desktop. The status icon needs an AppIndicator extension. Without a desktop (servers, kiosks), Reprise works without an interface.
+
+Precise conditions (ESP, XBOOTLDR, disk encryption bound to the TPM) are listed in [Technical details](#technical-details).
 
 ## Installation
 
@@ -29,7 +58,7 @@ With flakes:
 
 ```nix
 {
-  inputs.reprise.url = "github:<organization>/reprise";
+  inputs.reprise.url = "github:giubai-git/reprise";
   outputs = { nixpkgs, reprise, ... }: {
     nixosConfigurations.desktop = nixpkgs.lib.nixosSystem {
       modules = [ reprise.nixosModules.reprise ./configuration.nix ];
@@ -38,10 +67,10 @@ With flakes:
 }
 ```
 
-Without flakes (npins, niv):
+Without flakes ([npins](https://github.com/andir/npins), niv):
 
 ```sh
-npins add github <organization> reprise --branch main
+npins add github giubai-git reprise --branch main
 ```
 
 ```nix
@@ -56,14 +85,14 @@ npins add github <organization> reprise --branch main
 ```nix
 services.reprise = {
   enable = true;
-  ui.enable = true;
+  ui.enable = true;                              # the Updates application
   reboot = {
-    maxDeferral = 7 * 86400;                     # forced restart after 7 days
+    maxDeferral = 7 * 86400;                     # forced restart 7 days after the update
     activeHours = { start = 8; end = 18; };      # never an automatic restart during these hours
-    enforce = false;                             # observation mode to begin with
+    enforce = false;                             # pilot mode to begin with
   };
-  support.group = "desktop-support";             # reprisectl extend / reboot-soon
-  release = {
+  support.group = "desktop-support";             # members can use reprisectl extend / reboot-soon
+  release = {                                    # shown in the window
     version = "2026.12";
     notes = [ "New default browser." ];
     detailsUrl = "https://intranet.example.org/whats-new/2026.12";
@@ -72,52 +101,44 @@ services.reprise = {
 };
 ```
 
-The options and their defaults are described in [`nix/module.nix`](nix/module.nix). Unsupported or dangerous configurations are refused at evaluation.
+Write the release notes in the language of the users: they are shown as written. All options and their defaults are described in [`nix/module.nix`](nix/module.nix). A configuration that would be unsupported or dangerous is refused when the system is built.
 
-## Languages
+## Technical details
 
-- Application: gettext catalogs in `po/` (domain `reprise`), compiled at build time into `share/locale`. The language follows the session (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`); English is used when no translation matches.
-- `.desktop` files, AppStream metadata and polkit messages: English with French entries (`[fr]`, `xml:lang="fr"`).
-- Journal catalog (`journalctl -x`): `reprise.catalog` (English) and `reprise.fr.catalog` (French).
-- `reprisectl`: English output, French when the locale is French. Daemon journal messages and specification: English only.
-- Release notes (`release.notes`) are shown as written: write them in the language of the users.
+### Components
 
-To add a language: copy `po/reprise.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. After a change of the texts: `xgettext` (command in `docs/specification.md`, §4.7), then `msgmerge -U po/fr.po po/reprise.pot`. `tests/test_i18n.py` fails if a text has no French translation.
+- **`reprised` daemon** (Rust, unprivileged system user, about 8 MB of memory): detects the pending generation with `bootctl`, computes the deadline (active hours, security deadline, grace period after an absence), and schedules the restart with logind, which carries it out even if the daemon stops. It checks that the new generation can boot (image, kernel, initrd; TPM policy with lanzaboote), restarts idle computers at night, and has an observation mode for a pilot.
+- **Updates application** (Python, GTK 4, libadwaita): window, progressive reminders, urgent alert 15 min before, status icon, scheduling, history, what's new.
+- **`reprisectl`** (Rust): status, history and settings (text or JSON); extension and quick restart for a support group.
+- **D-Bus interface** `fr.giubai.Reprise1`, with permissions limited by polkit. It is the contract between the daemon and the application.
 
-## Security
+Full specification: [`docs/specification.md`](docs/specification.md).
+
+### Precise requirements
+
+- systemd-boot with the ESP only (no XBOOTLDR), or lanzaboote.
+- ESP declared in `fileSystems`; no `boot.initrd.secrets` if the module makes the ESP readable (option `boot.espAccess`, enabled by default).
+- Disk encrypted and bound to the TPM without lanzaboote: no TPM check is possible, keep `reboot.enforce = false`.
+
+### Languages
+
+The application, its `.desktop` file, AppStream metadata, polkit messages, the journal catalog (`journalctl -x`) and `reprisectl` are in English, with a French translation chosen from the session language (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`). Daemon journal messages and the specification are in English only. To add a language: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+### Security
 
 The daemon has neither root rights nor capabilities: polkit only grants it the scheduling of a restart, delay inhibitors for sleep and shutdown, and starting its wake-up timer. Settings come from a single file in the Nix store; release notes are shown as plain text; links are limited to the allowed prefixes. Details: specification, §9. To report a vulnerability: [`SECURITY.md`](SECURITY.md).
 
-## Personal data
+### Personal data
 
 Reprise keeps no personal data outside the computer and sends nothing over the network. The system journal records the UID of the person who schedules or cancels a restart, and the UID and ticket number of support actions; the support reason is a ticket number only, so no name can reach the journal. The update history and the per-user state file contain no personal data. The journal retention period is set by the host (`MaxRetentionSec` of journald): choose it with your data protection officer. Details for the register of processing activities: specification, §9.1.
 
-## Accessibility
+### Accessibility
 
 The application uses standard GTK 4 and libadwaita widgets: everything works with the keyboard, the screen reader (Orca) gets a name for every field, information never relies on color alone, and the high contrast and large text settings apply. Reference: EN 301 549, chapter 11 (software). See the specification, §4.2.
 
-## Development
+## Contributing
 
-```sh
-nix develop                                  # tools at the versions of the locked nixpkgs (those of the CI)
-nix build .#reprise .#reprise-gtk           # builds; cargo test, pytest, .desktop, AppStream and XML validators
-nix build .#checks.x86_64-linux.nixos        # NixOS test in a virtual machine (KVM), D-Bus test included
-cd daemon && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo deny check
-REPRISE_UPDATE_INTROSPECTION=1 cargo test introspection   # after an intended change of the D-Bus interface
-ruff check . && ruff format --check . && mypy reprise
-python -m pytest tests                       # application; D-Bus test of the binary if python-dbusmock is present
-nix fmt                                      # formatting of the Nix files
-nix flake update                             # once a month: new nixpkgs (flake.lock), then CI
-(cd daemon && cargo about generate --locked about.hbs -o ../THIRD-PARTY-LICENSES)   # after any Cargo.lock change
-```
-
-The `REPRISE_*` test variables (session bus, paths, journal on standard output) are ignored when the daemon runs under systemd; only `REPRISE_BOOTCTL` is read in production.
-
-Layout: `daemon/` (daemon and `reprisectl`, Rust), `reprise/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Reprise1`.
-
-## Publishing
-
-Repository settings (public repository): ruleset on `main` (pull request required, required checks: the jobs of the CI, no force push, no deletion), ruleset on `v*` tags (no update, no deletion), private vulnerability reporting, secret scanning with push protection, Dependabot alerts. Signed annotated version tags (`git tag -s vX.Y.Z`, key declared on GitHub); systems that pin Reprise with npins pin the commit hash. Commits written with an assistant carry a `Co-authored-by` trailer.
+Building, tests, translations, screenshots and the release process: [`CONTRIBUTING.md`](CONTRIBUTING.md). Changes between versions: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 

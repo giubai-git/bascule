@@ -708,7 +708,7 @@ nix/                   packages (daemon.nix, app.nix), standalone module (module
 data/                  D-Bus contract (fr.giubai.Reprise1.xml), journal catalogs (English, French), icons, AppStream file, .desktop, D-Bus and polkit policies
 tests/                 application (pytest, translations included), daemon integration on a fake bus (python-dbusmock)
 ```
-Tooling: `flake.nix` and `flake.lock` (locked nixpkgs, `nix develop`), `daemon/deny.toml` (cargo deny), `daemon/about.toml` and `daemon/about.hbs` (cargo about: `THIRD-PARTY-LICENSES`, checked by the CI against `Cargo.lock`), `daemon/rustfmt.toml`, `daemon/clippy.toml`, `.github/` (CI, Dependabot), `SECURITY.md`, `README.md` and its French translation `README.fr.md`.
+Tooling: `flake.nix` and `flake.lock` (locked nixpkgs, `nix develop`), `daemon/deny.toml` (cargo deny), `daemon/about.toml` and `daemon/about.hbs` (cargo about: `THIRD-PARTY-LICENSES`, checked by the CI against `Cargo.lock`), `daemon/rustfmt.toml`, `daemon/clippy.toml`, `.github/` (CI, Dependabot), `SECURITY.md`, `CONTRIBUTING.md` (development, translations, screenshots, publishing), `README.md` and its French translation `README.fr.md`, with screenshots made by `docs/screenshots/capture.py` (the application against a fake daemon, at a fixed date).
 
 Size (12/14): daemon about 4,400 lines of Rust, built-in tests included (of which about 470 in `daemon_tests.rs` and `tests/policy.rs`), application about 1,400 lines of Python, Nix module about 520. Daemon memory: about 8 MB (32 MB for the Python version). No line of JavaScript outside polkit rules.
 

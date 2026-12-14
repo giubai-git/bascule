@@ -237,22 +237,22 @@ msgstr "{day} à {time}"
 #, python-brace-format
 msgid "{n} day"
 msgid_plural "{n} days"
-msgstr[0] "{n} jour"
-msgstr[1] "{n} jours"
+msgstr[0] "{n} jour"
+msgstr[1] "{n} jours"
 
 #: reprise/common/text.py:70
 #, python-brace-format
 msgid "{n} hour"
 msgid_plural "{n} hours"
-msgstr[0] "{n} heure"
-msgstr[1] "{n} heures"
+msgstr[0] "{n} heure"
+msgstr[1] "{n} heures"
 
 #: reprise/common/text.py:72
 #, python-brace-format
 msgid "{n} minute"
 msgid_plural "{n} minutes"
-msgstr[0] "{n} minute"
-msgstr[1] "{n} minutes"
+msgstr[0] "{n} minute"
+msgstr[1] "{n} minutes"
 
 #: reprise/common/text.py:76
 #, python-brace-format

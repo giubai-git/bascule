@@ -4,18 +4,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
-### Changed
-
-- Nix files grouped in `nix/`: `nix/daemon.nix`, `nix/app.nix`, `nix/module.nix`, `nix/tests/nixos.nix`. Users of `nixosModules`, `packagesFor`, `overlays` or the flake outputs are not affected.
-
 ### Added
 
 - CI: Nix store cache (GitHub Actions cache), aarch64-linux build, `actionlint` and `zizmor` checks of the workflows, tests with Rust 1.89 (instead of a compilation check only).
 - Dependabot: 7-day cooldown before proposing a new release.
 - `.editorconfig`, `CODEOWNERS`, pull request template.
+- README rewritten for a wider audience, with screenshots of the application (English and French) made by `docs/screenshots/capture.py`; development, translations and publishing moved to `CONTRIBUTING.md`.
+
+### Changed
+
+- Nix files grouped in `nix/`: `nix/daemon.nix`, `nix/app.nix`, `nix/module.nix`, `nix/tests/nixos.nix`. Users of `nixosModules`, `packagesFor`, `overlays` or the flake outputs are not affected.
 
 ### Fixed
 
+- French durations: non-breaking space between the number and the unit (« dans 4 jours » no longer splits across two lines).
 - The offset between the reference time and the real time is rounded from both clocks read with their fraction of a second: it could jump by one second, so a time chosen by the user came back one second off.
 
 ### Security

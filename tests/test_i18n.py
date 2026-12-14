@@ -48,7 +48,8 @@ def test_french_texts(localedir: str) -> None:
     i18n.use(["fr"], localedir)
     assert text.when(LATER, NOW, TZ) == "vendredi 18 décembre à 18:00"
     assert text.when(NOW + 3600, NOW, TZ) == "aujourd'hui à 17:00"
-    assert text.duration(3 * 86400) == "3 jours" and text.duration(60) == "1 minute"
+    # Non-breaking space between the number and the unit (French typography)
+    assert text.duration(3 * 86400) == "3\u00a0jours" and text.duration(60) == "1\u00a0minute"
     assert text.whats_new_count(1) == "1 nouveauté" and text.whats_new_count(3) == "3 nouveautés"
     assert text.active_hours(8, 18) == "8 h – 18 h"
     n, _ = notify.up_to_date([{"version": "v2", "notes": ["A", "B", "C"]}], "v1")

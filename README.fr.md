@@ -2,28 +2,57 @@
 
 *[English](README.md) · Français*
 
-Redémarrage après mise à jour pour NixOS, à la manière de Windows Update : quand une nouvelle génération est prête à démarrer (installée par Comin, `nixos-rebuild boot` ou autre), Reprise prévient l'utilisateur, le laisse planifier, puis force le redémarrage après un délai, hors des heures d'activité, avec préavis. Il présente aussi les nouveautés de la version.
+**Reprise redémarre les ordinateurs sous NixOS après une mise à jour, au moment qui convient à leurs utilisateurs.**
 
-L'interface est en anglais, avec une traduction française choisie selon la langue du poste.
+Un ordinateur sous NixOS peut installer une mise à jour tout seul, mais la nouvelle version ne prend effet qu'au redémarrage. Sur un parc de postes partagés, peu de gens redémarrent d'eux-mêmes : les mises à jour, correctifs de sécurité compris, peuvent attendre des semaines.
 
-Ce fichier est une traduction de [`README.md`](README.md), qui fait foi. La spécification n'existe qu'en anglais.
+Reprise fonctionne comme Windows Update. Il prévient qu'une mise à jour est prête et présente ses nouveautés. Chacun choisit quand redémarrer. Sans action de sa part, le poste redémarre de lui-même à l'échéance, jamais pendant les heures de travail et toujours après un avertissement.
 
-## Fonctionnement
+<p align="center">
+  <img src="docs/screenshots/pending.fr.png" width="440" alt="Fenêtre Mises à jour : Redémarrage nécessaire. NixOS 2026.12 est installé, redémarrage automatique vendredi 18 décembre à 18:00 (dans 4 jours). Boutons Redémarrer maintenant et Planifier. Liste des nouveautés, heures d'activité de 8 h à 18 h, lien vers l'historique des mises à jour.">
+</p>
 
-- **Démon `reprised`** (Rust, utilisateur système sans privilège, environ 8 Mo de mémoire) : détecte la génération en attente avec `bootctl`, calcule l'échéance (heures d'activité, échéance de sécurité, délai de grâce après une absence), programme le redémarrage auprès de logind, qui l'exécute même si le démon s'arrête. Contrôle de démarrabilité de la nouvelle génération (image, noyau, initrd ; politique TPM avec lanzaboote), redémarrage de nuit des postes libres, mode observation pour un pilote.
-- **Application « Mises à jour »** (Updates ; Python, GTK 4, libadwaita) : fenêtre, rappels progressifs, alerte urgente 15 min avant, icône d'état, planification, historique, nouveautés. Elle ne décide rien : la fermer n'empêche pas le redémarrage.
-- **`reprisectl`** (Rust) : état, historique et réglages (texte ou JSON) ; dérogation et redémarrage rapide pour un groupe de support.
-- **Interface D-Bus** `fr.giubai.Reprise1`, droits limités par polkit.
+Ce fichier est une traduction de [`README.md`](README.md), qui fait foi. La spécification et le guide de contribution n'existent qu'en anglais.
 
-Spécification complète (en anglais) : [`docs/specification.md`](docs/specification.md).
+## Ce que voient les utilisateurs
+
+Quand une mise à jour est prête, l'application **Mises à jour** ouvre une fenêtre, puis des rappels suivent jusqu'au redémarrage :
+
+- **Redémarrage nécessaire** : la date du redémarrage automatique et les nouveautés de la version.
+- **Planifier…** : choisir un moment qui convient, jusqu'à l'échéance, en deux clics (*Dans 1 heure*, *Ce soir*, *Demain 12:30*, ou n'importe quel jour et heure).
+- **Éteindre suffit** : une mise à jour installée dans la journée s'applique à l'allumage du poste le lendemain matin.
+- **Dernier avertissement** : 15 minutes avant un redémarrage automatique, une alerte demande d'enregistrer son travail.
+- **Historique des mises à jour** : les versions installées sur le poste, avec leurs notes.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/schedule.fr.png" width="260" alt="Fenêtre Planifier le redémarrage : au plus tard vendredi 18 décembre à 18:00. Raccourcis Dans 1 heure, Ce soir 18:00, Demain 12:30 ; champs jour et heure ; boutons Annuler et Planifier."><br><sub>Choisir le moment</sub></td>
+    <td align="center"><img src="docs/screenshots/urgent.fr.png" width="260" alt="Fenêtre Mises à jour peu avant l'échéance : redémarrage automatique aujourd'hui à 10:22 (dans 10 minutes), seul le bouton Redémarrer maintenant reste."><br><sub>10 minutes avant l'échéance</sub></td>
+    <td align="center"><img src="docs/screenshots/history.fr.png" width="260" alt="Historique des mises à jour : NixOS 2026.11 planifié, 2026.10 redémarrage de nuit, 2026.09 redémarrage manuel, avec leurs dates."><br><sub>Historique des mises à jour</sub></td>
+  </tr>
+</table>
+
+L'application ne fait qu'informer : la fermer n'empêche pas le redémarrage. Elle suit la langue du poste (français ou anglais).
+
+## Ce qu'y gagnent les administrateurs
+
+- **Une échéance que vous fixez**, par exemple 7 jours après la mise à jour, plus tôt pour un correctif de sécurité.
+- **Des heures d'activité** (par exemple de 8 h à 18 h) : jamais de redémarrage automatique pendant celles-ci.
+- **Le redémarrage de nuit** des postes que personne n'utilise : la plupart des mises à jour passent inaperçues.
+- **Pas de surprise au retour de congés** : un délai de grâce après une longue absence.
+- **La sûreté d'abord** : avant de forcer un redémarrage, Reprise vérifie que la nouvelle version peut démarrer. Si un poste n'arrive pas à la démarrer, Reprise cesse de forcer les redémarrages sur ce poste et invite son utilisateur à contacter le support.
+- **Un mode pilote** (observation) : rappels seulement, sans redémarrage forcé, le temps de vérifier le comportement sur quelques postes.
+- **Un outil pour le support** : repousser l'échéance d'un poste, ou demander un redémarrage rapide, sur numéro de ticket.
+- **Tout dans le journal du système**, prêt pour vos outils de supervision.
+- **Rien d'envoyé sur le réseau**, aucune donnée personnelle conservée hors du poste.
 
 ## Prérequis
 
-- NixOS en UEFI avec **systemd-boot** (ESP seule, sans XBOOTLDR) ou **lanzaboote**. GRUB n'est pas pris en charge.
-- systemd 262 ou plus ; libadwaita 1.5 ou plus pour l'application (nixpkgs 26.11).
-- ESP déclarée dans `fileSystems` ; pas de `boot.initrd.secrets` si le module rend l'ESP lisible (option `boot.espAccess`, activée par défaut).
-- Application : GNOME, avec une extension StatusNotifierItem (AppIndicator) pour l'icône d'état. Le démon seul fonctionne sans interface (serveurs, bornes).
-- Disque chiffré lié au TPM sans lanzaboote : aucun contrôle TPM possible, garder `reboot.enforce = false`.
+- NixOS en UEFI, démarré par **systemd-boot** ou **lanzaboote** (GRUB n'est pas pris en charge).
+- nixpkgs 26.11 ou plus récent (systemd 262, libadwaita 1.5).
+- Pour l'application : le bureau GNOME. L'icône d'état demande une extension AppIndicator. Sans bureau (serveurs, bornes), Reprise fonctionne sans interface.
+
+Les conditions précises (ESP, XBOOTLDR, chiffrement du disque lié au TPM) sont dans les [détails techniques](#détails-techniques).
 
 ## Installation
 
@@ -31,7 +60,7 @@ Avec les flakes :
 
 ```nix
 {
-  inputs.reprise.url = "github:<organisation>/reprise";
+  inputs.reprise.url = "github:giubai-git/reprise";
   outputs = { nixpkgs, reprise, ... }: {
     nixosConfigurations.poste = nixpkgs.lib.nixosSystem {
       modules = [ reprise.nixosModules.reprise ./configuration.nix ];
@@ -40,10 +69,10 @@ Avec les flakes :
 }
 ```
 
-Sans flake (npins, niv) :
+Sans flakes ([npins](https://github.com/andir/npins), niv) :
 
 ```sh
-npins add github <organisation> reprise --branch main
+npins add github giubai-git reprise --branch main
 ```
 
 ```nix
@@ -58,14 +87,14 @@ npins add github <organisation> reprise --branch main
 ```nix
 services.reprise = {
   enable = true;
-  ui.enable = true;
+  ui.enable = true;                              # l'application Mises à jour
   reboot = {
-    maxDeferral = 7 * 86400;                     # redémarrage forcé après 7 jours
+    maxDeferral = 7 * 86400;                     # redémarrage forcé 7 jours après la mise à jour
     activeHours = { start = 8; end = 18; };      # jamais de redémarrage automatique pendant ces heures
-    enforce = false;                             # mode observation pour commencer
+    enforce = false;                             # mode pilote pour commencer
   };
-  support.group = "support-postes";              # reprisectl extend / reboot-soon
-  release = {
+  support.group = "support-postes";              # ses membres peuvent utiliser reprisectl extend / reboot-soon
+  release = {                                    # affiché dans la fenêtre
     version = "2026.12";
     notes = [ "Nouveau navigateur par défaut." ];
     detailsUrl = "https://intranet.example.org/nouveautes/2026.12";
@@ -74,52 +103,44 @@ services.reprise = {
 };
 ```
 
-Les options et leurs valeurs par défaut sont décrites (en anglais) dans [`nix/module.nix`](nix/module.nix). Les configurations non prises en charge ou dangereuses sont refusées à l'évaluation.
+Écrivez les notes de version dans la langue des utilisateurs : elles sont affichées telles quelles. Toutes les options et leurs valeurs par défaut sont décrites dans [`nix/module.nix`](nix/module.nix). Une configuration non prise en charge ou dangereuse est refusée à la construction du système.
 
-## Langues
+## Détails techniques
 
-- Application : catalogues gettext dans `po/` (domaine `reprise`), compilés à la construction dans `share/locale`. La langue suit la session (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`) ; l'anglais sert quand aucune traduction ne correspond.
-- Fichiers `.desktop`, fiche AppStream et messages polkit : anglais avec entrées françaises (`[fr]`, `xml:lang="fr"`).
-- Catalogue du journal (`journalctl -x`) : `reprise.catalog` (anglais) et `reprise.fr.catalog` (français).
-- `reprisectl` : sortie en anglais, en français quand la locale est française. Messages du démon dans le journal et spécification : anglais seulement.
-- Les notes de version (`release.notes`) sont affichées telles quelles : les écrire dans la langue des utilisateurs.
+### Composants
 
-Ajouter une langue : copier `po/reprise.pot` en `po/<langue>.po`, le traduire, ajouter `<langue>` à `po/LINGUAS`. Après une modification des textes : `xgettext` (commande dans `docs/specification.md`, §4.7), puis `msgmerge -U po/fr.po po/reprise.pot`. `tests/test_i18n.py` échoue si un texte n'a pas de traduction française.
+- **Démon `reprised`** (Rust, utilisateur système sans privilège, environ 8 Mo de mémoire) : détecte la génération en attente avec `bootctl`, calcule l'échéance (heures d'activité, échéance de sécurité, délai de grâce après une absence) et programme le redémarrage auprès de logind, qui l'exécute même si le démon s'arrête. Il contrôle que la nouvelle génération peut démarrer (image, noyau, initrd ; politique TPM avec lanzaboote), redémarre la nuit les postes libres et offre un mode observation pour un pilote.
+- **Application « Mises à jour »** (Updates ; Python, GTK 4, libadwaita) : fenêtre, rappels progressifs, alerte urgente 15 min avant, icône d'état, planification, historique, nouveautés.
+- **`reprisectl`** (Rust) : état, historique et réglages (texte ou JSON) ; dérogation et redémarrage rapide pour un groupe de support.
+- **Interface D-Bus** `fr.giubai.Reprise1`, droits limités par polkit. C'est le contrat entre le démon et l'application.
 
-## Sécurité
+Spécification complète (en anglais) : [`docs/specification.md`](docs/specification.md).
 
-Le démon n'a ni droits root ni capacités : polkit ne lui accorde que la programmation d'un redémarrage, des verrous différés de veille et d'arrêt, et le démarrage de sa minuterie de réveil. Les réglages viennent d'un seul fichier du store Nix ; les notes de version sont affichées en texte brut ; les liens sont limités aux préfixes autorisés. Détail : spécification, §9. Signaler une faille : [`SECURITY.md`](SECURITY.md).
+### Prérequis précis
 
-## Données personnelles
+- systemd-boot avec l'ESP seule (sans XBOOTLDR), ou lanzaboote.
+- ESP déclarée dans `fileSystems` ; pas de `boot.initrd.secrets` si le module rend l'ESP lisible (option `boot.espAccess`, activée par défaut).
+- Disque chiffré lié au TPM sans lanzaboote : aucun contrôle TPM possible, garder `reboot.enforce = false`.
 
-Reprise ne garde aucune donnée personnelle hors du poste et n'envoie rien sur le réseau. Le journal système enregistre l'UID de la personne qui planifie ou annule un redémarrage, ainsi que l'UID et le numéro de ticket des actions du support ; le motif du support se limite à un numéro de ticket, aucun nom ne peut donc entrer dans le journal. L'historique des mises à jour et le fichier d'état de chaque utilisateur ne contiennent aucune donnée personnelle. La durée de conservation du journal est fixée par l'hôte (`MaxRetentionSec` de journald) : à choisir avec votre délégué à la protection des données. Détail pour le registre des traitements : spécification, §9.1.
+### Langues
 
-## Accessibilité
+L'application, son fichier `.desktop`, la fiche AppStream, les messages polkit, le catalogue du journal (`journalctl -x`) et `reprisectl` sont en anglais, avec une traduction française choisie selon la langue de la session (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`). Les messages du journal du démon et la spécification sont en anglais seulement. Pour ajouter une langue : voir [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-L'application utilise les composants standard de GTK 4 et libadwaita : tout fonctionne au clavier, le lecteur d'écran (Orca) obtient un nom pour chaque champ, aucune information ne repose sur la seule couleur, et les réglages de contraste élevé et de grands textes s'appliquent. Référence : EN 301 549, chapitre 11 (logiciels). Voir la spécification, §4.2.
+### Sécurité
 
-## Développement
+Le démon n'a ni droits root ni capacités : polkit lui accorde seulement la programmation d'un redémarrage, des verrous différés sur la veille et l'arrêt, et le lancement de sa minuterie de réveil. Les réglages viennent d'un seul fichier du store Nix ; les notes de version sont affichées en texte brut ; les liens sont limités aux préfixes autorisés. Détails : spécification, §9. Pour signaler une vulnérabilité : [`SECURITY.md`](SECURITY.md).
 
-```sh
-nix develop                                  # outils aux versions du nixpkgs verrouillé (ceux de la CI)
-nix build .#reprise .#reprise-gtk           # construit ; cargo test, pytest, validateurs .desktop, AppStream, XML
-nix build .#checks.x86_64-linux.nixos        # test NixOS en machine virtuelle (KVM), test D-Bus compris
-cd daemon && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo deny check
-REPRISE_UPDATE_INTROSPECTION=1 cargo test introspection   # après un changement voulu de l'interface D-Bus
-ruff check . && ruff format --check . && mypy reprise
-python -m pytest tests                       # application ; test D-Bus du binaire si python-dbusmock est présent
-nix fmt                                      # formatage des fichiers Nix
-nix flake update                             # une fois par mois : nouveau nixpkgs (flake.lock), puis CI
-(cd daemon && cargo about generate --locked about.hbs -o ../THIRD-PARTY-LICENSES)   # après toute modification de Cargo.lock
-```
+### Données personnelles
 
-Les variables `REPRISE_*` d'essai (bus de session, chemins, journal sur la sortie standard) sont ignorées quand le démon tourne sous systemd ; seule `REPRISE_BOOTCTL` est lue en production.
+Reprise ne conserve aucune donnée personnelle hors du poste et n'envoie rien sur le réseau. Le journal du système enregistre l'UID de la personne qui planifie ou annule un redémarrage, ainsi que l'UID et le numéro de ticket des actions du support ; le motif du support se limite à un numéro de ticket, aucun nom ne peut donc arriver dans le journal. L'historique des mises à jour et le fichier d'état par utilisateur ne contiennent aucune donnée personnelle. La durée de conservation du journal est fixée par l'hôte (`MaxRetentionSec` de journald) : choisissez-la avec votre délégué à la protection des données. Détails pour le registre des traitements : spécification, §9.1.
 
-Organisation : `daemon/` (démon et `reprisectl`, Rust), `reprise/` (application, Python), `po/` (traductions), `nix/` (paquets, module NixOS et test NixOS), `data/` (D-Bus, polkit, catalogues du journal, icônes), `tests/` (application, intégration du démon sur bus simulé). Le contrat entre le démon et l'application est l'interface D-Bus `fr.giubai.Reprise1`.
+### Accessibilité
 
-## Publication
+L'application utilise les composants standard de GTK 4 et libadwaita : tout fonctionne au clavier, le lecteur d'écran (Orca) reçoit un nom pour chaque champ, aucune information ne repose sur la seule couleur, et les réglages de contraste élevé et de grands textes s'appliquent. Référence : EN 301 549, chapitre 11 (logiciels). Voir la spécification, §4.2.
 
-Réglages du dépôt (public) : règle (ruleset) sur `main` (demande de fusion obligatoire, contrôles exigés : les tâches de la CI, pas de réécriture forcée ni de suppression), règle sur les étiquettes `v*` (ni modification ni suppression), signalement privé de failles, analyse de secrets avec blocage à l'envoi, alertes Dependabot. Étiquettes de version annotées et signées (`git tag -s vX.Y.Z`, clé déclarée sur GitHub) ; les systèmes qui épinglent Reprise par npins figent l'empreinte du commit. Les commits écrits avec un assistant portent une mention `Co-authored-by`.
+## Contribuer
+
+Construction, tests, traductions, captures d'écran et publication des versions : [`CONTRIBUTING.md`](CONTRIBUTING.md) (en anglais). Changements entre versions : [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Licence
 
