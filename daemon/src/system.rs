@@ -11,8 +11,8 @@ use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use tokio::io::AsyncReadExt;
-use zbus::zvariant::{OwnedObjectPath, Value};
 use zbus::{Connection, proxy};
+use zbus::{OwnedObjectPath, Variant};
 
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 pub const SUBPROCESS_TIMEOUT: Duration = Duration::from_secs(30);
@@ -163,7 +163,7 @@ pub trait LoginManager {
     fn schedule_shutdown(&self, kind: &str, usec: u64) -> zbus::Result<()>;
     fn cancel_scheduled_shutdown(&self) -> zbus::Result<bool>;
     fn reboot_with_flags(&self, flags: u64) -> zbus::Result<()>;
-    fn inhibit(&self, what: &str, who: &str, why: &str, mode: &str) -> zbus::Result<zbus::zvariant::OwnedFd>;
+    fn inhibit(&self, what: &str, who: &str, why: &str, mode: &str) -> zbus::Result<zbus::OwnedFd>;
     fn list_inhibitors(&self) -> zbus::Result<Vec<Inhibitor>>;
     fn list_sessions(&self) -> zbus::Result<Vec<SessionEntry>>;
     #[zbus(property)]
@@ -193,7 +193,7 @@ trait Authority {
     #[allow(clippy::type_complexity)]
     fn check_authorization(
         &self,
-        subject: &(&str, HashMap<&str, Value<'_>>),
+        subject: &(&str, HashMap<&str, Variant<'_>>),
         action_id: &str,
         details: HashMap<&str, &str>,
         flags: u32,
@@ -269,7 +269,7 @@ impl SysApi for ZbusSys {
     async fn authorized(&self, sender: &str, action: &str) -> bool {
         let work = async {
             let proxy = AuthorityProxy::new(&self.conn).await?;
-            let subject = ("system-bus-name", HashMap::from([("name", Value::from(sender))]));
+            let subject = ("system-bus-name", HashMap::from([("name", Variant::from(sender))]));
             proxy.check_authorization(&subject, action, HashMap::new(), 0, "").await
         };
         matches!(call(work).await, Ok((true, _, _)))
@@ -310,9 +310,7 @@ impl SysApi for ZbusSys {
         let list = call(self.login.list_sessions()).await?;
         let mut out = Vec::new();
         for (_sid, uid, user, _seat, path) in list {
-            let Ok(s) =
-                call(LoginSessionProxy::builder(&self.conn).path(path).map_err(|e| e.to_string())?.build()).await
-            else {
+            let Ok(s) = call(LoginSessionProxy::builder(&self.conn).path(path).build()).await else {
                 continue;
             };
             let Ok(class) = call(s.class()).await else {
@@ -354,7 +352,7 @@ impl SysApi for ZbusSys {
     async fn unit_result(&self, unit: &str) -> String {
         let work = async {
             let path = SystemdManagerProxy::new(&self.conn).await?.load_unit(unit).await?;
-            SystemdServiceProxy::builder(&self.conn).path(path)?.build().await?.outcome().await
+            SystemdServiceProxy::builder(&self.conn).path(path).build().await?.outcome().await
         };
         call(work).await.unwrap_or_else(|_| "unknown".into())
     }

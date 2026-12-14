@@ -9,7 +9,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use zbus::interface;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 use crate::release::Synthesis;
 use crate::state::HistoryEntry;
@@ -127,12 +127,12 @@ pub struct Iface {
     pub tx: mpsc::Sender<Request>,
 }
 
-fn owned(v: Value<'_>) -> OwnedValue {
+fn owned(v: Variant<'_>) -> OwnedVariant {
     v.try_to_owned().expect("value without file descriptor")
 }
 
 /// `a{sv}` dictionary from pairs (text, boolean, integer, list of texts).
-pub fn dict(pairs: Vec<(&str, Value<'_>)>) -> HashMap<String, OwnedValue> {
+pub fn dict(pairs: Vec<(&str, Variant<'_>)>) -> HashMap<String, OwnedVariant> {
     pairs.into_iter().map(|(k, v)| (k.to_owned(), owned(v))).collect()
 }
 
@@ -192,15 +192,15 @@ impl Iface {
         self.get().schedule_window
     }
     #[zbus(property, name = "Release")]
-    fn release(&self) -> HashMap<String, OwnedValue> {
+    fn release(&self) -> HashMap<String, OwnedVariant> {
         match self.get().release {
             None => HashMap::new(),
             Some(r) => dict(vec![
-                ("version", Value::from(r.version)),
-                ("announce", Value::from(r.announce)),
-                ("notes", Value::from(r.notes)),
-                ("detailsUrl", Value::from(r.details_url)),
-                ("security", Value::from(r.security)),
+                ("version", Variant::from(r.version)),
+                ("announce", Variant::from(r.announce)),
+                ("notes", Variant::from(r.notes)),
+                ("detailsUrl", Variant::from(r.details_url)),
+                ("security", Variant::from(r.security)),
             ]),
         }
     }
@@ -217,11 +217,11 @@ impl Iface {
         self.get().extended_until
     }
     #[zbus(property, name = "UiSettings")]
-    fn ui_settings(&self) -> HashMap<String, OwnedValue> {
+    fn ui_settings(&self) -> HashMap<String, OwnedVariant> {
         let v = self.get();
         dict(vec![
-            ("reminder-interval", Value::from(v.reminder_interval)),
-            ("product-name", Value::from(v.product_name)),
+            ("reminder-interval", Variant::from(v.reminder_interval)),
+            ("product-name", Variant::from(v.product_name)),
         ])
     }
 
@@ -234,7 +234,7 @@ impl Iface {
         self.ask(&hdr, Action::CancelSchedule).await.map(|_| ())
     }
 
-    fn get_history(&self) -> Vec<HashMap<String, OwnedValue>> {
+    fn get_history(&self) -> Vec<HashMap<String, OwnedVariant>> {
         history_dicts(&self.history.borrow())
     }
 
@@ -248,16 +248,16 @@ impl Iface {
 }
 
 /// History as `a{sv}` dictionaries (time, id, version, notes, reason).
-pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedValue>> {
+pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVariant>> {
     entries
         .iter()
         .map(|e| {
             dict(vec![
-                ("time", Value::from(e.time.max(0) as u64)),
-                ("id", Value::from(e.id.as_str())),
-                ("version", Value::from(e.version.as_str())),
-                ("notes", Value::from(e.notes.clone())),
-                ("reason", Value::from(e.reason.as_str())),
+                ("time", Variant::from(e.time.max(0) as u64)),
+                ("id", Variant::from(e.id.as_str())),
+                ("version", Variant::from(e.version.as_str())),
+                ("notes", Variant::from(e.notes.clone())),
+                ("reason", Variant::from(e.reason.as_str())),
             ])
         })
         .collect()

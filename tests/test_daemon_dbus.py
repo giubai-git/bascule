@@ -43,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DAEMON = os.environ.get("REPRISE_DAEMON") or os.path.join(
     os.path.dirname(HERE), "daemon", "target", "debug", "reprised"
 )
+CTL = os.environ.get("REPRISE_CTL") or os.path.join(os.path.dirname(DAEMON), "reprisectl")
 MANAGER = "org.freedesktop.login1.Manager"
 G1 = "/nix/store/" + "1" * 32 + "-nixos-system-test-g1"
 G2 = "/nix/store/" + "2" * 32 + "-nixos-system-test-g2"
@@ -77,6 +78,8 @@ def env(tmp_path_factory):
     stop = pytest.fail if os.environ.get("REPRISE_DBUS_TEST_REQUIRED") == "1" else pytest.skip
     if not os.path.exists(DAEMON):
         stop(f"daemon missing: {DAEMON}")
+    if not os.path.exists(CTL):
+        stop(f"reprisectl missing: {CTL}")
     if not os.access("/nix/store", os.W_OK):
         stop("/nix/store not writable")
     tmp = tmp_path_factory.mktemp("reprise")
@@ -174,6 +177,13 @@ class TestDaemon(dbusmock.DBusTestCase):
     def proxy(self):
         return Proxy()
 
+    def ctl(self, *args):
+        """reprisectl on the private bus, English output: (exit code, standard output)."""
+        env = dict(os.environ, REPRISE_BUS="session", LANGUAGE="en")
+        env.pop("INVOCATION_ID", None)
+        r = subprocess.run([CTL, *args], env=env, capture_output=True, text=True, timeout=30)
+        return r.returncode, r.stdout
+
     def wait_for(self, predicate, timeout=15):
         end = time.time() + timeout
         last = None
@@ -213,6 +223,14 @@ class TestDaemon(dbusmock.DBusTestCase):
         kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())
         assert kind == "reboot" and abs(usec / 1e6 - p.RebootAt) <= 1
 
+        # reprisectl reads the same state (asynchronous D-Bus client)
+        code, out = self.ctl("status", "--json")
+        status = json.loads(out)
+        assert code == 0 and status["Pending"] is True and status["RebootAt"] == p.RebootAt
+        assert status["Release"]["version"] == "2026.12.12" and status["Release"]["notes"] == release["notes"]
+        code, out = self.ctl("history", "--json")
+        assert code == 0 and isinstance(json.loads(out), list)
+
         # Scheduling by the user (active local session faked by polkit)
         when = int(time.time() + 75)
         p.Schedule(dbus.UInt64(when))
@@ -226,6 +244,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         with pytest.raises(dbus.exceptions.DBusException) as e:
             p.RebootSoon("INC-123456")
         check_error(e, "NotAuthorized")
+        assert self.ctl("reboot-soon", "--reason", "INC-123456")[0] == 2  # authorization refused
 
         hist = json.loads((self.env["state"] / "history.json").read_text())
         assert hist["in_progress"]["target"] == G2 and hist["in_progress"]["reason"] == "schedule"

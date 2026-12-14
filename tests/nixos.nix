@@ -92,7 +92,7 @@ pkgs.testers.runNixOSTest {
         status, out = machine.execute(
             "cp -r ${../tests} /tmp/tests && cd /tmp && "
             "PATH=${pkgs.dbus}/bin:$PATH REPRISE_DBUS_TEST_REQUIRED=1 "
-            "REPRISE_DAEMON=${daemon}/libexec/reprised "
+            "REPRISE_DAEMON=${daemon}/libexec/reprised REPRISE_CTL=${daemon}/bin/reprisectl "
             "${python}/bin/python -m pytest -q -p no:cacheprovider --noconftest -rA /tmp/tests/test_daemon_dbus.py 2>&1"
         )
         print(out)

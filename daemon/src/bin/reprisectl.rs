@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use reprise::{settings, state, system};
 use serde_json::{Value, json};
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 const EXIT_OK: u8 = 0;
 const EXIT_ERROR: u8 = 1;
@@ -53,7 +53,7 @@ fn french_error(name: &str) -> Option<&'static str> {
     default_path = "/fr/giubai/Reprise1"
 )]
 trait Reprise {
-    fn get_history(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn get_history(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
     fn extend(&self, until: u64, reason: &str) -> zbus::Result<()>;
     fn reboot_soon(&self, reason: &str) -> zbus::Result<()>;
     #[zbus(property, name = "Pending")]
@@ -71,7 +71,7 @@ trait Reprise {
     #[zbus(property, name = "ActiveHours")]
     fn active_hours(&self) -> zbus::Result<(u8, u8)>;
     #[zbus(property, name = "Release")]
-    fn release(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    fn release(&self) -> zbus::Result<HashMap<String, OwnedVariant>>;
     #[zbus(property, name = "Enforced")]
     fn enforced(&self) -> zbus::Result<bool>;
     #[zbus(property, name = "BootCheck")]
@@ -139,7 +139,7 @@ fn parse_date(value: &str) -> Result<u64, String> {
 }
 
 /// D-Bus value -> JSON (texts, booleans, integers, lists of texts).
-fn plain(v: &OwnedValue) -> Value {
+fn plain(v: &OwnedVariant) -> Value {
     if let Ok(b) = bool::try_from(v) {
         return json!(b);
     }
@@ -155,7 +155,7 @@ fn plain(v: &OwnedValue) -> Value {
     Value::Null
 }
 
-fn plain_dict(d: &HashMap<String, OwnedValue>) -> Value {
+fn plain_dict(d: &HashMap<String, OwnedVariant>) -> Value {
     Value::Object(d.iter().map(|(k, v)| (k.clone(), plain(v))).collect())
 }
 
@@ -169,23 +169,24 @@ fn local(ts: u64) -> String {
         .to_string()
 }
 
-fn proxy() -> zbus::Result<RepriseProxyBlocking<'static>> {
+async fn proxy() -> zbus::Result<RepriseProxy<'static>> {
     let conn = if system::session_bus_for_tests() {
-        zbus::blocking::Connection::session()?
+        zbus::Connection::session().await?
     } else {
-        zbus::blocking::Connection::system()?
+        zbus::Connection::system().await?
     };
-    RepriseProxyBlocking::new(&conn)
+    RepriseProxy::new(&conn).await
 }
 
-fn status(json_out: bool) -> zbus::Result<u8> {
-    let p = proxy()?;
-    let (start, end) = p.active_hours()?;
+async fn status(json_out: bool) -> zbus::Result<u8> {
+    let p = proxy().await?;
+    let (start, end) = p.active_hours().await?;
     let data = json!({
-        "Pending": p.pending()?, "Phase": p.phase()?, "PendingSince": p.pending_since()?,
-        "RebootAt": p.reboot_at()?, "Deadline": p.deadline()?, "Scheduled": p.scheduled()?,
-        "ActiveHours": [start, end], "Release": plain_dict(&p.release()?), "Enforced": p.enforced()?,
-        "BootCheck": p.boot_check()?, "ExtendedUntil": p.extended_until()?, "GraceGranted": p.grace_granted()?,
+        "Pending": p.pending().await?, "Phase": p.phase().await?, "PendingSince": p.pending_since().await?,
+        "RebootAt": p.reboot_at().await?, "Deadline": p.deadline().await?, "Scheduled": p.scheduled().await?,
+        "ActiveHours": [start, end], "Release": plain_dict(&p.release().await?), "Enforced": p.enforced().await?,
+        "BootCheck": p.boot_check().await?, "ExtendedUntil": p.extended_until().await?,
+        "GraceGranted": p.grace_granted().await?,
     });
     let at = |k: &str| local(data[k].as_u64().unwrap_or(0));
     if json_out {
@@ -222,8 +223,8 @@ fn status(json_out: bool) -> zbus::Result<u8> {
     Ok(if data["Pending"].as_bool().unwrap_or(false) { EXIT_OK } else { EXIT_NOTHING })
 }
 
-fn history(json_out: bool) -> zbus::Result<u8> {
-    let entries: Vec<Value> = proxy()?.get_history()?.iter().map(plain_dict).collect();
+async fn history(json_out: bool) -> zbus::Result<u8> {
+    let entries: Vec<Value> = proxy().await?.get_history().await?.iter().map(plain_dict).collect();
     if json_out {
         println!("{}", serde_json::to_string_pretty(&entries).unwrap_or_default());
         return Ok(EXIT_OK);
@@ -288,14 +289,21 @@ fn act(result: zbus::Result<()>) -> u8 {
     }
 }
 
-fn main() -> ExitCode {
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
     let cli = Cli::parse();
     let code = match cli.cmd {
-        Cmd::Status { json } => status(json),
-        Cmd::History { json } => history(json),
+        Cmd::Status { json } => status(json).await,
+        Cmd::History { json } => history(json).await,
         Cmd::Config { json } => Ok(config(json)),
-        Cmd::Extend { date, reason } => proxy().map(|p| act(p.extend(date, &reason))),
-        Cmd::RebootSoon { reason } => proxy().map(|p| act(p.reboot_soon(&reason))),
+        Cmd::Extend { date, reason } => match proxy().await {
+            Ok(p) => Ok(act(p.extend(date, &reason).await)),
+            Err(e) => Err(e),
+        },
+        Cmd::RebootSoon { reason } => match proxy().await {
+            Ok(p) => Ok(act(p.reboot_soon(&reason).await)),
+            Err(e) => Err(e),
+        },
     };
     ExitCode::from(code.unwrap_or_else(|e| {
         eprintln!("{}: {e}", tr("Error", "Erreur"));
