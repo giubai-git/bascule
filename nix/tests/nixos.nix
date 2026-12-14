@@ -53,6 +53,8 @@ pkgs.testers.runNixOSTest {
     };
 
   testScript = ''
+    import re
+
     machine.wait_for_unit("reprised.service")
 
     with subtest("D-Bus interface published"):
@@ -77,7 +79,10 @@ pkgs.testers.runNixOSTest {
         # Exposure measured at 0.5 (SAFE) on 14/12/2026: any loss of hardening fails the test
         out = machine.succeed("systemd-analyze security reprised.service | tail -1")
         print(out)
-        score = float(out.split(":")[-1].split()[0])
+        # Line "→ Overall exposure level for reprised.service: 0.5 SAFE :-}"
+        found = re.search(r"reprised\.service: ([0-9.]+)", out)
+        assert found is not None, out
+        score = float(found.group(1))
         assert score <= 1.0, f"systemd-analyze exposure {score} > 1.0"
 
     with subtest("Settings"):
