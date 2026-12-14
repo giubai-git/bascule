@@ -84,7 +84,7 @@ pkgs.testers.runNixOSTest {
             "cp -r ${../tests} /tmp/tests && cd /tmp && "
             "PATH=${pkgs.dbus}/bin:$PATH REPRISE_DBUS_TEST_REQUIRED=1 "
             "REPRISE_DAEMON=${daemon}/libexec/reprised "
-            "${python}/bin/python -m pytest -q -p no:cacheprovider /tmp/tests/test_daemon_dbus.py"
+            "${python}/bin/python -m pytest -q -p no:cacheprovider --noconftest /tmp/tests/test_daemon_dbus.py"
         )
 
     with subtest("GID owned by the daemon"):

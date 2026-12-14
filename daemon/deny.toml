@@ -6,7 +6,13 @@ all-features = false
 
 [advisories]
 # Any published vulnerability fails the CI; an exception is written here with its reason and a date.
-ignore = []
+ignore = [
+  # 2026-12-14: zvariant, zbus_names and zvariant_derive merged into zbus 6 (not a vulnerability).
+  # Kept with zbus 5 until the migration to zbus 6 (API changes: blocking API, Value/Variant).
+  { id = "RUSTSEC-2026-0370", reason = "merged into zbus 6; migration planned" },
+  { id = "RUSTSEC-2026-0371", reason = "merged into zbus 6; migration planned" },
+  { id = "RUSTSEC-2026-0372", reason = "merged into zbus 6; migration planned" },
+]
 
 [licenses]
 # Compatible with the MIT license of the project
