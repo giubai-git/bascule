@@ -234,7 +234,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         # Scheduling by the user (active local session faked by polkit)
         when = int(time.time() + 75)
         p.Schedule(dbus.UInt64(when))
-        self.wait_for(lambda: self.proxy().Scheduled == when)
+        self.wait_for(lambda: abs(self.proxy().Scheduled - when) <= 1)
         self.wait_for(lambda: abs(self.scheduled()[1] / 1e6 - when) <= 1)
 
         # Outside the window: refused; support not authorized

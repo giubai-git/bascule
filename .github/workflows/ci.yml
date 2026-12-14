@@ -78,7 +78,7 @@ jobs:
       - name: Python (ruff, mypy)
         run: nix develop -c sh -c 'ruff check . && ruff format --check . && mypy reprise'
       - name: Nix (format)
-        run: nix develop -c sh -c 'nixfmt --check $(git ls-files "*.nix")'
+        run: nix develop -c nixfmt --check $(git ls-files '*.nix')
 
   build-arm:
     name: Build and tests (aarch64-linux)

@@ -174,9 +174,13 @@ impl<S: SysApi> Daemon<S> {
         policy::reference_now(b.anchor_real, b.anchor_boottime, system::boottime())
     }
 
-    /// Offset between the reference time and the real time.
+    /// Offset between the reference time and the real time, rounded from both clocks read with
+    /// their fraction of a second: subtracting two truncated readings made it jump by one second
+    /// from one call to the next (a time chosen by the user came back one second off).
     pub fn offset(&self) -> i64 {
-        self.now() - system::real_now()
+        let b = &self.state.boot;
+        let reference = b.anchor_real as f64 + (system::boottime() - b.anchor_boottime).max(0.0);
+        (reference - system::real_now_precise()).round() as i64
     }
 
     pub fn to_real(&self, reference: i64) -> i64 {

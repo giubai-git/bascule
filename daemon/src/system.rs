@@ -34,6 +34,11 @@ pub fn real_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
+/// Real time with its fraction of a second.
+pub fn real_now_precise() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+
 /// Seconds since boot, sleep included (CLOCK_BOOTTIME).
 pub fn boottime() -> f64 {
     let ts = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);

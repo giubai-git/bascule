@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - Dependabot: 7-day cooldown before proposing a new release.
 - `.editorconfig`, `CODEOWNERS`, pull request template.
 
+### Fixed
+
+- The offset between the reference time and the real time is rounded from both clocks read with their fraction of a second: it could jump by one second, so a time chosen by the user came back one second off.
+
 ### Security
 
 - `SECURITY.md`: e-mail contact in addition to GitHub private vulnerability reporting.

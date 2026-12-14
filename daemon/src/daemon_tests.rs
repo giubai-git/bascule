@@ -127,7 +127,7 @@ async fn night_open_session_or_login_screen() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn kiosque() {
+async fn kiosk() {
     let (_dir, mut d, now) = daemon(serde_json::json!({"kiosk-user": "kiosk"}));
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", true, system::real_now() - 900, "kiosk")];
     d.state.boot.calm_since = now - 700;
@@ -295,4 +295,14 @@ fn rate_limit_per_uid() {
     }
     assert!(matches!(d.rate(1000), Err(ReprError::TooManyRequests(_))));
     assert!(d.rate(1001).is_ok()); // other UID: own budget
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn offset_is_stable() {
+    let (_dir, d, _now) = daemon(serde_json::json!({}));
+    let first = d.offset();
+    for _ in 0..200 {
+        assert_eq!(d.offset(), first);
+        std::thread::sleep(std::time::Duration::from_millis(7));
+    }
 }
