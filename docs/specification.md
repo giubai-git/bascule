@@ -399,7 +399,7 @@ No monitoring tool today: the state is checked computer by computer.
 | `night-refused` | night restart refused by logind (inhibitor: firmware, backup); new attempt at the next pass |
 | `gid-shared` | daemon GID also used by another local group (§3.1); forced restart suspended |
 
-   `MESSAGE_ID` identifiers generated once (`systemd-id128 new`). The **catalog** is the single source of the events: it is built into the binary at compile time (`include_str!`), the daemon takes the identifier and subject of each event from it (`enum Event`); a test checks that each event is in it, and in the French catalog. **Catalogs** in English (`reprise.catalog`) and French (`reprise.fr.catalog`, entries `-- <id> fr`) in `lib/systemd/catalog/` of the package, copied by the module into `/etc/systemd/catalog/`, the only directory read by the systemd of nixpkgs besides its own; database rebuilt by `reprise-catalog.service` (`journalctl --update-catalog`). For each event: explanation and what support should do, shown by `journalctl -x` in the language of the locale (for example for `target-boot-failed`, `boot-check-failed`, `detect-failed`).
+   `MESSAGE_ID` identifiers generated once (`systemd-id128 new`). The **catalog** is the single source of the events: it is built into the binary at compile time (`include_str!`), the daemon takes the identifier and subject of each event from it (`enum Event`); a test checks that each event is in it, and in the French catalog. **Catalogs** in English (`reprise.catalog`) and French (`reprise.fr.catalog`, entries `-- <id> fr`) in `lib/systemd/catalog/` of the package, linked by the module into `/usr/local/lib/systemd/catalog/` (systemd-tmpfiles), the only directory read by the systemd of nixpkgs besides its own (`/etc/systemd/catalog` is not read); database rebuilt by `reprise-catalog.service` (`journalctl --update-catalog`). For each event: explanation and what support should do, shown by `journalctl -x` in the language of the locale (for example for `target-boot-failed`, `boot-check-failed`, `detect-failed`).
    Query: `journalctl MESSAGE_ID=<id>`. Future connection without changing the daemon: journal forwarding (`systemd-journal-upload`) or export from the D-Bus properties.
 2. **Current state**: `busctl introspect fr.giubai.Reprise1 /fr/giubai/Reprise1`; history: `GetHistory`.
 3. **Diagnostic tools**: `reprisectl status --json`, `history --json`, `config --json`.
@@ -530,7 +530,7 @@ reprise                                 (system user, no GTK)
   share/dbus-1/interfaces/fr.giubai.Reprise1.xml   (interface contract, §3.3)
   share/dbus-1/system-services/fr.giubai.Reprise1.service   (User=reprise, required on the system bus; Exec=/bin/false; SystemdService=reprised.service)
   share/polkit-1/actions/fr.giubai.reprise.policy   (schedule and manage actions)
-  lib/systemd/catalog/reprise.catalog      (event catalog, English, §3.14; copied into /etc/systemd/catalog by the module)
+  lib/systemd/catalog/reprise.catalog      (event catalog, English, §3.14; linked into /usr/local/lib/systemd/catalog by the module)
   lib/systemd/catalog/reprise.fr.catalog   (French translation of the catalog)
   share/doc/reprise/LICENSE, THIRD-PARTY-LICENSES   (license, notices of the Rust crates built into the binaries)
 
@@ -575,7 +575,7 @@ services.reprise = {
 | `ui.productName` | `system.nixos.distroName` | name shown before versions ("NixOS 2026.12.12") |
 | `ui.lockNotifications` | true | locked dconf database added to the `user` profile of `programs.dconf` (notifications cannot be disabled) |
 
-The module generates: `reprise` user and group, `reprised.service` (§3.1), wake-up timer (§3.13), polkit rules (daemon, timer, support group), `/etc/reprise/config.json` (§6.1), `/etc/reprise/release.json` (§3.12), ESP mount options, dconf database for the notifications, journal catalogs (`/etc/systemd/catalog/reprise.catalog`, `reprise.fr.catalog` and `reprise-catalog.service`, §3.14). It does not touch GNOME extensions: the status icon needs a StatusNotifierItem extension enabled by the host.
+The module generates: `reprise` user and group, `reprised.service` (§3.1), wake-up timer (§3.13), polkit rules (daemon, timer, support group), `/etc/reprise/config.json` (§6.1), `/etc/reprise/release.json` (§3.12), ESP mount options, dconf database for the notifications, journal catalogs (links in `/usr/local/lib/systemd/catalog/` and `reprise-catalog.service`, §3.14). It does not touch GNOME extensions: the status icon needs a StatusNotifierItem extension enabled by the host.
 
 ### 6.1 Settings
 

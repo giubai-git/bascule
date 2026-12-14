@@ -205,7 +205,7 @@ pub fn read_pe_sections(path: &str, names: &[&str]) -> Result<HashMap<String, Ve
     }
     let table = read_at(pe_off + 24 + opt_size, 40 * nsections)?;
     let mut out = HashMap::new();
-    for raw in table.chunks_exact(40) {
+    for raw in table.as_chunks::<40>().0 {
         let name_len = raw[..8].iter().position(|&b| b == 0).unwrap_or(8);
         let Ok(name) = std::str::from_utf8(&raw[..name_len]) else {
             continue;
@@ -226,7 +226,7 @@ pub fn read_pe_sections(path: &str, names: &[&str]) -> Result<HashMap<String, Ve
 /// Text of a section: UTF-8, or UTF-16 LE (UEFI strings), without trailing NULs.
 pub fn decode_section(data: &[u8]) -> String {
     let text = if data.len() >= 2 && data[1] == 0 && data[0] != 0 {
-        let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
         String::from_utf16_lossy(&units)
     } else {
         String::from_utf8_lossy(data).into_owned()

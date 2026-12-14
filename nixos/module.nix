@@ -102,6 +102,11 @@ let
     }
   );
 
+  # Journal catalogs of the package (English, French)
+  catalogs = [
+    "reprise.catalog"
+    "reprise.fr.catalog"
+  ];
   # Same pattern as the daemon (release.rs, LINK_RE), case-insensitive
   linkPattern = ".*(([hH][tT][tT][pP][sS]?|[fF][tT][pP])://|[wW][wW][wW][0-9]{0,3}[.]|([a-zA-Z0-9-]+[.])+[a-zA-Z]{2,4}/).*";
   hasPrefixIn = url: lib.any (p: lib.hasPrefix p url) cfg.release.allowedUrlPrefixes;
@@ -318,21 +323,21 @@ in
         services.dbus.packages = [ cfg.package ];
         security.polkit.enable = true;
 
-        # Event catalogs, English and French (journalctl -x): the systemd of nixpkgs only reads
-        # its own directory, /etc/systemd/catalog and /run/systemd/catalog; the database is
-        # rebuilt here.
-        environment.etc."systemd/catalog/reprise.catalog".source =
-          "${cfg.package}/lib/systemd/catalog/reprise.catalog";
-        environment.etc."systemd/catalog/reprise.fr.catalog".source =
-          "${cfg.package}/lib/systemd/catalog/reprise.fr.catalog";
+        # Event catalogs, English and French (journalctl -x): the systemd of nixpkgs only reads its
+        # own directory and /usr/local/lib/systemd/catalog (not /etc, checked in CI); links
+        # created there, then the database is rebuilt.
+        systemd.tmpfiles.rules = map (
+          f: "L+ /usr/local/lib/systemd/catalog/${f} - - - - ${cfg.package}/lib/systemd/catalog/${f}"
+        ) catalogs;
         systemd.services.reprise-catalog = {
           description = "Event catalog of Reprise (journalctl -x)";
           wantedBy = [ "multi-user.target" ];
-          after = [ "systemd-journald.service" ];
-          restartTriggers = [
-            "${cfg.package}/lib/systemd/catalog/reprise.catalog"
-            "${cfg.package}/lib/systemd/catalog/reprise.fr.catalog"
+          after = [
+            "systemd-journald.service"
+            "systemd-tmpfiles-setup.service"
+            "systemd-tmpfiles-resetup.service"
           ];
+          restartTriggers = map (f: "${cfg.package}/lib/systemd/catalog/${f}") catalogs;
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;

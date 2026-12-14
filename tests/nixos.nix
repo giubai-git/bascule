@@ -76,7 +76,8 @@ pkgs.testers.runNixOSTest {
     with subtest("Journal catalogs"):
         machine.wait_for_unit("reprise-catalog.service")
         machine.succeed("journalctl --list-catalog | grep -q 'Reprise: Settings loaded'")
-        machine.succeed("grep -q '^-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 fr$' /etc/systemd/catalog/reprise.fr.catalog")
+        machine.succeed("grep -q '^-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 fr$' /usr/local/lib/systemd/catalog/reprise.fr.catalog")
+        machine.succeed("journalctl --dump-catalog 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 | grep -q 'Reprise: Settings loaded'")
 
     with subtest("D-Bus contract (python-dbusmock, reprised binary)"):
         machine.succeed(
