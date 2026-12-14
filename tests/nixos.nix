@@ -80,12 +80,15 @@ pkgs.testers.runNixOSTest {
         machine.succeed("journalctl --dump-catalog 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 | grep -q 'Reprise: Settings loaded'")
 
     with subtest("D-Bus contract (python-dbusmock, reprised binary)"):
-        machine.succeed(
+        # pytest output shown in the CI log, also on failure
+        status, out = machine.execute(
             "cp -r ${../tests} /tmp/tests && cd /tmp && "
             "PATH=${pkgs.dbus}/bin:$PATH REPRISE_DBUS_TEST_REQUIRED=1 "
             "REPRISE_DAEMON=${daemon}/libexec/reprised "
-            "${python}/bin/python -m pytest -q -p no:cacheprovider --noconftest /tmp/tests/test_daemon_dbus.py"
+            "${python}/bin/python -m pytest -q -p no:cacheprovider --noconftest -rA /tmp/tests/test_daemon_dbus.py 2>&1"
         )
+        print(out)
+        assert status == 0, "D-Bus contract test failed"
 
     with subtest("GID owned by the daemon"):
         machine.succeed("test \"$(getent group 902 | cut -d: -f1)\" = reprise")
