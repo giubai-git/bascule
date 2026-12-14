@@ -7,25 +7,25 @@
 # reprised daemon and reprisectl tool (Rust, no GTK, no Python).
 rustPlatform.buildRustPackage {
   pname = "reprise";
-  version = (lib.importTOML ./daemon/Cargo.toml).package.version;
+  version = (lib.importTOML ../daemon/Cargo.toml).package.version;
 
   src = lib.fileset.toSource {
-    root = ./.;
+    root = ../.;
     # Sources only (never daemon/target of a local build)
     fileset = lib.fileset.unions [
-      ./daemon/Cargo.toml
-      ./daemon/Cargo.lock
-      ./daemon/src
-      ./daemon/tests
-      ./data
-      ./LICENSE
-      ./THIRD-PARTY-LICENSES
+      ../daemon/Cargo.toml
+      ../daemon/Cargo.lock
+      ../daemon/src
+      ../daemon/tests
+      ../data
+      ../LICENSE
+      ../THIRD-PARTY-LICENSES
     ];
   };
   cargoRoot = "daemon";
   buildAndTestSubdir = "daemon";
   # Dependencies checked by the Cargo.lock checksums (no global hash to maintain)
-  cargoLock.lockFile = ./daemon/Cargo.lock;
+  cargoLock.lockFile = ../daemon/Cargo.lock;
 
   # cargo test: computation (tables and properties), state, detection, release file, fake daemon
   doCheck = true;

@@ -127,8 +127,8 @@ in
     enable = lib.mkEnableOption "the reprised daemon (restart after an update)";
     package = mkOption {
       type = types.package;
-      default = pkgs.callPackage ../daemon.nix { };
-      defaultText = lib.literalExpression "pkgs.callPackage ./daemon.nix { }";
+      default = pkgs.callPackage ./daemon.nix { };
+      defaultText = lib.literalExpression "pkgs.callPackage <reprise>/nix/daemon.nix { }";
       description = "Package `reprise`: daemon and support tool.";
     };
     gid =
@@ -216,8 +216,8 @@ in
       enable = opt types.bool false "Updates application in GNOME sessions.";
       package = mkOption {
         type = types.package;
-        default = pkgs.callPackage ../app.nix { };
-        defaultText = lib.literalExpression "pkgs.callPackage ./app.nix { }";
+        default = pkgs.callPackage ./app.nix { };
+        defaultText = lib.literalExpression "pkgs.callPackage <reprise>/nix/app.nix { }";
         description = "Package `reprise-gtk`: the Updates application.";
       };
       reminderInterval =

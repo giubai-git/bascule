@@ -1,10 +1,14 @@
-# Grouped updates, once a month: Rust dependencies (Cargo.lock) and GitHub Actions.
+# Grouped updates, once a month: Rust dependencies (Cargo.lock) and GitHub Actions. Cooldown:
+# a new release is proposed after 7 days (time for a compromised release to be withdrawn).
+# A Cargo.lock update must regenerate THIRD-PARTY-LICENSES (see the pull request template).
 version: 2
 updates:
   - package-ecosystem: cargo
     directory: /daemon
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       rust:
         patterns: ["*"]
@@ -13,6 +17,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]

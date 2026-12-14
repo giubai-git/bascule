@@ -32,6 +32,9 @@
             pkgs.rustfmt
             pkgs.cargo-deny
             pkgs.cargo-about
+            pkgs.actionlint
+            pkgs.shellcheck
+            pkgs.zizmor
             pkgs.ruff
             pkgs.nixfmt
             pkgs.desktop-file-utils

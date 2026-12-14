@@ -2,7 +2,7 @@
 # Run by the continuous integration (GitHub Actions, KVM).
 #
 #   nix build .#checks.x86_64-linux.nixos    (flake)
-#   nix-build tests/nixos.nix                 (system nixpkgs, or --arg pkgs …)
+#   nix-build nix/tests/nixos.nix                 (system nixpkgs, or --arg pkgs …)
 {
   pkgs ? import <nixpkgs> { },
 }:
@@ -24,7 +24,7 @@ pkgs.testers.runNixOSTest {
   nodes.machine =
     { lib, ... }:
     {
-      imports = [ ../nixos/module.nix ];
+      imports = [ ../module.nix ];
       users.users.agent = {
         isNormalUser = true;
         password = "agent";
@@ -90,7 +90,7 @@ pkgs.testers.runNixOSTest {
     with subtest("D-Bus contract (python-dbusmock, reprised binary)"):
         # pytest output shown in the CI log, also on failure
         status, out = machine.execute(
-            "cp -r ${../tests} /tmp/tests && cd /tmp && "
+            "cp -r ${../../tests} /tmp/tests && cd /tmp && "
             "PATH=${pkgs.dbus}/bin:$PATH REPRISE_DBUS_TEST_REQUIRED=1 "
             "REPRISE_DAEMON=${daemon}/libexec/reprised REPRISE_CTL=${daemon}/bin/reprisectl "
             "${python}/bin/python -m pytest -q -p no:cacheprovider --noconftest -rA /tmp/tests/test_daemon_dbus.py 2>&1"

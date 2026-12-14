@@ -552,10 +552,10 @@ reprise-gtk                             (session)
 
 ## 6. Standalone NixOS module `services.reprise`
 
-The repository contains the daemon, the application, the module (`nixos/module.nix`) and the tests. The module only uses NixOS options; lanzaboote is detected if imported. Supported boot loaders: **systemd-boot** (ESP only) and **lanzaboote** (GRUB and systemd-boot with XBOOTLDR refused by assertion: detection goes through `bootctl` and the check assumes the ESP). **Checked versions**: systemd 262 or later (assertion), libadwaita 1.5 or later (assertion if `ui.enable`); daemon in Rust with no dependency on the host nixpkgs other than the compiler (Rust 1.89 or later (`rust-version` of `Cargo.toml`), edition 2024; dependencies pinned by `Cargo.lock`).
+The repository contains the daemon, the application, the module (`nix/module.nix`) and the tests. The module only uses NixOS options; lanzaboote is detected if imported. Supported boot loaders: **systemd-boot** (ESP only) and **lanzaboote** (GRUB and systemd-boot with XBOOTLDR refused by assertion: detection goes through `bootctl` and the check assumes the ESP). **Checked versions**: systemd 262 or later (assertion), libadwaita 1.5 or later (assertion if `ui.enable`); daemon in Rust with no dependency on the host nixpkgs other than the compiler (Rust 1.89 or later (`rust-version` of `Cargo.toml`), edition 2024; dependencies pinned by `Cargo.lock`).
 
 ```nix
-imports = [ <directory>/nixos/module.nix ];
+imports = [ <directory>/nix/module.nix ];
 services.reprise = {
   enable = true;              # daemon (+ support tool)
   ui.enable = true;           # application in GNOME sessions
@@ -704,9 +704,9 @@ reprise/               (Python: application only)
   common/contract.py  part of the interface used by the application (checked against the contract)
   app/  main.py  client.py  window.py  notify.py  tray.py  session.py
 po/                    reprise.pot, fr.po, LINGUAS (translations, §4.7)
-nixos/module.nix       standalone module (§6)
+nix/                   packages (daemon.nix, app.nix), standalone module (module.nix, §6), NixOS test (tests/nixos.nix)
 data/                  D-Bus contract (fr.giubai.Reprise1.xml), journal catalogs (English, French), icons, AppStream file, .desktop, D-Bus and polkit policies
-tests/                 application (pytest, translations included), daemon integration on a fake bus (python-dbusmock), NixOS test
+tests/                 application (pytest, translations included), daemon integration on a fake bus (python-dbusmock)
 ```
 Tooling: `flake.nix` and `flake.lock` (locked nixpkgs, `nix develop`), `daemon/deny.toml` (cargo deny), `daemon/about.toml` and `daemon/about.hbs` (cargo about: `THIRD-PARTY-LICENSES`, checked by the CI against `Cargo.lock`), `daemon/rustfmt.toml`, `daemon/clippy.toml`, `.github/` (CI, Dependabot), `SECURITY.md`, `README.md` and its French translation `README.fr.md`.
 
@@ -725,7 +725,7 @@ Size (12/14): daemon about 4,400 lines of Rust, built-in tests included (of whic
 - **NixOS in a VM (`nixosTest`)**: daemon start, switch of the `system` profile, properties through `busctl`, logind schedule present and made again after `shutdown -c` only at the next deadline, `Schedule`/`CancelSchedule` allowed from an active session and refused over SSH, daemon stopped after scheduling (logind restarts anyway), daemon without the right to create a unit or start another unit, 0700 permissions of the state directory, `systemd-analyze security` around 1.0 (2.0 at most), both journal catalogs installed.
 - **Property tests** (`proptest`, 400 cases) on `compute_reboot_at()`, random states and times; invariants: `RebootAt ≥ now + floor`; `RebootAt ≤ Deadline`; a new generation never pushes the deadline back; the security deadline never pushes back; outside the grace period, no automatic restart during active hours. Clock and time zone injected everywhere: no direct call to the system time in `policy.rs`.
 - **Quality**: `cargo clippy` without warnings, `cargo test` at Nix build time; `cargo deny` (RustSec vulnerabilities, MIT-compatible licenses, crates.io only); single version (`daemon/Cargo.toml`, used by the Nix packages, `pyproject.toml` checked by a test); application: `ruff` and `mypy`; file formats: conversion of each known format, refusal of an unknown format; time zone changed on the way; slow subprocess without blocking D-Bus answers or the watchdog.
-- **Continuous integration**: build (Rust and Python tests), `clippy`, `cargo deny`, `ruff`, `mypy` and NixOS test (ordinary NixOS machine, D-Bus integration test included) by GitHub Actions at each change (`.github/workflows/ci.yml`); Rust dependency and action updates grouped once a month (Dependabot).
+- **Continuous integration** (`.github/workflows/ci.yml`, GitHub Actions): Nix build with the Rust and Python tests, `clippy`, `cargo deny`, third-party notices, `ruff`, `mypy`, `nixfmt` (x86_64-linux, and aarch64-linux on an ARM runner); `cargo test` with Rust 1.89; NixOS test in a virtual machine (D-Bus integration test included); `actionlint` and `zizmor` on the workflows; weekly RustSec check; Nix store kept in the GitHub Actions cache. Rust dependency and action updates grouped once a month with a 7-day cooldown (Dependabot).
 - **Application**: texts (`common/text.py`) in English and French (`tests/test_i18n.py`: complete French catalog with the same placeholders, sample renderings); reading of `Release` and `GetHistory` (dictionaries); interface checked by hand in a VM. The application tests run in English (`LANGUAGE=en`, empty catalog directory).
 
 ## 9. Security — summary

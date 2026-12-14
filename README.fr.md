@@ -74,7 +74,7 @@ services.reprise = {
 };
 ```
 
-Les options et leurs valeurs par défaut sont décrites (en anglais) dans [`nixos/module.nix`](nixos/module.nix). Les configurations non prises en charge ou dangereuses sont refusées à l'évaluation.
+Les options et leurs valeurs par défaut sont décrites (en anglais) dans [`nix/module.nix`](nix/module.nix). Les configurations non prises en charge ou dangereuses sont refusées à l'évaluation.
 
 ## Langues
 
@@ -115,11 +115,11 @@ nix flake update                             # une fois par mois : nouveau nixpk
 
 Les variables `REPRISE_*` d'essai (bus de session, chemins, journal sur la sortie standard) sont ignorées quand le démon tourne sous systemd ; seule `REPRISE_BOOTCTL` est lue en production.
 
-Organisation : `daemon/` (démon et `reprisectl`, Rust), `reprise/` (application, Python), `po/` (traductions), `nixos/module.nix`, `data/` (D-Bus, polkit, catalogues du journal, icônes), `tests/` (application, intégration du démon sur bus simulé, test NixOS). Le contrat entre le démon et l'application est l'interface D-Bus `fr.giubai.Reprise1`.
+Organisation : `daemon/` (démon et `reprisectl`, Rust), `reprise/` (application, Python), `po/` (traductions), `nix/` (paquets, module NixOS et test NixOS), `data/` (D-Bus, polkit, catalogues du journal, icônes), `tests/` (application, intégration du démon sur bus simulé). Le contrat entre le démon et l'application est l'interface D-Bus `fr.giubai.Reprise1`.
 
 ## Publication
 
-À la création du dépôt GitHub : protection de `main` (CI verte et revue exigées, y compris pour Dependabot), « Private vulnerability reporting » (voir `SECURITY.md`) et « Secret scanning » activés. Étiquettes de version signées (`git tag -s vX.Y.Z`, clé déclarée sur GitHub) ; les systèmes qui épinglent Reprise par npins figent l'empreinte du commit.
+Réglages du dépôt (public) : règle (ruleset) sur `main` (demande de fusion obligatoire, contrôles exigés : les tâches de la CI, pas de réécriture forcée ni de suppression), règle sur les étiquettes `v*` (ni modification ni suppression), signalement privé de failles, analyse de secrets avec blocage à l'envoi, alertes Dependabot. Étiquettes de version annotées et signées (`git tag -s vX.Y.Z`, clé déclarée sur GitHub) ; les systèmes qui épinglent Reprise par npins figent l'empreinte du commit. Les commits écrits avec un assistant portent une mention `Co-authored-by`.
 
 ## Licence
 

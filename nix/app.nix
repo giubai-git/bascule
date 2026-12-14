@@ -15,26 +15,26 @@
 python3Packages.buildPythonApplication {
   pname = "reprise-gtk";
   # Single version source: daemon/Cargo.toml (pyproject.toml checked by tests/test_version.py)
-  version = (lib.importTOML ./daemon/Cargo.toml).package.version;
+  version = (lib.importTOML ../daemon/Cargo.toml).package.version;
   pyproject = true;
 
   src = lib.fileset.toSource {
-    root = ./.;
+    root = ../.;
     fileset = lib.fileset.unions [
-      ./pyproject.toml
-      ./README.md
-      ./LICENSE
-      ./reprise
-      ./data
-      ./daemon/Cargo.toml
-      ./po
-      ./tests/__init__.py
-      ./tests/conftest.py
-      ./tests/test_i18n.py
-      ./tests/test_notify.py
-      ./tests/test_tray.py
-      ./tests/test_contract.py
-      ./tests/test_version.py
+      ../pyproject.toml
+      ../README.md
+      ../LICENSE
+      ../reprise
+      ../data
+      ../daemon/Cargo.toml
+      ../po
+      ../tests/__init__.py
+      ../tests/conftest.py
+      ../tests/test_i18n.py
+      ../tests/test_notify.py
+      ../tests/test_tray.py
+      ../tests/test_contract.py
+      ../tests/test_version.py
     ];
   };
 

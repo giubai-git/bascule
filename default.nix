@@ -5,21 +5,21 @@
 #   imports = [ reprise.nixosModules.reprise ];
 {
   nixosModules = rec {
-    reprise = ./nixos/module.nix;
+    reprise = ./nix/module.nix;
     default = reprise;
   };
 
   overlays.default = final: _prev: {
-    reprise = final.callPackage ./daemon.nix { };
-    reprise-gtk = final.callPackage ./app.nix { };
+    reprise = final.callPackage ./nix/daemon.nix { };
+    reprise-gtk = final.callPackage ./nix/app.nix { };
   };
 
   # Packages and NixOS test for a given nixpkgs
   packagesFor = pkgs: {
-    reprise = pkgs.callPackage ./daemon.nix { };
-    reprise-gtk = pkgs.callPackage ./app.nix { };
+    reprise = pkgs.callPackage ./nix/daemon.nix { };
+    reprise-gtk = pkgs.callPackage ./nix/app.nix { };
   };
   testsFor = pkgs: {
-    nixos = import ./tests/nixos.nix { inherit pkgs; };
+    nixos = import ./nix/tests/nixos.nix { inherit pkgs; };
   };
 }

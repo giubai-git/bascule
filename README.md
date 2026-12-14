@@ -72,7 +72,7 @@ services.reprise = {
 };
 ```
 
-The options and their defaults are described in [`nixos/module.nix`](nixos/module.nix). Unsupported or dangerous configurations are refused at evaluation.
+The options and their defaults are described in [`nix/module.nix`](nix/module.nix). Unsupported or dangerous configurations are refused at evaluation.
 
 ## Languages
 
@@ -113,11 +113,11 @@ nix flake update                             # once a month: new nixpkgs (flake.
 
 The `REPRISE_*` test variables (session bus, paths, journal on standard output) are ignored when the daemon runs under systemd; only `REPRISE_BOOTCTL` is read in production.
 
-Layout: `daemon/` (daemon and `reprisectl`, Rust), `reprise/` (application, Python), `po/` (translations), `nixos/module.nix`, `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus, NixOS test). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Reprise1`.
+Layout: `daemon/` (daemon and `reprisectl`, Rust), `reprise/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Reprise1`.
 
 ## Publishing
 
-When creating the GitHub repository: protect `main` (green CI and review required, Dependabot included), enable "Private vulnerability reporting" (see `SECURITY.md`) and "Secret scanning". Signed version tags (`git tag -s vX.Y.Z`, key declared on GitHub); systems that pin Reprise with npins pin the commit hash.
+Repository settings (public repository): ruleset on `main` (pull request required, required checks: the jobs of the CI, no force push, no deletion), ruleset on `v*` tags (no update, no deletion), private vulnerability reporting, secret scanning with push protection, Dependabot alerts. Signed annotated version tags (`git tag -s vX.Y.Z`, key declared on GitHub); systems that pin Reprise with npins pin the commit hash. Commits written with an assistant carry a `Co-authored-by` trailer.
 
 ## License
 
