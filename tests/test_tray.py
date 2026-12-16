@@ -47,6 +47,31 @@ def test_states():
     assert tray.tray_state(s(Enforced=False), NOW, TZ).tooltip.startswith("Restart recommended")
 
 
+def test_state_icons():
+    """One icon per state, shared by the status icon and the window; every icon file exists."""
+    icon = tray.state_icon
+    assert icon({"Pending": False}, NOW) == tray.ICON_UP_TO_DATE
+    assert icon(s(), NOW) == tray.ICON_NORMAL
+    assert icon(s(Scheduled=NOW + 7200), NOW) == tray.ICON_SCHEDULED
+    st = tray.tray_state(s(Scheduled=NOW + 2 * 86400), NOW, TZ)
+    assert (st.status, st.icon) == ("Active", tray.ICON_SCHEDULED)
+    # Less than 24 h, or grace period: the dot wins over the clock
+    assert icon(s(Scheduled=NOW + 3600, RebootAt=NOW + 3600), NOW) == tray.ICON_SOON
+    assert icon(s(GraceGranted=True), NOW) == tray.ICON_SOON
+    assert icon(s(Phase="urgent", RebootAt=NOW + 600, Scheduled=NOW + 600), NOW) == tray.ICON_URGENT
+    assert icon(s(Phase="suspended", RebootAt=0), NOW) == tray.ICON_PAUSED
+    data = os.path.join(os.path.dirname(__file__), "..", "data")
+    for name in (
+        tray.ICON_UP_TO_DATE,
+        tray.ICON_NORMAL,
+        tray.ICON_SCHEDULED,
+        tray.ICON_SOON,
+        tray.ICON_URGENT,
+        tray.ICON_PAUSED,
+    ):
+        assert os.path.isfile(os.path.join(data, name + ".svg")), name
+
+
 HELPER = textwrap.dedent("""
     import sys, time
     sys.path.insert(0, sys.argv[1])

@@ -141,7 +141,7 @@ def application(scene: str, out: str) -> None:
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
     gi.require_version("Graphene", "1.0")
-    from gi.repository import GLib, Graphene, Gtk
+    from gi.repository import Gdk, GLib, Graphene, Gtk
 
     from reprise.app import main as app_main
     from reprise.app import session
@@ -167,6 +167,8 @@ def application(scene: str, out: str) -> None:
         settings = Gtk.Settings.get_default()
         settings.set_property("gtk-font-name", "Inter 11")
         settings.set_property("gtk-icon-theme-name", "Adwaita")
+        # State icons of the application, as installed by the package
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(os.path.join(ROOT, "data"))
         from reprise.app.window import MainWindow
 
         win = app.window = MainWindow(app)
