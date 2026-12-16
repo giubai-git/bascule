@@ -22,7 +22,11 @@ ITEM_PATH = "/StatusNotifierItem"
 MENU_PATH = "/MenuBar"
 CLOSE = 24 * 3600
 
+# State icons (data/): restart arrow, and a badge whose shape, not only its color, tells the
+# state (check, clock, dot, triangle, pause)
+ICON_UP_TO_DATE = "fr.giubai.Reprise-uptodate-symbolic"
 ICON_NORMAL = "fr.giubai.Reprise-symbolic"
+ICON_SCHEDULED = "fr.giubai.Reprise-scheduled-symbolic"
 ICON_SOON = "fr.giubai.Reprise-soon-symbolic"
 ICON_URGENT = "fr.giubai.Reprise-urgent-symbolic"
 ICON_PAUSED = "fr.giubai.Reprise-paused-symbolic"
@@ -118,6 +122,23 @@ class TrayState:
     items: tuple[tuple[int, str, str, bool], ...]  # (id, label, action, enabled); label "-": separator
 
 
+def state_icon(s: dict[str, Any], now: int) -> str:
+    """Icon of the update state, for the status icon and the window (pure, testable)."""
+    pending, phase = bool(s.get("Pending")), str(s.get("Phase", "none"))
+    if not pending or phase == "none":
+        return ICON_UP_TO_DATE
+    reboot_at = int(s.get("RebootAt", 0))
+    if phase == "suspended":
+        return ICON_PAUSED
+    if phase == "urgent" and reboot_at:
+        return ICON_URGENT
+    if s.get("GraceGranted") or (reboot_at and reboot_at - now < CLOSE):
+        return ICON_SOON
+    if s.get("Scheduled"):
+        return ICON_SCHEDULED
+    return ICON_NORMAL
+
+
 def tray_state(s: dict[str, Any], now: int, tz: dt.tzinfo) -> TrayState:
     """Icon state from the daemon properties (pure, testable)."""
     pending, phase = bool(s.get("Pending")), str(s.get("Phase", "none"))
@@ -133,17 +154,13 @@ def tray_state(s: dict[str, Any], now: int, tz: dt.tzinfo) -> TrayState:
             items.append((3, _("Restart now"), "app.restart", True))
         items.append(open_item)
         return TrayState("Active", ICON_PAUSED, paused, tuple(items))
-    if phase == "urgent" and reboot_at:
-        status, icon = "NeedsAttention", ICON_URGENT
+    icon = state_icon(s, now)
+    status = "NeedsAttention" if icon in (ICON_URGENT, ICON_SOON) else "Active"
+    if icon == ICON_URGENT:
         tip = text.tooltip_urgent(reboot_at - now)
     elif s.get("GraceGranted"):
-        status, icon = "NeedsAttention", ICON_SOON
         tip = text.tooltip_grace(reboot_at, tz)
-    elif reboot_at and reboot_at - now < CLOSE:
-        status, icon = "NeedsAttention", ICON_SOON
-        tip = text.tooltip_deadline(reboot_at, now, tz, bool(scheduled))
     else:
-        status, icon = "Active", ICON_NORMAL
         tip = text.tooltip_deadline(reboot_at, now, tz, bool(scheduled)) if reboot_at else text.title_pending()
     if not s.get("Enforced", True) and reboot_at:
         tip = text.tooltip_recommended(reboot_at, now, tz)

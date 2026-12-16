@@ -15,6 +15,7 @@ from gi.repository import Adw, Gtk  # noqa: E402
 from ..common import notes as whats_new  # noqa: E402
 from ..common import text  # noqa: E402
 from ..common.i18n import _  # noqa: E402
+from .tray import ICON_SOON, ICON_URGENT, state_icon  # noqa: E402
 
 if TYPE_CHECKING:
     from .main import App
@@ -62,7 +63,7 @@ class MainWindow(Adw.ApplicationWindow):
         head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         # Decorative: the title next to it says the same (hidden from screen readers)
         self.icon = Gtk.Image(
-            icon_name="software-update-available-symbolic",
+            icon_name=state_icon({}, 0),
             pixel_size=64,
             accessible_role=Gtk.AccessibleRole.PRESENTATION,
         )
@@ -129,13 +130,16 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Not in the urgent phase (no time left) nor suspended (booting into the target failed)
         self.hint.set_visible(pending and phase == "normal")
+        # Same icon as the status icon: arrow and badge of the state; dimmed, except when the
+        # restart is close (dot, triangle), so that it stands out
+        icon = state_icon(s, now)
+        self.icon.set_from_icon_name(icon)
+        self.icon.set_css_classes([] if icon in (ICON_SOON, ICON_URGENT) else ["dim-label"])
         if not pending:
-            self.icon.set_from_icon_name("emblem-ok-symbolic")
             self.title.set_label(text.title_up_to_date())
             self.description.set_label(text.product_version(_product(s), booted_version) if booted_version else "")
             self.buttons.set_visible(False)
         elif phase == "suspended":
-            self.icon.set_from_icon_name("software-update-available-symbolic")
             self.title.set_label(text.title_suspended())
             self.description.set_label(text.text_suspended())
             self.buttons.set_visible(True)
@@ -143,10 +147,6 @@ class MainWindow(Adw.ApplicationWindow):
             self.schedule.set_visible(False)
             self.cancel.set_visible(False)
         else:
-            urgent = phase == "urgent"
-            self.icon.set_from_icon_name(
-                "software-update-urgent-symbolic" if urgent else "software-update-available-symbolic"
-            )
             self.title.set_label(text.title_security() if rel.get("security") else text.title_pending())
             first = text.text_installed(str(rel.get("version", "")), bool(rel.get("announce")), _product(s))
             second = (

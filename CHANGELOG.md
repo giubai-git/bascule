@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Changed
+
+- State icons redrawn as one set, shared by the status icon and the window: the restart arrow stays whole, and a badge tells the state by its shape, not only by its color (clock: scheduled; dot: less than 24 h; triangle with "!": urgent; pause: suspended; check: up to date). The window no longer uses generic Adwaita icons; new icons `fr.giubai.Reprise-scheduled-symbolic` and `fr.giubai.Reprise-uptodate-symbolic`.
+
 ## [0.2.1] — 2026-12-14
 
 ### Added

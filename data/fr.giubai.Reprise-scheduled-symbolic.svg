@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Restart scheduled by the user: clock (panel color) -->
+  <defs>
+    <mask id="arc"><rect width="16" height="16" fill="#fff"/><circle cx="12.5" cy="12.5" r="5.6" fill="#000"/></mask>
+  </defs>
+  <g mask="url(#arc)">
+    <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M12.3 1.6v2.8H9.5" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <circle cx="12.5" cy="12.5" r="2.9" fill="none" stroke="#222222" stroke-width="1.2"/>
+  <path d="M12.5 11v1.7l1.1.8" fill="none" stroke="#222222" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
