@@ -2,6 +2,7 @@
 //! (daemon and guard with a fake system).
 
 use std::cell::{Cell, RefCell};
+use std::future::{Future, ready};
 use std::os::fd::OwnedFd;
 
 use super::*;
@@ -23,56 +24,57 @@ struct FakeSys {
     inhibitors: RefCell<Vec<(String, u32)>>,
 }
 
+// The fake answers at once: each method returns a ready future (no `async` without `.await`).
 impl SysApi for FakeSys {
-    async fn caller_uid(&self, _sender: &str) -> Result<u32, String> {
-        Ok(1000)
+    fn caller_uid(&self, _sender: &str) -> impl Future<Output = Result<u32, String>> {
+        ready(Ok(1000))
     }
-    async fn authorized(&self, _sender: &str, _action: &str) -> bool {
-        true
+    fn authorized(&self, _sender: &str, _action: &str) -> impl Future<Output = bool> {
+        ready(true)
     }
-    async fn scheduled_shutdown(&self) -> Result<(String, u64), String> {
-        Ok(self.scheduled.borrow().clone())
+    fn scheduled_shutdown(&self) -> impl Future<Output = Result<(String, u64), String>> {
+        ready(Ok(self.scheduled.borrow().clone()))
     }
-    async fn schedule_reboot(&self, real_ts: i64) -> Result<(), String> {
+    fn schedule_reboot(&self, real_ts: i64) -> impl Future<Output = Result<(), String>> {
         *self.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(real_ts));
-        Ok(())
+        ready(Ok(()))
     }
-    async fn cancel_scheduled(&self) -> Result<bool, String> {
+    fn cancel_scheduled(&self) -> impl Future<Output = Result<bool, String>> {
         self.cancels.set(self.cancels.get() + 1);
         *self.scheduled.borrow_mut() = (String::new(), 0);
-        Ok(true)
+        ready(Ok(true))
     }
-    async fn reboot_now(&self) -> Result<(), String> {
+    fn reboot_now(&self) -> impl Future<Output = Result<(), String>> {
         if self.refuse.get() {
-            return Err("blocking inhibitor".into());
+            return ready(Err("blocking inhibitor".into()));
         }
         self.reboots.set(self.reboots.get() + 1);
-        Ok(())
+        ready(Ok(()))
     }
-    async fn inhibit_delay(&self, _what: &str, _why: &str) -> Result<OwnedFd, String> {
-        Err("no logind".into())
+    fn inhibit_delay(&self, _what: &str, _why: &str) -> impl Future<Output = Result<OwnedFd, String>> {
+        ready(Err("no logind".into()))
     }
-    async fn blocking_shutdown_inhibitors(&self) -> Result<Vec<(String, u32)>, String> {
-        Ok(self.inhibitors.borrow().clone())
+    fn blocking_shutdown_inhibitors(&self) -> impl Future<Output = Result<Vec<(String, u32)>, String>> {
+        ready(Ok(self.inhibitors.borrow().clone()))
     }
-    async fn sessions(&self) -> Result<Vec<SessionInfo>, String> {
+    fn sessions(&self) -> impl Future<Output = Result<Vec<SessionInfo>, String>> {
         if self.logind_down.get() {
-            return Err("timeout".into());
+            return ready(Err("timeout".into()));
         }
-        Ok(self.sessions.borrow().clone())
+        ready(Ok(self.sessions.borrow().clone()))
     }
-    async fn chassis(&self) -> String {
-        self.chassis.borrow().clone()
+    fn chassis(&self) -> impl Future<Output = String> {
+        ready(self.chassis.borrow().clone())
     }
-    async fn wake_timer(&self, active: bool) -> Result<(), String> {
+    fn wake_timer(&self, active: bool) -> impl Future<Output = Result<(), String>> {
         self.wake_calls.borrow_mut().push(active);
-        Ok(())
+        ready(Ok(()))
     }
-    async fn ntp_synchronized(&self) -> bool {
-        true
+    fn ntp_synchronized(&self) -> impl Future<Output = bool> {
+        ready(true)
     }
-    async fn unit_result(&self, _unit: &str) -> String {
-        "success".into()
+    fn unit_result(&self, _unit: &str) -> impl Future<Output = String> {
+        ready("success".into())
     }
 }
 
@@ -198,10 +200,10 @@ async fn desktop_wake_up() {
     let (_dir, mut p, now) = daemon(&serde_json::json!({}));
     *p.sys.chassis.borrow_mut() = "laptop".into();
     p.wake(&outcome(now, true), false).await;
-    assert!(p.sys.wake_calls.borrow().is_empty());
+    assert_eq!(*p.sys.wake_calls.borrow(), Vec::<bool>::new());
     let (_dir, mut o, now) = daemon(&serde_json::json!({"enforce": false}));
     o.wake(&outcome(now, true), false).await;
-    assert!(o.sys.wake_calls.borrow().is_empty());
+    assert_eq!(*o.sys.wake_calls.borrow(), Vec::<bool>::new());
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -477,7 +479,7 @@ async fn confirmed_shutdown_then_other_generation_suspends() {
     d.history.in_progress = ip(7);
     std::fs::write(dir.path().join(guard::CONFIRMED_FILE), r#"{"time": 8}"#).unwrap();
     d.handle_previous_boot();
-    assert!(d.state.suspended_target.is_empty());
+    assert_eq!(d.state.suspended_target, "");
     assert!(!dir.path().join(guard::CONFIRMED_FILE).exists());
     // Confirmed: the target did not boot -> target-boot-failed
     d.history.in_progress = ip(7);

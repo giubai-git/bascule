@@ -438,7 +438,7 @@ mod tests {
     #[test]
     fn announcement_by_version() {
         // Technical generation (same version as the booted system): no note
-        assert!(announced_notes(&[pr("v1", &["A"], 0)], "v1").is_empty());
+        assert_eq!(announced_notes(&[pr("v1", &["A"], 0)], "v1"), []);
         // Two generations with the same version: notes of the newest only
         assert_eq!(titles(&announced_notes(&[pr("v2", &["A"], 0), pr("v2", &["B"], 0)], "v1")), ["B"]);
         // Successive versions: newest first, no duplicate

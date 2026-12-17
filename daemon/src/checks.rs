@@ -202,8 +202,8 @@ mod tests {
         std::fs::write(&f, "root:x:0:\nreprise:x:902:\nother:x:902:\nwheel:x:1:\n").unwrap();
         assert_eq!(gid_shared(902, "reprise", f.to_str().unwrap()), ["other"]);
         std::fs::write(&f, "root:x:0:\nreprise:x:902:\n").unwrap();
-        assert!(gid_shared(902, "reprise", f.to_str().unwrap()).is_empty());
+        assert_eq!(gid_shared(902, "reprise", f.to_str().unwrap()), Vec::<String>::new());
         // daemon group not listed with this GID (tests, other installation): does not apply
-        assert!(gid_shared(0, "reprise", f.to_str().unwrap()).is_empty());
+        assert_eq!(gid_shared(0, "reprise", f.to_str().unwrap()), Vec::<String>::new());
     }
 }
