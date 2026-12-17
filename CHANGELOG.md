@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - Code: events of the journal, D-Bus properties and settings are each declared once in the daemon (a single list generates the rest); no change to the D-Bus interface, the files or the settings.
 - Code: closed types instead of free text in the daemon (restart reason, check state, boot loader, TPM check, anchor revision), shorter signatures, numeric conversions checked (Clippy lints `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss`); files and settings unchanged.
 - Code: the two clocks of the daemon have their own types (`RefTime`, reference time; `RealTime`, wall-clock time), so one can no longer be used for the other; they are converted only at the D-Bus, logind and history boundary. The phase and the check state stay typed up to D-Bus. State and history files, journal fields and the D-Bus interface unchanged.
+- Code: errors of the daemon are types instead of text (`SysError` for system services, `CommandError` for `bootctl`, `TzError` for the time zone, `LoadProblem` for state files), each implementing `std::error::Error`; journal fields keep the same text.
 
 ## [0.2.1] — 2026-12-14
 

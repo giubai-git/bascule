@@ -42,13 +42,15 @@ pub const PCRLOCK_SUBDIR: &str = "635-lanzaboote.pcrlock.d";
 
 /// Missing or invalid boot loader information (event detect-failed / invalid-target).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DetectError(pub String);
+pub struct DetectError(String);
 
 impl std::fmt::Display for DetectError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
+
+impl std::error::Error for DetectError {}
 
 fn err<T>(msg: impl Into<String>) -> Result<T, DetectError> {
     Err(DetectError(msg.into()))

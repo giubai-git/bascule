@@ -17,7 +17,7 @@ use reprise::journal::sd_notify;
 use reprise::system::{self, ZbusSys};
 use tokio::sync::{mpsc, watch};
 
-type Bootctl = Pin<Box<dyn Future<Output = Result<String, String>>>>;
+type Bootctl = Pin<Box<dyn Future<Output = Result<String, system::CommandError>>>>;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> zbus::Result<()> {
