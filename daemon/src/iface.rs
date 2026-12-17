@@ -246,7 +246,7 @@ pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVaria
         .iter()
         .map(|e| {
             dict(vec![
-                ("time", Variant::from(e.time.max(0) as u64)),
+                ("time", Variant::from(crate::system::non_negative(e.time))),
                 ("id", Variant::from(e.id.as_str())),
                 ("version", Variant::from(e.version.as_str())),
                 ("notes", Variant::from(release::titles(&e.notes))),

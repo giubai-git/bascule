@@ -54,7 +54,6 @@ pub struct BootTarget {
     pub system: String,
     /// Path of the image (lanzaboote) or of the entry file (systemd-boot) on the ESP.
     pub image: String,
-    pub entry_id: String,
     /// systemd-boot (type 1 entry): kernel, path relative to the ESP.
     pub linux: String,
     /// systemd-boot (type 1 entry): initrd, paths relative to the ESP.
@@ -122,13 +121,7 @@ pub fn target_from_entry(entry: &Map<String, Value>, esp: &str, root: &str) -> R
         Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
         _ => Vec::new(),
     };
-    Ok(BootTarget {
-        system,
-        image,
-        entry_id: entry.get("id").map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned)).unwrap_or_default(),
-        linux: str_field(entry, "linux").to_owned(),
-        initrd,
-    })
+    Ok(BootTarget { system, image, linux: str_field(entry, "linux").to_owned(), initrd })
 }
 
 /// Image of the entry under the ESP: absolute path without `.` or `..` components, and real
@@ -218,7 +211,8 @@ pub fn read_pe_sections(path: &str, names: &[&str]) -> Result<HashMap<String, Ve
         if length > MAX_SECTION_BYTES || rptr + length > size {
             return err(format!("invalid section {name:?}"));
         }
-        out.insert(name.to_owned(), read_at(rptr, length as usize)?);
+        let length = usize::try_from(length).map_err(|_| invalid("size"))?;
+        out.insert(name.to_owned(), read_at(rptr, length)?);
     }
     Ok(out)
 }
@@ -285,6 +279,8 @@ pub mod tests {
     pub const SYS: &str = "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-test-26.11";
 
     /// Minimal PE image with the given sections.
+    // Small test image: every size fits in the PE fields
+    #[allow(clippy::cast_possible_truncation)]
     pub fn make_pe(path: &Path, sections: &[(&str, &[u8])]) {
         let pe_off = 64usize;
         let table_off = pe_off + 24;
@@ -345,7 +341,7 @@ pub mod tests {
         ])
         .to_string();
         let t = target_from_entry(&parse_bootctl(&out).unwrap(), "/boot", r).unwrap();
-        assert_eq!((t.system.as_str(), t.entry_id.as_str()), (SYS, "g2"));
+        assert_eq!(t.system, SYS);
         assert!(parse_bootctl("[]").is_err());
         assert!(parse_bootctl("not json").is_err());
         assert!(system_from_cmdline("init=/nix/store/court-nixos-system-x/init").is_err());

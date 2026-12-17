@@ -3,11 +3,34 @@
 use std::path::Path;
 
 use crate::detect::{self, BootTarget};
+use crate::settings::{BootLoader, Settings};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BootCheck {
     pub ok: bool,
     pub reason: String,
+}
+
+/// State of the check published on D-Bus (`BootCheck` property).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckState {
+    /// Nothing pending.
+    Unknown,
+    Ok,
+    Failed,
+    /// Booting into the target failed after a restart by the daemon: restart suspended.
+    TargetBootFailed,
+}
+
+impl CheckState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CheckState::Unknown => "unknown",
+            CheckState::Ok => "ok",
+            CheckState::Failed => "failed",
+            CheckState::TargetBootFailed => "target-boot-failed",
+        }
+    }
 }
 
 impl BootCheck {
@@ -50,39 +73,30 @@ fn mtime(path: &str) -> Option<std::time::SystemTime> {
 
 /// Image or entry, kernel and initrd present; TPM policy up to date.
 ///
-/// `loader`: "lanzaboote" (kernel and initrd read from the image) or "systemd-boot" (type 1 entry).
+/// Kernel and initrd read from the image (lanzaboote) or from the type 1 entry (systemd-boot).
 /// `unit_result`: result of the last run of the unit that computes the pcrlock policy.
-pub fn boot_check(
-    target: &BootTarget,
-    esp: &str,
-    loader: &str,
-    tpm_check: &str,
-    pcrlock_dir: &str,
-    pcrlock_policy: &str,
-    unit_result: &str,
-) -> BootCheck {
+pub fn boot_check(target: &BootTarget, s: &Settings, unit_result: &str) -> BootCheck {
     if target.image.is_empty() || !Path::new(&target.image).is_file() {
         return BootCheck::failed("image");
     }
-    let files = if loader == "lanzaboote" {
-        detect::lanzaboote_files(&target.image, esp, "")
-    } else {
-        detect::systemd_boot_files(target, esp)
+    let files = match s.boot_loader {
+        BootLoader::Lanzaboote => detect::lanzaboote_files(&target.image, &s.esp_path, ""),
+        BootLoader::SystemdBoot => detect::systemd_boot_files(target, &s.esp_path),
     };
     match files {
         Ok(files) if files.iter().all(|f| Path::new(f).is_file()) => {}
         Ok(_) => return BootCheck::failed("kernel-initrd"),
         Err(e) => return BootCheck::failed(format!("kernel-initrd: {e}")),
     }
-    if tpm_check == "pcrlock" && loader == "lanzaboote" {
-        let found = match detect::pcrlock_component(&target.image, pcrlock_dir) {
+    if s.pcrlock_check() {
+        let found = match detect::pcrlock_component(&target.image, &s.pcrlock_dir) {
             Ok(f) => f,
             Err(e) => return BootCheck::failed(format!("tpm-policy: {e}")),
         };
         let Some(component) = mtime(&found).filter(|_| Path::new(&found).is_file()) else {
             return BootCheck::failed("tpm-policy: missing component");
         };
-        match mtime(pcrlock_policy) {
+        match mtime(&s.pcrlock_policy) {
             None => return BootCheck::failed("tpm-policy: missing policy"),
             Some(policy) if policy < component => {
                 return BootCheck::failed("tpm-policy: policy older than the component");
@@ -96,15 +110,11 @@ pub fn boot_check(
     BootCheck::ok()
 }
 
-/// Does the TPM check need the unit result? (D-Bus call avoided otherwise)
-pub fn needs_unit_result(loader: &str, tpm_check: &str) -> bool {
-    loader == "lanzaboote" && tpm_check == "pcrlock"
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::detect::tests::{SYS, make_pe};
+    use crate::settings::TpmCheck;
 
     fn entry(esp: &Path, linux: &str) -> BootTarget {
         let e = esp.join("loader/entries/nixos-generation-3.conf");
@@ -113,14 +123,17 @@ mod tests {
         BootTarget {
             system: SYS.into(),
             image: e.to_string_lossy().into(),
-            entry_id: "nixos-generation-3.conf".into(),
             linux: linux.into(),
             initrd: vec!["/EFI/nixos/i.efi".into()],
         }
     }
 
-    fn check(t: &BootTarget, esp: &Path, tpm: &str) -> BootCheck {
-        boot_check(t, esp.to_str().unwrap(), "systemd-boot", tpm, "/x", "/x", "success")
+    fn settings(esp: &Path, boot_loader: BootLoader, tpm_check: TpmCheck) -> Settings {
+        Settings { esp_path: esp.to_string_lossy().into(), boot_loader, tpm_check, ..Settings::default() }
+    }
+
+    fn check(t: &BootTarget, esp: &Path, tpm: TpmCheck) -> BootCheck {
+        boot_check(t, &settings(esp, BootLoader::SystemdBoot, tpm), "success")
     }
 
     #[test]
@@ -129,15 +142,15 @@ mod tests {
         let esp = dir.path().join("boot");
         std::fs::create_dir_all(esp.join("EFI/nixos")).unwrap();
         std::fs::write(esp.join("EFI/nixos/k.efi"), b"k").unwrap();
-        assert_eq!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, "none"), BootCheck::failed("kernel-initrd"));
+        assert_eq!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, TpmCheck::None), BootCheck::failed("kernel-initrd"));
         std::fs::write(esp.join("EFI/nixos/i.efi"), b"i").unwrap();
-        assert!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, "none").ok);
+        assert!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, TpmCheck::None).ok);
         // pcrlock ignored with systemd-boot (components written by lanzaboote only)
-        assert!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, "pcrlock").ok);
-        assert!(check(&entry(&esp, ""), &esp, "none").reason.starts_with("kernel-initrd"));
+        assert!(check(&entry(&esp, "/EFI/nixos/k.efi"), &esp, TpmCheck::Pcrlock).ok);
+        assert!(check(&entry(&esp, ""), &esp, TpmCheck::None).reason.starts_with("kernel-initrd"));
         let absent =
             BootTarget { image: esp.join("loader/entries/missing.conf").to_string_lossy().into(), ..entry(&esp, "/k") };
-        assert_eq!(check(&absent, &esp, "none"), BootCheck::failed("image"));
+        assert_eq!(check(&absent, &esp, TpmCheck::None), BootCheck::failed("image"));
     }
 
     #[test]
@@ -153,18 +166,13 @@ mod tests {
         let t = BootTarget { system: SYS.into(), image: img.to_string_lossy().into(), ..Default::default() };
         let pdir = dir.path().join("pcrlock.d");
         let policy = dir.path().join("pcrlock.json");
-        let run = |result: &str| {
-            boot_check(
-                &t,
-                esp.to_str().unwrap(),
-                "lanzaboote",
-                "pcrlock",
-                pdir.to_str().unwrap(),
-                policy.to_str().unwrap(),
-                result,
-            )
+        let pcrlock = Settings {
+            pcrlock_dir: pdir.to_string_lossy().into(),
+            pcrlock_policy: policy.to_string_lossy().into(),
+            ..settings(&esp, BootLoader::Lanzaboote, TpmCheck::Pcrlock)
         };
-        assert!(boot_check(&t, esp.to_str().unwrap(), "lanzaboote", "none", "/x", "/x", "").ok);
+        let run = |result: &str| boot_check(&t, &pcrlock, result);
+        assert!(boot_check(&t, &settings(&esp, BootLoader::Lanzaboote, TpmCheck::None), "").ok);
         assert_eq!(run("success"), BootCheck::failed("tpm-policy: missing component"));
         std::fs::create_dir_all(pdir.join(detect::PCRLOCK_SUBDIR)).unwrap();
         std::fs::write(pdir.join(detect::PCRLOCK_SUBDIR).join("12.pcrlock"), b"{}").unwrap();

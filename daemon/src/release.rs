@@ -156,7 +156,6 @@ pub fn validate_url(url: &str, allowed_prefixes: &[String]) -> String {
     if allowed_prefixes.iter().any(|p| normalized.starts_with(p.as_str())) { normalized } else { String::new() }
 }
 
-/// Reads a release file; a missing, unreadable or invalid file gives an empty release.
 /// What GNOME Shell turns into a clickable link in a notification body
 /// (`Util.findUrls`: `scheme://`, `www.`, `domain.tld/`). A note containing one would
 /// bypass the allowed prefixes: it is dropped (link: `detailsUrl` only).
@@ -167,6 +166,7 @@ pub fn contains_link(text: &str) -> bool {
     LINK_RE.is_match(text)
 }
 
+/// Reads a release file; a missing, unreadable or invalid file gives an empty release.
 pub fn parse(data: &[u8], allowed_prefixes: &[String]) -> Release {
     if data.is_empty() || data.len() as u64 > MAX_FILE_BYTES {
         return Release::default();
@@ -211,6 +211,13 @@ pub fn parse(data: &[u8], allowed_prefixes: &[String]) -> Release {
     let url_rejected = (!url_raw.is_empty() && details_url.is_empty()) || link_in_notes;
     let max_deferral = raw.get("maxDeferral").and_then(Value::as_i64).filter(|&m| m >= MIN_MAX_DEFERRAL).unwrap_or(0);
     Release { version, notes, details_url, max_deferral, url_rejected }
+}
+
+impl Release {
+    /// What the daemon keeps of it while the generation is pending.
+    pub fn pending(&self) -> PendingRelease {
+        PendingRelease { version: self.version.clone(), notes: self.notes.clone(), max_deferral: self.max_deferral }
+    }
 }
 
 /// What the daemon keeps of a pending generation (order: oldest first).

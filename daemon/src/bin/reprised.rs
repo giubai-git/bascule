@@ -59,7 +59,7 @@ async fn main() -> zbus::Result<()> {
     conn.request_name(BUS_NAME).await?;
     let iface_ref = conn.object_server().interface::<_, Iface>(OBJECT_PATH).await?;
 
-    let every = Duration::from_secs(PASS_INTERVAL as u64);
+    let every = Duration::from_secs(system::non_negative(PASS_INTERVAL));
     let mut periodic = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
     periodic.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut watchdog = tokio::time::interval(Duration::from_secs(WATCHDOG_INTERVAL));
@@ -86,7 +86,7 @@ async fn main() -> zbus::Result<()> {
                     bootctl = None;
                     let next = daemon.pass(output).await;
                     wakeup = (next != 0).then(|| {
-                        let delay = (next - daemon.now()).max(1) as u64;
+                        let delay = system::non_negative(next - daemon.now()).max(1);
                         Box::pin(tokio::time::sleep(Duration::from_secs(delay)))
                     });
                     let changed = daemon.view.changed(&view.borrow());

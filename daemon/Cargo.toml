@@ -35,6 +35,10 @@ all = { level = "deny", priority = -1 }
 dbg_macro = "deny"
 todo = "deny"
 unwrap_used = "warn"
+# Numeric conversions checked (try_from, bounded helpers) rather than `as`
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_sign_loss = "deny"
 
 [profile.release]
 # Abort on panic: systemd restarts the daemon (no dead task, no poisoned lock)

@@ -55,6 +55,23 @@ impl Shared {
     }
 }
 
+/// A request to logind is under way while this value lives: the guard waits for its result
+/// before acting on sleep. The flag is cleared on every way out (error, early return).
+pub struct Scheduling<'a>(&'a AtomicBool);
+
+impl<'a> Scheduling<'a> {
+    pub fn start(shared: &'a Shared) -> Self {
+        shared.scheduling.store(true, Relaxed);
+        Scheduling(&shared.scheduling)
+    }
+}
+
+impl Drop for Scheduling<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Relaxed);
+    }
+}
+
 pub struct Guard<S: SysApi> {
     pub sys: S,
     pub shared: std::sync::Arc<Shared>,
@@ -102,7 +119,7 @@ impl<S: SysApi> Guard<S> {
         if ours != 0
             && let Ok((kind, usec)) = self.sys.scheduled_shutdown().await
             && kind == "reboot"
-            && ((usec / 1_000_000) as i64 - ours).abs() <= 1
+            && (system::usec_to_secs(usec) - ours).abs() <= 1
         {
             let _ = self.sys.cancel_scheduled().await; // logind unavailable: nothing to cancel
         }
