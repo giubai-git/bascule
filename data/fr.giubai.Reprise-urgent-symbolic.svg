@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <!-- Urgent phase: warning triangle with an exclamation mark (error class); its shape, not only its color, tells it from the dot -->
+  <!-- Urgent: whole warning triangle with "!" (error class), inside the 16 px box -->
   <defs>
-    <mask id="arc"><rect width="16" height="16" fill="#fff"/><circle cx="12.5" cy="12.5" r="5.6" fill="#000"/></mask>
-    <mask id="bang"><rect width="16" height="16" fill="#fff"/><path d="M12.5 10.8v2" stroke="#000" stroke-width="1.2" stroke-linecap="round"/><circle cx="12.5" cy="14.35" r=".65" fill="#000"/></mask>
+    <mask id="arc"><rect width="16" height="16" fill="#fff"/><circle cx="12.3" cy="12.3" r="5.6" fill="#000"/></mask>
+    <mask id="bang"><rect width="16" height="16" fill="#fff"/><path d="M12.2 10.75v2.1" stroke="#000" stroke-width="1.15" stroke-linecap="round"/><circle cx="12.2" cy="14.05" r=".6" fill="#000"/></mask>
   </defs>
   <g mask="url(#arc)">
     <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round"/>
     <path d="M12.3 1.6v2.8H9.5" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <path class="error" d="M12.5 8.7c.35 0 .65.18.83.5l2.9 5.1c.37.66-.1 1.45-.85 1.45H9.62c-.75 0-1.22-.8-.85-1.45l2.9-5.1c.18-.32.48-.5.83-.5z" fill="#c01c28" mask="url(#bang)"/>
+  <path class="error" d="M12.2 8.45 15.3 15.1H9.1z" fill="#c01c28" stroke="#c01c28" stroke-width=".7" stroke-linejoin="round" mask="url(#bang)"/>
 </svg>

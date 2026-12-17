@@ -1,5 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <!-- Update pending: restart arrow (symbolic icon, recolored by the theme) -->
-  <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round"/>
-  <path d="M12.3 1.6v2.8H9.5" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Restart needed: eight-pointed star (warning class) -->
+  <defs>
+    <mask id="arc"><rect width="16" height="16" fill="#fff"/><circle cx="12.3" cy="12.3" r="5.6" fill="#000"/></mask>
+  </defs>
+  <g mask="url(#arc)">
+    <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M12.3 1.6v2.8H9.5" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <polygon class="warning" points="12.25,8.80 12.88,10.73 14.69,9.81 13.77,11.62 15.70,12.25 13.77,12.88 14.69,14.69 12.88,13.77 12.25,15.70 11.62,13.77 9.81,14.69 10.73,12.88 8.80,12.25 10.73,11.62 9.81,9.81 11.62,10.73" fill="#e5a50a" stroke="#e5a50a" stroke-width=".35" stroke-linejoin="round"/>
 </svg>
