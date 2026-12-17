@@ -7,6 +7,8 @@ on:
   # Weekly: new RustSec advisories surface without waiting for a change of the code
   schedule:
     - cron: "17 5 * * 1"
+  # Manual run (Actions tab, "Run workflow"): for example after a run that could not start
+  workflow_dispatch:
 
 # Read-only token; actions pinned by commit hash (kept up to date by Dependabot)
 permissions:
