@@ -23,7 +23,7 @@ ITEM_PATH: Final = "/StatusNotifierItem"
 MENU_PATH: Final = "/MenuBar"
 
 # State icons (data/): restart arrow, and a badge whose shape, not only its color, tells the
-# state (star, check, clock, dot, triangle, pause), colored by the theme palette
+# state (star, check, clock, dot, disc with "!", pause), colored by the theme palette
 ICON_UP_TO_DATE: Final = "fr.giubai.Reprise-uptodate-symbolic"
 ICON_NORMAL: Final = "fr.giubai.Reprise-symbolic"
 ICON_SCHEDULED: Final = "fr.giubai.Reprise-scheduled-symbolic"
