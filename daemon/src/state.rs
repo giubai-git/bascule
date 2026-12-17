@@ -13,6 +13,7 @@ use std::path::Path;
 
 use crate::policy;
 use crate::release::{self, Note, PendingRelease};
+use crate::time::{RealTime, RefTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -42,7 +43,7 @@ pub struct Target {
     /// Path of the system in the store.
     pub id: String,
     /// First detection (real time).
-    pub first_seen: i64,
+    pub first_seen: RefTime,
     /// Detection order.
     pub seq: i64,
     /// Boot during which it was detected.
@@ -64,37 +65,37 @@ pub struct BootState {
     /// Boot this section belongs to (emptied when it changes).
     pub boot_id: String,
     /// Real time at the anchor.
-    pub anchor_real: i64,
+    pub anchor_real: RealTime,
     /// `CLOCK_BOOTTIME` at the anchor.
     pub anchor_boottime: f64,
     /// Anchor revised at synchronization (or given up after 1 h).
     pub anchor_final: bool,
     /// User schedule (reference time).
-    pub scheduled: i64,
+    pub scheduled: RefTime,
     /// Extension granted by the support (reference time; 0: none).
-    pub extended_until: i64,
+    pub extended_until: RefTime,
     /// Deadline the extension applies to.
-    pub extended_deadline: i64,
+    pub extended_deadline: RefTime,
     /// End of the grace period (reference time; 0: none).
-    pub grace_until: i64,
+    pub grace_until: RefTime,
     /// Grace period already granted in this boot.
     pub grace_used: bool,
     /// Deadline for which the urgent phase has started.
-    pub urgent_for: i64,
+    pub urgent_for: RefTime,
     /// "reason@time" already logged (observation mode).
     pub would_reboot: Vec<String>,
     /// Last reboot-soon (limit of once per hour).
-    pub reboot_soon_at: i64,
+    pub reboot_soon_at: RefTime,
     /// Time of the restart requested by reboot-soon.
-    pub soon_at: i64,
+    pub soon_at: RefTime,
     /// Real time scheduled by the daemon with logind.
-    pub programmed_real: i64,
+    pub programmed_real: RealTime,
     /// Deadline for which an administrator took over.
-    pub overridden_for: i64,
+    pub overridden_for: RefTime,
     /// Postponements for a system account inhibitor.
     pub postponed_count: i64,
     /// Postponed restart time (reference time; 0: none).
-    pub postponed_to: i64,
+    pub postponed_to: RefTime,
     /// booted-older-generation already logged.
     pub older_logged: bool,
     /// Last failed check reason logged.
@@ -102,19 +103,19 @@ pub struct BootState {
     /// Last target logged (event pending).
     pub pending_logged: String,
     /// No blocking session since (0: a session blocks).
-    pub calm_since: i64,
+    pub calm_since: RefTime,
     /// Random delay drawn for the current pending update (`None`: to draw).
     pub night_offset: Option<i64>,
     /// Pending update concerned (seq of the oldest generation).
     pub night_for: i64,
     /// Real time of the `RebootWithFlags` request.
-    pub night_requested_real: i64,
+    pub night_requested_real: RealTime,
     /// Reference time when going to sleep.
-    pub sleep_started: i64,
+    pub sleep_started: RefTime,
     /// Reference time when resuming from sleep.
-    pub resumed_at: i64,
+    pub resumed_at: RefTime,
     /// Last computed `RebootAt` (grace period).
-    pub last_reboot_at: i64,
+    pub last_reboot_at: RefTime,
     /// Desktop wake-up timer started.
     pub wake_active: bool,
 }
@@ -130,7 +131,7 @@ impl Target {
 impl BootState {
     /// Section of a new boot, anchored on these clocks.
     #[must_use]
-    pub fn new(boot_id: String, anchor_real: i64, anchor_boottime: f64) -> Self {
+    pub fn new(boot_id: String, anchor_real: RealTime, anchor_boottime: f64) -> Self {
         BootState { boot_id, anchor_real, anchor_boottime, ..Default::default() }
     }
 
@@ -184,7 +185,7 @@ pub struct State {
     /// Next detection order.
     pub next_seq: i64,
     /// Time of the last target-boot-failed suspension (0: none).
-    pub last_suspension: i64,
+    pub last_suspension: RefTime,
     /// Generation whose boot failed (empty: none).
     pub suspended_target: String,
     /// Section of the current boot.
@@ -202,7 +203,7 @@ pub struct InProgress {
     /// Why (see `RebootReason`).
     pub reason: String,
     /// Real time of the restart.
-    pub time: i64,
+    pub time: RealTime,
     /// The shutdown was the daemon's (confirmed at shutdown).
     #[serde(default)]
     pub confirmed: bool,
@@ -212,7 +213,7 @@ pub struct InProgress {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryEntry {
     /// Start of the computer (real time).
-    pub time: i64,
+    pub time: RealTime,
     /// Booted generation.
     pub id: String,
     /// Its version.
@@ -356,7 +357,7 @@ fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Result<T, String>) -
 }
 
 /// State read from `path`; a missing or unreadable file gives a new state.
-pub fn load_state(path: &Path, system_boot_time: i64) -> State {
+pub fn load_state(path: &Path, system_boot_time: RefTime) -> State {
     let (state, problem) = load(path, STATE_FORMAT, state_from_json);
     if let Some(s) = state {
         return s;
@@ -380,7 +381,7 @@ pub fn load_history(path: &Path) -> History {
 // ---------------------------------------------------------------- rules on targets
 
 /// Brings any future detection date back to now. True if a date changed.
-pub fn clamp_future(state: &mut State, now: i64) -> bool {
+pub fn clamp_future(state: &mut State, now: RefTime) -> bool {
     let mut changed = false;
     for t in state.targets.iter_mut().filter(|t| t.first_seen > now + FUTURE_TOLERANCE) {
         t.first_seen = now;
@@ -407,10 +408,10 @@ pub fn on_boot(state: &mut State, booted_id: &str) {
 pub fn note_target(
     state: &mut State,
     target_id: &str,
-    now: i64,
+    now: RefTime,
     boot_id: &str,
     release: &PendingRelease,
-    first_seen_floor: Option<i64>,
+    first_seen_floor: Option<RefTime>,
 ) -> bool {
     if state.targets.iter().any(|t| t.id == target_id) {
         return false;
@@ -454,24 +455,35 @@ pub fn clear_targets(state: &mut State) {
     state.targets.clear();
     state.suspended_target.clear();
     let b = &mut state.boot;
-    (b.scheduled, b.extended_until, b.extended_deadline, b.grace_until, b.grace_used) = (0, 0, 0, 0, false);
-    (b.urgent_for, b.soon_at, b.overridden_for, b.postponed_count, b.postponed_to) = (0, 0, 0, 0, 0);
-    (b.night_offset, b.night_for, b.last_reboot_at, b.pending_logged) = (None, 0, 0, String::new());
+    let none = RefTime::NONE;
+    (b.scheduled, b.extended_until, b.extended_deadline, b.grace_until, b.grace_used) = (none, none, none, none, false);
+    (b.urgent_for, b.soon_at, b.overridden_for, b.postponed_count, b.postponed_to) = (none, none, none, 0, none);
+    (b.night_offset, b.night_for, b.last_reboot_at, b.pending_logged) = (None, 0, none, String::new());
 }
 
 /// One target-boot-failed suspension per computer and per 30-day period.
 #[must_use]
-pub fn may_suspend(state: &State, now: i64) -> bool {
-    state.last_suspension == 0 || now - state.last_suspension >= SUSPENSION_PERIOD
+pub fn may_suspend(state: &State, now: RefTime) -> bool {
+    state.last_suspension.is_none() || now - state.last_suspension >= SUSPENSION_PERIOD
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Reference time from seconds.
+    fn t(secs: i64) -> RefTime {
+        RefTime::from_secs(secs)
+    }
+
+    /// Real time from seconds.
+    fn r(secs: i64) -> RealTime {
+        RealTime::from_secs(secs)
+    }
+
     fn note(s: &mut State, id: &str, now: i64, md: i64, notes: &[&str]) -> bool {
         let notes = notes.iter().map(|n| Note::short(n)).collect();
-        note_target(s, id, now, "b", &PendingRelease { version: "v".into(), notes, max_deferral: md }, None)
+        note_target(s, id, t(now), "b", &PendingRelease { version: "v".into(), notes, max_deferral: md }, None)
     }
 
     #[test]
@@ -494,9 +506,9 @@ mod tests {
         let path = dir.path().join("state.json");
         let mut s = State::default();
         note(&mut s, "g1", 100, 0, &["a"]);
-        s.boot.scheduled = 5;
+        s.boot.scheduled = t(5);
         write_atomic(&path, &encode(&state_to_json(&s))).unwrap();
-        assert_eq!(load_state(&path, 0), s);
+        assert_eq!(load_state(&path, RefTime::NONE), s);
         assert!(!dir.path().read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".tmp")));
     }
 
@@ -504,16 +516,16 @@ mod tests {
     fn unreadable_state_or_unknown_format() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.json");
-        assert_eq!(load_state(&path, 42).reset_reason, ""); // missing: new state without alert
+        assert_eq!(load_state(&path, t(42)).reset_reason, ""); // missing: new state without alert
         fs::write(&path, b"{not json").unwrap();
-        let s = load_state(&path, 42);
-        assert_eq!((s.reset_reason.as_str(), s.last_suspension), ("unreadable", 42));
+        let s = load_state(&path, t(42));
+        assert_eq!((s.reset_reason.as_str(), s.last_suspension), ("unreadable", t(42)));
         fs::write(&path, br#"{"format": 2, "targets": []}"#).unwrap();
-        let s = load_state(&path, 42);
+        let s = load_state(&path, t(42));
         assert_eq!(s.reset_reason, "format 2");
         assert!(dir.path().join("state.json.discarded").exists() && !path.exists());
         fs::write(&path, br#"{"format": 1, "targets": [1]}"#).unwrap();
-        assert_eq!(load_state(&path, 0).reset_reason, "unreadable");
+        assert_eq!(load_state(&path, RefTime::NONE).reset_reason, "unreadable");
     }
 
     #[test]
@@ -523,7 +535,7 @@ mod tests {
         assert!(!note(&mut s, "g1", 200, 0, &[]));
         assert!(note(&mut s, "g2", 300, 0, &[]));
         assert!(note(&mut s, "g3", 400, 0, &[]));
-        assert_eq!(s.targets[0].first_seen, 100);
+        assert_eq!(s.targets[0].first_seen, t(100));
         on_boot(&mut s, "g2");
         assert_eq!(s.targets.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["g3"]);
         on_boot(&mut s, "older");
@@ -539,7 +551,7 @@ mod tests {
         note(&mut s, "g5", 1000, 0, &["y"]);
         assert_eq!(s.targets.len(), 5);
         let last = s.targets.last().unwrap();
-        assert_eq!((last.id.as_str(), last.first_seen, last.max_deferral), ("g5", 400, 50_000));
+        assert_eq!((last.id.as_str(), last.first_seen, last.max_deferral), ("g5", t(400), 50_000));
         assert_eq!(release::titles(&last.notes), ["y", "x"]);
         note(&mut s, "g6", 2000, 3600, &[]);
         let last = s.targets.last().unwrap();
@@ -552,30 +564,35 @@ mod tests {
         note(&mut s, "g1", 100, 0, &[]);
         s.suspended_target = "g1".into();
         let b = &mut s.boot;
-        (b.anchor_real, b.scheduled, b.soon_at, b.reboot_soon_at, b.grace_until, b.grace_used) = (7, 1, 2, 3, 4, true);
-        (b.extended_until, b.extended_deadline, b.urgent_for, b.overridden_for) = (5, 6, 8, 9);
-        (b.postponed_count, b.night_offset, b.programmed_real, b.wake_active) = (1, Some(10), 11, true);
+        (b.anchor_real, b.scheduled, b.soon_at, b.reboot_soon_at, b.grace_until) = (r(7), t(1), t(2), t(3), t(4));
+        (b.extended_until, b.extended_deadline, b.urgent_for, b.overridden_for) = (t(5), t(6), t(8), t(9));
+        (b.postponed_count, b.night_offset, b.programmed_real, b.wake_active, b.grace_used) =
+            (1, Some(10), r(11), true, true);
         clear_targets(&mut s);
         let b = &s.boot;
         assert!(s.targets.is_empty() && s.suspended_target.is_empty());
-        assert_eq!((b.scheduled, b.soon_at, b.grace_until, b.grace_used, b.extended_until), (0, 0, 0, false, 0));
-        assert_eq!((b.extended_deadline, b.urgent_for, b.overridden_for, b.postponed_count), (0, 0, 0, 0));
+        let none = RefTime::NONE;
+        assert_eq!(
+            (b.scheduled, b.soon_at, b.grace_until, b.grace_used, b.extended_until),
+            (none, none, none, false, none)
+        );
+        assert_eq!((b.extended_deadline, b.urgent_for, b.overridden_for, b.postponed_count), (none, none, none, 0));
         assert_eq!(b.night_offset, None);
         // Kept: clock anchor, hourly limit of reboot-soon, logind schedule and wake-up timer
-        assert_eq!((b.anchor_real, b.reboot_soon_at, b.programmed_real, b.wake_active), (7, 3, 11, true));
+        assert_eq!((b.anchor_real, b.reboot_soon_at, b.programmed_real, b.wake_active), (r(7), t(3), r(11), true));
     }
 
     #[test]
     fn future_dates_and_suspension() {
         let mut s = State::default();
         note(&mut s, "g1", 10_000, 0, &[]);
-        assert!(clamp_future(&mut s, 100));
-        assert_eq!(s.targets[0].first_seen, 100);
-        assert!(!clamp_future(&mut s, 100));
-        assert!(may_suspend(&s, 5));
-        s.last_suspension = 5;
-        assert!(!may_suspend(&s, 5 + SUSPENSION_PERIOD - 1));
-        assert!(may_suspend(&s, 5 + SUSPENSION_PERIOD));
+        assert!(clamp_future(&mut s, t(100)));
+        assert_eq!(s.targets[0].first_seen, t(100));
+        assert!(!clamp_future(&mut s, t(100)));
+        assert!(may_suspend(&s, t(5)));
+        s.last_suspension = t(5);
+        assert!(!may_suspend(&s, t(5) + SUSPENSION_PERIOD - 1));
+        assert!(may_suspend(&s, t(5) + SUSPENSION_PERIOD));
     }
 
     #[test]
@@ -585,14 +602,15 @@ mod tests {
         let mut h = History::default();
         for k in 0..30 {
             h.append(HistoryEntry {
-                time: k,
+                time: r(k),
                 id: format!("g{k}"),
                 version: String::new(),
                 notes: vec![],
                 reason: String::new(),
             });
         }
-        h.in_progress = Some(InProgress { target: "x".into(), reason: "deadline".into(), time: 1, confirmed: false });
+        h.in_progress =
+            Some(InProgress { target: "x".into(), reason: "deadline".into(), time: r(1), confirmed: false });
         write_atomic(&path, &encode(&history_to_json(&h))).unwrap();
         let h2 = load_history(&path);
         assert_eq!(h2.entries.len(), 20);

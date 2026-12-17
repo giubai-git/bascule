@@ -1,0 +1,156 @@
+//! The two clocks of the daemon, as distinct types (§3.2): a time of one clock cannot be used as
+//! a time of the other, or as a duration.
+//!
+//! - [`RefTime`], reference time: real time at the anchor plus the time elapsed on
+//!   `CLOCK_BOOTTIME`. Every decision (deadline, schedule, night restart) is computed in it: a
+//!   change of the wall clock moves no deadline.
+//! - [`RealTime`], real (wall-clock) time: what logind, D-Bus and the history use.
+//!
+//! Both count seconds since the epoch; `0` means "none", as in the state files (serialized as
+//! the bare number: formats unchanged). A duration stays an `i64` of seconds: `time + duration`
+//! is a time, `time - time` a duration. The only conversions between the clocks are
+//! `Daemon::to_real` and `Daemon::to_ref`, which apply the offset between them.
+
+use std::fmt;
+use std::ops::{Add, Sub};
+
+use serde::{Deserialize, Serialize};
+
+macro_rules! instant {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(i64);
+
+        impl $name {
+            /// No time (`0` in the files and on D-Bus).
+            pub const NONE: Self = Self(0);
+
+            /// Time from seconds since the epoch.
+            #[must_use]
+            pub const fn from_secs(secs: i64) -> Self {
+                Self(secs)
+            }
+
+            /// Seconds since the epoch.
+            #[must_use]
+            pub const fn secs(self) -> i64 {
+                self.0
+            }
+
+            /// No time set.
+            #[must_use]
+            pub const fn is_none(self) -> bool {
+                self.0 == 0
+            }
+
+            /// A time is set.
+            #[must_use]
+            pub const fn is_some(self) -> bool {
+                self.0 != 0
+            }
+        }
+
+        impl Add<i64> for $name {
+            type Output = Self;
+            fn add(self, secs: i64) -> Self {
+                Self(self.0 + secs)
+            }
+        }
+
+        impl Sub<i64> for $name {
+            type Output = Self;
+            fn sub(self, secs: i64) -> Self {
+                Self(self.0 - secs)
+            }
+        }
+
+        /// Duration between two times of the same clock (seconds).
+        impl Sub for $name {
+            type Output = i64;
+            fn sub(self, other: Self) -> i64 {
+                self.0 - other.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    };
+}
+
+instant! {
+    /// Reference time (seconds since the epoch): the clock of every decision.
+    RefTime
+}
+
+instant! {
+    /// Real (wall-clock) time (seconds since the epoch): logind, D-Bus, history.
+    RealTime
+}
+
+impl RealTime {
+    /// Real time now.
+    #[must_use]
+    pub fn now() -> Self {
+        Self(crate::system::real_now())
+    }
+
+    /// Value published on D-Bus (unsigned; none or before the epoch: 0).
+    #[must_use]
+    pub fn to_dbus(self) -> u64 {
+        crate::system::non_negative(self.0)
+    }
+
+    /// Time of logind (microseconds since the epoch), rounded down to the second.
+    #[must_use]
+    pub fn from_usec(usec: u64) -> Self {
+        Self(crate::system::usec_to_secs(usec))
+    }
+
+    /// Time for logind (microseconds since the epoch); none or before the epoch: 0.
+    #[must_use]
+    pub fn to_usec(self) -> u64 {
+        crate::system::secs_to_usec(self.0)
+    }
+
+    /// Time received over D-Bus; `None` beyond `i64::MAX`.
+    #[must_use]
+    pub fn from_dbus(secs: u64) -> Option<Self> {
+        i64::try_from(secs).ok().map(Self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arithmetic_and_none() {
+        let t = RefTime::from_secs(1000);
+        assert_eq!((t + 60).secs(), 1060);
+        assert_eq!((t - 60).secs(), 940);
+        assert_eq!(t - RefTime::from_secs(400), 600);
+        assert!(RefTime::NONE.is_none() && t.is_some());
+        assert_eq!(RefTime::default(), RefTime::NONE);
+        assert!(RefTime::from_secs(1) < t);
+    }
+
+    #[test]
+    fn same_text_as_a_number() {
+        // Files and journal fields unchanged: a time is written as its number of seconds
+        assert_eq!(serde_json::to_string(&RefTime::from_secs(42)).unwrap(), "42");
+        assert_eq!(serde_json::from_str::<RealTime>("7").unwrap(), RealTime::from_secs(7));
+        assert_eq!(RealTime::from_secs(5).to_string(), "5");
+    }
+
+    #[test]
+    fn dbus_values() {
+        assert_eq!(RealTime::from_secs(-5).to_dbus(), 0);
+        assert_eq!(RealTime::from_dbus(u64::MAX), None);
+        assert_eq!(RealTime::from_dbus(9), Some(RealTime::from_secs(9)));
+    }
+}

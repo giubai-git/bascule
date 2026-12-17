@@ -22,6 +22,7 @@ use crate::release::{self, PendingRelease, Release};
 use crate::settings::{self, Settings};
 use crate::state::{self as st, History, HistoryEntry, InProgress, RebootReason, State};
 use crate::system::{self, SysApi};
+use crate::time::{RealTime, RefTime};
 
 /// Periodic pass (seconds).
 pub const PASS_INTERVAL: i64 = 300;
@@ -70,11 +71,6 @@ fn random_below(n: i64) -> i64 {
     i64::try_from(seed % system::non_negative(n).saturating_add(1)).unwrap_or(0)
 }
 
-/// Real time received over D-Bus -> reference time; `None` if out of range (no wrap-around).
-fn reference_from_real(real: u64, offset: i64) -> Option<i64> {
-    i64::try_from(real).ok()?.checked_add(offset)
-}
-
 /// The daemon: settings, state and history, and the decisions of every pass and D-Bus action.
 pub struct Daemon<S: SysApi> {
     /// Access to the system (logind, polkit, systemd…), a fake in the tests.
@@ -110,7 +106,7 @@ pub struct Daemon<S: SysApi> {
     /// Other groups holding the GID of the daemon (restart suspended if any).
     pub gid_others: Vec<String>,
     /// Detection date imposed for a recreated state (start of the computer).
-    pub first_seen_floor: Option<i64>,
+    pub first_seen_floor: Option<RefTime>,
     /// `CLOCK_BOOTTIME` at the start of the daemon.
     pub boottime_at_start: f64,
     calls: HashMap<u32, VecDeque<Instant>>,
@@ -144,13 +140,16 @@ impl<S: SysApi> Daemon<S> {
             journal!(Event::GidShared, gid = gid, groups = gid_others.join(","));
         }
 
-        let real = system::real_now();
+        let real = RealTime::now();
         let boottime_at_start = system::boottime();
-        let mut state = st::load_state(&state_dir.join("state.json"), system::system_boot_time(real));
+        // Start of the computer, before any anchor of this boot: the reference time starts from
+        // the real time, so the start of the computer stands for its reference time
+        let started = RefTime::from_secs(system::system_boot_time().secs());
+        let mut state = st::load_state(&state_dir.join("state.json"), started);
         let mut first_seen_floor = None;
         if !state.reset_reason.is_empty() {
             journal!(Event::StateReset, file = "state.json", reason = state.reset_reason);
-            first_seen_floor = Some(system::system_boot_time(real));
+            first_seen_floor = Some(started);
         }
         let history = st::load_history(&state_dir.join("history.json"));
         if !history.reset_reason.is_empty() {
@@ -198,43 +197,48 @@ impl<S: SysApi> Daemon<S> {
     /// What the sleep and shutdown task must know: logind schedule, night request, entry in progress.
     fn sync_shared(&self) {
         let s = &self.shared;
-        s.reboot_real.store(self.state.boot.programmed_real, Relaxed);
-        s.night_real.store(self.state.boot.night_requested_real, Relaxed);
-        s.in_progress.store(self.history.in_progress.as_ref().map_or(0, |ip| ip.time), Relaxed);
+        s.set_reboot(self.state.boot.programmed_real);
+        s.set_night(self.state.boot.night_requested_real);
+        s.set_in_progress(self.history.in_progress.as_ref().map_or(RealTime::NONE, |ip| ip.time));
     }
 
     // ------------------------------------------------------------ clock
 
     /// Reference time at a given `CLOCK_BOOTTIME` reading (time of a logind signal).
-    fn reference_at(&self, boottime: f64) -> i64 {
-        let a = self.state.boot.anchor();
-        policy::reference_now(a.real, a.boottime, boottime)
+    fn reference_at(&self, boottime: f64) -> RefTime {
+        policy::reference_now(self.state.boot.anchor(), boottime)
     }
 
     /// Reference time now.
-    pub fn now(&self) -> i64 {
+    pub fn now(&self) -> RefTime {
         self.reference_at(system::boottime())
     }
 
     /// Offset between the reference time and the real time, rounded from both clocks read with
     /// their fraction of a second: subtracting two truncated readings made it jump by one second
-    /// from one call to the next (a time chosen by the user came back one second off).
+    /// from one call to the next (a time chosen by the user came back one second off). Seconds,
+    /// reference minus real.
     pub fn offset(&self) -> i64 {
         let b = &self.state.boot;
-        let reference = system::seconds_f64(b.anchor_real) + (system::boottime() - b.anchor_boottime).max(0.0);
+        let reference = system::seconds_f64(b.anchor_real.secs()) + (system::boottime() - b.anchor_boottime).max(0.0);
         policy::whole_seconds((reference - system::real_now_precise()).round())
     }
 
-    /// Reference time -> real time (0 stays 0: nothing).
-    pub fn to_real(&self, reference: i64) -> i64 {
-        if reference != 0 { reference - self.offset() } else { 0 }
+    /// Reference time -> real time (none stays none). One of the two conversions between the clocks.
+    pub fn to_real(&self, reference: RefTime) -> RealTime {
+        if reference.is_some() { RealTime::from_secs(reference.secs() - self.offset()) } else { RealTime::NONE }
+    }
+
+    /// Real time -> reference time; `None` if out of range (no wrap-around). The other conversion.
+    pub fn to_ref(&self, real: RealTime) -> Option<RefTime> {
+        real.secs().checked_add(self.offset()).map(RefTime::from_secs)
     }
 
     async fn revise_anchor(&mut self) {
         let anchor = self.state.boot.anchor();
         let synced = anchor.is_final || self.sys.ntp_synchronized().await;
         let (anchor, change) =
-            policy::revise_anchor(anchor, synced, system::real_now(), system::boottime(), self.boottime_at_start);
+            policy::revise_anchor(anchor, synced, RealTime::now(), system::boottime(), self.boottime_at_start);
         self.state.boot.set_anchor(anchor);
         match change {
             AnchorChange::Synced(offset) => journal!(Event::ClockSync, offset = offset),
@@ -307,7 +311,7 @@ impl<S: SysApi> Daemon<S> {
             }
             self.history.append(HistoryEntry {
                 // Start of the computer, not of the daemon (restarted later, possibly)
-                time: system::system_boot_time(system::real_now()),
+                time: system::system_boot_time(),
                 id: self.booted.clone(),
                 version: version.clone(),
                 notes,
@@ -343,11 +347,11 @@ impl<S: SysApi> Daemon<S> {
 
     /// Detection, bootability check, time computation, then actions.
     /// Returns the next useful instant (reference time; 0: none before the periodic pass).
-    pub async fn pass(&mut self, bootctl: Result<String, String>) -> i64 {
+    pub async fn pass(&mut self, bootctl: Result<String, String>) -> RefTime {
         self.revise_anchor().await;
         let now = self.now();
         if !self.detect(now, bootctl) {
-            return 0; // nothing new this pass; state and logind schedule stay as they are
+            return RefTime::NONE; // nothing new this pass; state and logind schedule stay as they are
         }
         let pending: Vec<PendingTarget> = self
             .state
@@ -367,7 +371,7 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// Target of the default entry and update of the pending targets. False: pass abandoned.
-    fn detect(&mut self, now: i64, bootctl: Result<String, String>) -> bool {
+    fn detect(&mut self, now: RefTime, bootctl: Result<String, String>) -> bool {
         let output = match bootctl {
             Ok(o) => o,
             Err(e) => {
@@ -442,7 +446,7 @@ impl<S: SysApi> Daemon<S> {
         target_failed || !self.check.ok
     }
 
-    fn inputs(&self, now: i64, pending: &[PendingTarget], suspended: bool, urgent: bool) -> Inputs {
+    fn inputs(&self, now: RefTime, pending: &[PendingTarget], suspended: bool, urgent: bool) -> Inputs {
         let (s, b) = (&self.settings, &self.state.boot);
         Inputs {
             now,
@@ -462,31 +466,31 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// Restart time: policy rules, then reboot-soon, 10-minute check and postponement.
-    async fn compute(&mut self, now: i64, pending: &[PendingTarget], suspended: bool) -> (Outcome, i64) {
+    async fn compute(&mut self, now: RefTime, pending: &[PendingTarget], suspended: bool) -> (Outcome, RefTime) {
         // Floor: full until the urgent phase has started for this deadline
         let mut r = policy::compute_reboot_at(&self.inputs(now, pending, suspended, false));
         let key = r.key();
-        if key != 0 && self.state.boot.urgent_for == key {
+        if key.is_some() && self.state.boot.urgent_for == key {
             r = policy::compute_reboot_at(&self.inputs(now, pending, suspended, true));
         }
-        if r.phase == Phase::Urgent && key != 0 {
+        if r.phase == Phase::Urgent && key.is_some() {
             self.state.boot.urgent_for = key;
         }
         let mut reboot_at = r.reboot_at;
-        if self.state.boot.soon_at != 0 && now - self.state.boot.soon_at > SOON_STALE {
+        if self.state.boot.soon_at.is_some() && now - self.state.boot.soon_at > SOON_STALE {
             // reboot-soon whose restart did not happen (cancelled, refused): back to the policy time
             journal!(Event::ScheduleBlocked, reason = "reboot-soon request expired");
-            self.state.boot.soon_at = 0;
+            self.state.boot.soon_at = RefTime::NONE;
         }
         let soon_at = self.state.boot.soon_at;
-        if soon_at != 0 && !pending.is_empty() && !suspended {
+        if soon_at.is_some() && !pending.is_empty() && !suspended {
             reboot_at =
                 if soon_at > now { soon_at } else { now + policy::FLOOR_AFTER_URGENT.min(self.settings.warning_delay) };
         }
         self.result = r;
         self.precheck(now, reboot_at).await;
         let b = &mut self.state.boot;
-        if b.postponed_to != 0 && reboot_at != 0 {
+        if b.postponed_to.is_some() && reboot_at.is_some() {
             reboot_at = reboot_at.max(b.postponed_to);
         }
         b.last_reboot_at = reboot_at;
@@ -494,12 +498,12 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// 10 min before the time: blocking inhibitor of a system account -> postponed by 30 min (twice).
-    async fn precheck(&mut self, now: i64, reboot_at: i64) {
+    async fn precheck(&mut self, now: RefTime, reboot_at: RefTime) {
         let b = &self.state.boot;
-        if reboot_at == 0 || reboot_at - now > PRECHECK_BEFORE || b.postponed_count >= MAX_POSTPONES {
+        if reboot_at.is_none() || reboot_at - now > PRECHECK_BEFORE || b.postponed_count >= MAX_POSTPONES {
             return;
         }
-        if b.postponed_to != 0 && b.postponed_to > now + PRECHECK_BEFORE {
+        if b.postponed_to.is_some() && b.postponed_to > now + PRECHECK_BEFORE {
             return;
         }
         let Ok(holders) = self.sys.blocking_shutdown_inhibitors().await else {
@@ -515,16 +519,16 @@ impl<S: SysApi> Daemon<S> {
     }
 
     fn enforced(&self) -> bool {
-        self.settings.enforce || self.state.boot.soon_at != 0
+        self.settings.enforce || self.state.boot.soon_at.is_some()
     }
 
     /// logind schedule matching the expected state (a single slot, administrator respected).
-    async fn reconcile(&mut self, now: i64, reboot_at: i64, r: &Outcome) {
+    async fn reconcile(&mut self, now: RefTime, reboot_at: RefTime, r: &Outcome) {
         if self.shared.sleeping.load(Relaxed) {
             return; // going to sleep: the schedule was cancelled by the guard, nothing is scheduled
         }
         let key = r.key();
-        let desired = if reboot_at != 0 && self.enforced() { self.to_real(reboot_at) } else { 0 };
+        let desired = if reboot_at.is_some() && self.enforced() { self.to_real(reboot_at) } else { RealTime::NONE };
         let (kind, usec) = match self.sys.scheduled_shutdown().await {
             Ok(v) => v,
             Err(e) => {
@@ -532,25 +536,25 @@ impl<S: SysApi> Daemon<S> {
                 return;
             }
         };
-        let current = if kind.is_empty() { 0 } else { system::usec_to_secs(usec) };
+        let current = if kind.is_empty() { RealTime::NONE } else { RealTime::from_usec(usec) };
         let b = &mut self.state.boot;
-        let ours = b.programmed_real != 0 && kind == "reboot" && (current - b.programmed_real).abs() <= 1;
-        if b.programmed_real != 0 && !ours {
+        let ours = b.programmed_real.is_some() && kind == "reboot" && (current - b.programmed_real).abs() <= 1;
+        if b.programmed_real.is_some() && !ours {
             // Replaced or cancelled by an administrator: respected for this deadline
             journal!(Event::ScheduleOverridden, ours = b.programmed_real, logind = current, kind = kind);
-            b.programmed_real = 0;
+            b.programmed_real = RealTime::NONE;
             b.overridden_for = key;
         }
         if !kind.is_empty() && !ours {
             return; // slot used by an administrator
         }
-        if desired != 0 && key != 0 && b.overridden_for == key {
+        if desired.is_some() && key.is_some() && b.overridden_for == key {
             return;
         }
-        if desired == 0 {
+        if desired.is_none() {
             if ours {
                 let _ = self.sys.cancel_scheduled().await;
-                self.state.boot.programmed_real = 0;
+                self.state.boot.programmed_real = RealTime::NONE;
                 self.history.in_progress = None;
             }
             return;
@@ -558,9 +562,9 @@ impl<S: SysApi> Daemon<S> {
         if ours && (current - desired).abs() <= 60 {
             return;
         }
-        let reason = if b.soon_at != 0 {
+        let reason = if b.soon_at.is_some() {
             RebootReason::RebootSoon
-        } else if r.scheduled != 0 {
+        } else if r.scheduled.is_some() {
             RebootReason::Schedule
         } else {
             RebootReason::Deadline
@@ -569,7 +573,7 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// Durable reason in the history, then request to logind. False: refused (retried at the next pass).
-    async fn begin_reboot(&mut self, now: i64, reason: RebootReason, at_real: i64, refused: Event) -> bool {
+    async fn begin_reboot(&mut self, now: RefTime, reason: RebootReason, at_real: RealTime, refused: Event) -> bool {
         if self.shared.sleeping.load(Relaxed) {
             return false; // going to sleep: retried after resume
         }
@@ -600,7 +604,7 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// Observation mode: "would have restarted", once per mark.
-    fn would_reboot(&mut self, mark: String, reason: RebootReason, at_real: i64) {
+    fn would_reboot(&mut self, mark: String, reason: RebootReason, at_real: RealTime) {
         let b = &mut self.state.boot;
         if !b.would_reboot.contains(&mark) {
             b.would_reboot.push(mark);
@@ -611,11 +615,11 @@ impl<S: SysApi> Daemon<S> {
         }
     }
 
-    fn observe(&mut self, now: i64, reboot_at: i64) {
-        if self.enforced() || reboot_at == 0 || now < reboot_at {
+    fn observe(&mut self, now: RefTime, reboot_at: RefTime) {
+        if self.enforced() || reboot_at.is_none() || now < reboot_at {
             return;
         }
-        let reason = if self.result.scheduled != 0 { RebootReason::Schedule } else { RebootReason::Deadline };
+        let reason = if self.result.scheduled.is_some() { RebootReason::Schedule } else { RebootReason::Deadline };
         let at = self.to_real(reboot_at);
         self.would_reboot(format!("{}@{reboot_at}", reason.as_str()), reason, at);
     }
@@ -627,31 +631,31 @@ impl<S: SysApi> Daemon<S> {
     /// The login screen (greeter) does not count; the session of the kiosk account
     /// (`kiosk-user`) does not block if logind reports it idle for 10 min.
     async fn blocking_sessions(&self) -> Result<bool, String> {
-        let real = system::real_now();
+        let real = RealTime::now();
         let kiosk = self.settings.kiosk_user.as_deref();
         Ok(self.sys.sessions().await?.iter().any(|s| {
             system::interactive(&s.class)
                 && !(kiosk == Some(s.user.as_str())
                     && s.idle
-                    && s.idle_since != 0
+                    && s.idle_since.is_some()
                     && real - s.idle_since >= policy::CALM_DELAY)
         }))
     }
 
-    /// Night restart of a free computer (§3.7). Returns the next useful instant (0: none).
-    pub async fn night(&mut self, now: i64, r: &Outcome, suspended: bool) -> i64 {
+    /// Night restart of a free computer (§3.7). Returns the next useful instant (none: none).
+    pub async fn night(&mut self, now: RefTime, r: &Outcome, suspended: bool) -> RefTime {
         if !r.pending || suspended || !self.settings.opportunistic_enabled || self.state.targets.is_empty() {
             if !r.pending {
-                self.state.boot.calm_since = 0;
+                self.state.boot.calm_since = RefTime::NONE;
             }
-            return 0;
+            return RefTime::NONE;
         }
         let blocking = self.blocking_sessions().await.unwrap_or(true); // logind unavailable: be cautious
         let (oldest_seq, oldest_seen) = (self.state.targets[0].seq, self.state.targets[0].first_seen);
         let b = &mut self.state.boot;
         if blocking {
-            b.calm_since = 0;
-        } else if b.calm_since == 0 {
+            b.calm_since = RefTime::NONE;
+        } else if b.calm_since.is_none() {
             b.calm_since = now;
         }
         if b.night_for != oldest_seq || b.night_offset.is_none() {
@@ -672,16 +676,16 @@ impl<S: SysApi> Daemon<S> {
         if !due {
             return next_at;
         }
-        let real = system::real_now();
+        let real = RealTime::now();
         if !s.enforce {
             let mark = format!("opportunistic@{}", b.night_for);
             self.would_reboot(mark, RebootReason::Opportunistic, real);
-        } else if (b.night_requested_real == 0 || real - b.night_requested_real >= NIGHT_REQUEST_VALIDITY)
+        } else if (b.night_requested_real.is_none() || real - b.night_requested_real >= NIGHT_REQUEST_VALIDITY)
             && !self.begin_reboot(now, RebootReason::Opportunistic, real, Event::NightRefused).await
         {
             self.history.in_progress = None; // nothing is scheduled: no confirmation possible
         }
-        0
+        RefTime::NONE
     }
 
     // ------------------------------------------------------------ desktop wake-up
@@ -705,8 +709,8 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// Next extra pass: urgent phase, 10-minute check, night restart.
-    fn next_wakeup(&self, now: i64, reboot_at: i64, night_at: i64) -> i64 {
-        let mut moments: Vec<i64> = if reboot_at != 0 {
+    fn next_wakeup(&self, now: RefTime, reboot_at: RefTime, night_at: RefTime) -> RefTime {
+        let mut moments: Vec<RefTime> = if reboot_at.is_some() {
             [reboot_at - self.settings.warning_delay, reboot_at - PRECHECK_BEFORE, reboot_at]
                 .into_iter()
                 .filter(|&m| m > now)
@@ -719,7 +723,7 @@ impl<S: SysApi> Daemon<S> {
         }
         match moments.into_iter().min() {
             Some(m) if m - now + 1 < PASS_INTERVAL => (m + 1).max(now + 1),
-            _ => 0,
+            _ => RefTime::NONE,
         }
     }
 
@@ -740,7 +744,7 @@ impl<S: SysApi> Daemon<S> {
         }
     }
 
-    fn publish(&mut self, r: &Outcome, reboot_at: i64) {
+    fn publish(&mut self, r: &Outcome, reboot_at: RefTime) {
         let pending_rel: Vec<PendingRelease> = self.state.targets.iter().map(st::Target::release).collect();
         let boot_check = if !r.pending {
             CheckState::Unknown
@@ -751,13 +755,13 @@ impl<S: SysApi> Daemon<S> {
         } else {
             CheckState::Ok
         };
-        let real = |v: i64| system::non_negative(self.to_real(v));
+        let real = |v: RefTime| self.to_real(v).to_dbus();
         let window = if self.settings.allow_user_schedule { (real(r.window.0), real(r.window.1)) } else { (0, 0) };
         self.view = View {
             pending: r.pending,
-            phase: r.phase.as_str().into(),
-            grace_granted: self.state.boot.grace_until != 0,
-            pending_since: real(self.state.targets.iter().map(|t| t.first_seen).min().unwrap_or(0)),
+            phase: r.phase,
+            grace_granted: self.state.boot.grace_until.is_some(),
+            pending_since: real(self.state.targets.iter().map(|t| t.first_seen).min().unwrap_or(RefTime::NONE)),
             reboot_at: real(reboot_at),
             deadline: real(r.deadline),
             scheduled: real(r.scheduled),
@@ -766,7 +770,7 @@ impl<S: SysApi> Daemon<S> {
                 .pending
                 .then(|| release::synthesis(&pending_rel, &self.target_release, &self.booted_release.version)),
             enforced: self.enforced(),
-            boot_check: boot_check.as_str().into(),
+            boot_check,
             extended_until: real(self.state.boot.extended_until),
             ..self.empty_view()
         };
@@ -840,11 +844,11 @@ impl<S: SysApi> Daemon<S> {
         if low == 0 || when_real < low || when_real > high {
             return Err(Self::refuse(uid, out_of_window()));
         }
-        let Some(scheduled) = reference_from_real(when_real, self.offset()) else {
+        let Some(scheduled) = RealTime::from_dbus(when_real).and_then(|t| self.to_ref(t)) else {
             return Err(Self::refuse(uid, out_of_window()));
         };
         self.state.boot.scheduled = scheduled;
-        self.state.boot.urgent_for = 0;
+        self.state.boot.urgent_for = RefTime::NONE;
         journal!(Event::Scheduled, uid = uid, at = when_real);
         Ok(())
     }
@@ -856,8 +860,8 @@ impl<S: SysApi> Daemon<S> {
     /// Named error of the interface when a check refuses (logged as `schedule-refused`).
     pub async fn cancel_schedule(&mut self, sender: &str) -> Result<(), ReprError> {
         let uid = self.common_checks(sender).await?;
-        if self.state.boot.scheduled != 0 {
-            self.state.boot.scheduled = 0;
+        if self.state.boot.scheduled.is_some() {
+            self.state.boot.scheduled = RefTime::NONE;
             journal!(Event::ScheduleCancelled, uid = uid);
         }
         Ok(())
@@ -896,10 +900,10 @@ impl<S: SysApi> Daemon<S> {
     async fn extend_as(&mut self, uid: u32, sender: &str, until_real: u64, reason: &str) -> Result<(), ReprError> {
         self.support_checks(sender, reason).await?;
         let r = self.result;
-        if !r.pending || r.security_deadline == 0 {
+        if !r.pending || r.security_deadline.is_none() {
             return Err(ReprError::NothingPending("No current deadline.".into()));
         }
-        let until = reference_from_real(until_real, self.offset()).unwrap_or(0);
+        let until = RealTime::from_dbus(until_real).and_then(|t| self.to_ref(t)).unwrap_or(RefTime::NONE);
         if until <= r.deadline {
             return Err(ReprError::OutOfWindow(
                 "The date must be after the current deadline (to bring it forward: reboot-soon).".into(),
@@ -934,12 +938,12 @@ impl<S: SysApi> Daemon<S> {
             return Err(ReprError::NothingPending("No pending update.".into()));
         }
         let b = &mut self.state.boot;
-        if b.reboot_soon_at != 0 && now - b.reboot_soon_at < REBOOT_SOON_INTERVAL {
+        if b.reboot_soon_at.is_some() && now - b.reboot_soon_at < REBOOT_SOON_INTERVAL {
             return Err(ReprError::TooManyRequests("reboot-soon: at most once per hour.".into()));
         }
         b.reboot_soon_at = now;
         b.soon_at = now + self.settings.warning_delay;
-        b.overridden_for = 0;
+        b.overridden_for = RefTime::NONE;
         self.state.suspended_target.clear(); // lifts a target-boot-failed suspension
         let at = self.to_real(self.state.boot.soon_at);
         journal!(Event::RebootSoon, uid = uid, at = at, reason = reason);
@@ -954,20 +958,20 @@ impl<S: SysApi> Daemon<S> {
     pub fn on_prepare_sleep(&mut self, start: bool, boottime: f64) -> bool {
         if start {
             self.state.boot.sleep_started = self.reference_at(boottime);
-            self.state.boot.programmed_real = 0; // cancelled by the guard if logind still had it
+            self.state.boot.programmed_real = RealTime::NONE; // cancelled by the guard if logind still had it
             self.save(false);
             return false;
         }
         let now = self.reference_at(boottime);
         let b = &mut self.state.boot;
         b.resumed_at = now;
-        let slept = if b.sleep_started != 0 { now - b.sleep_started } else { 0 };
+        let slept = if b.sleep_started.is_some() { now - b.sleep_started } else { 0 };
         let granted = policy::grace_until(now, slept, b.last_reboot_at, self.settings.absence_grace, b.grace_used);
-        if granted != 0 {
+        if granted.is_some() {
             let old = b.last_reboot_at;
             (b.grace_until, b.grace_used) = (granted, true);
-            if b.scheduled != 0 && b.scheduled < now {
-                b.scheduled = 0; // past schedule removed
+            if b.scheduled.is_some() && b.scheduled < now {
+                b.scheduled = RefTime::NONE; // past schedule removed
             }
             let (before, after) = (self.to_real(old), self.to_real(granted));
             journal!(Event::Grace, before = before, after = after, slept = slept);

@@ -14,6 +14,8 @@ use tokio::io::AsyncReadExt;
 use zbus::{Connection, proxy};
 use zbus::{OwnedObjectPath, Variant};
 
+use crate::time::RealTime;
+
 /// Timeout of every outgoing D-Bus call.
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Reading of all sessions (three calls per session): bounded as a whole, so that a slow logind
@@ -115,8 +117,8 @@ pub fn boot_id() -> String {
 
 /// Real time when the computer started.
 #[must_use]
-pub fn system_boot_time(real_now: i64) -> i64 {
-    real_now - crate::policy::whole_seconds(boottime())
+pub fn system_boot_time() -> RealTime {
+    RealTime::now() - crate::policy::whole_seconds(boottime())
 }
 
 /// Reading of `/etc/localtime` (`TZif` format), without fallback.
@@ -197,7 +199,7 @@ pub struct SessionInfo {
     /// Idle hint of the session.
     pub idle: bool,
     /// Seconds (`CLOCK_REALTIME`); 0 if unknown.
-    pub idle_since: i64,
+    pub idle_since: RealTime,
     /// Name of the owner.
     pub user: String,
 }
@@ -221,7 +223,7 @@ pub trait SysApi {
     /// Shutdown scheduled in logind: (kind, microseconds); kind empty if none.
     async fn scheduled_shutdown(&self) -> Result<(String, u64), String>;
     /// Restart scheduled in logind at this real time.
-    async fn schedule_reboot(&self, real_ts: i64) -> Result<(), String>;
+    async fn schedule_reboot(&self, at: RealTime) -> Result<(), String>;
     /// Cancel the shutdown scheduled in logind; true if there was one.
     async fn cancel_scheduled(&self) -> Result<bool, String>;
     /// Immediate restart; logind honors inhibitors (no ignore flag).
@@ -406,8 +408,8 @@ impl SysApi for ZbusSys {
         call(self.login.scheduled_shutdown()).await
     }
 
-    async fn schedule_reboot(&self, real_ts: i64) -> Result<(), String> {
-        call(self.login.schedule_shutdown("reboot", secs_to_usec(real_ts))).await
+    async fn schedule_reboot(&self, at: RealTime) -> Result<(), String> {
+        call(self.login.schedule_shutdown("reboot", at.to_usec())).await
     }
 
     async fn cancel_scheduled(&self) -> Result<bool, String> {
@@ -482,7 +484,7 @@ impl ZbusSys {
                 uid,
                 class,
                 idle: call(s.idle_hint()).await.unwrap_or(false),
-                idle_since: call(s.idle_since_hint()).await.map_or(0, usec_to_secs),
+                idle_since: call(s.idle_since_hint()).await.map_or(RealTime::NONE, RealTime::from_usec),
                 user,
             });
         }

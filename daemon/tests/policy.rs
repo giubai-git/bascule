@@ -5,24 +5,29 @@ use jiff::civil::date;
 use jiff::tz::TimeZone;
 use proptest::prelude::*;
 use reprise::policy::{self, Inputs, NightInputs, PendingTarget, Phase, compute_reboot_at};
+use reprise::time::{RealTime, RefTime};
+
+/// No time.
+const N: RefTime = RefTime::NONE;
 
 fn paris() -> TimeZone {
     TimeZone::get("Europe/Paris").unwrap()
 }
 
-fn ts_in(tz: &TimeZone, y: i16, mo: i8, d: i8, h: i8, mi: i8) -> i64 {
-    tz.to_ambiguous_zoned_datetime(date(y, mo, d).at(h, mi, 0, 0)).compatible().unwrap().timestamp().as_second()
+fn ts_in(tz: &TimeZone, y: i16, mo: i8, d: i8, h: i8, mi: i8) -> RefTime {
+    let z = tz.to_ambiguous_zoned_datetime(date(y, mo, d).at(h, mi, 0, 0)).compatible().unwrap();
+    RefTime::from_secs(z.timestamp().as_second())
 }
 
-fn ts(y: i16, mo: i8, d: i8, h: i8, mi: i8) -> i64 {
+fn ts(y: i16, mo: i8, d: i8, h: i8, mi: i8) -> RefTime {
     ts_in(&paris(), y, mo, d, h, mi)
 }
 
-fn pt(first_seen: i64, max_deferral: i64) -> PendingTarget {
+fn pt(first_seen: RefTime, max_deferral: i64) -> PendingTarget {
     PendingTarget { first_seen, max_deferral }
 }
 
-fn inputs(now: i64, pending: Vec<PendingTarget>) -> Inputs {
+fn inputs(now: RefTime, pending: Vec<PendingTarget>) -> Inputs {
     Inputs {
         now,
         pending,
@@ -32,9 +37,9 @@ fn inputs(now: i64, pending: Vec<PendingTarget>) -> Inputs {
         active_start: 8,
         active_end: 18,
         tz: paris(),
-        scheduled: 0,
-        extended_until: 0,
-        grace_until: 0,
+        scheduled: N,
+        extended_until: N,
+        grace_until: N,
         urgent_started: false,
         suspended: false,
     }
@@ -75,7 +80,7 @@ fn time_change_and_time_zone() {
 #[test]
 fn nothing_pending() {
     let r = compute_reboot_at(&inputs(ts(2026, 12, 14, 10, 0), vec![]));
-    assert_eq!((r.pending, r.phase, r.reboot_at), (false, Phase::None, 0));
+    assert_eq!((r.pending, r.phase, r.reboot_at), (false, Phase::None, N));
 }
 
 #[test]
@@ -100,7 +105,7 @@ fn base_oldest_detection_and_security() {
 fn without_ordinary_delay() {
     let now = ts(2026, 12, 14, 10, 0);
     let r = compute_reboot_at(&Inputs { max_deferral: 0, ..inputs(now, vec![pt(now - 100, 0)]) });
-    assert_eq!((r.deadline, r.reboot_at, r.phase), (0, 0, Phase::Normal));
+    assert_eq!((r.deadline, r.reboot_at, r.phase), (N, N, Phase::Normal));
     assert_eq!(r.window, (now + 900, now + policy::SCHEDULE_HORIZON));
 }
 
@@ -123,7 +128,7 @@ fn scheduling() {
     let r = compute_reboot_at(&Inputs { scheduled: sched, ..inputs(now, pending.clone()) });
     assert_eq!((r.reboot_at, r.scheduled), (sched, sched));
     let r = compute_reboot_at(&Inputs { scheduled: ts(2027, 1, 30, 12, 0), ..inputs(now, pending) });
-    assert!(r.scheduled == 0 && r.reboot_at == r.deadline);
+    assert!(r.scheduled.is_none() && r.reboot_at == r.deadline);
 }
 
 #[test]
@@ -135,25 +140,26 @@ fn floor_suspension_window() {
     let r = compute_reboot_at(&Inputs { urgent_started: true, ..inputs(now, late) });
     assert_eq!(r.reboot_at, now + policy::FLOOR_AFTER_URGENT);
     let r = compute_reboot_at(&Inputs { suspended: true, ..inputs(now, vec![pt(now - 86400, 0)]) });
-    assert_eq!((r.phase, r.reboot_at, r.window), (Phase::Suspended, 0, (0, 0)));
-    assert!(r.deadline != 0);
+    assert_eq!((r.phase, r.reboot_at, r.window), (Phase::Suspended, N, (N, N)));
+    assert!(r.deadline.is_some());
     let now = ts(2026, 12, 14, 17, 50);
     let r = compute_reboot_at(&inputs(now, vec![pt(ts(2026, 12, 7, 17, 50), 0)]));
-    assert_eq!(r.window, (0, 0));
+    assert_eq!(r.window, (N, N));
 }
 
 #[test]
 fn anchor() {
     use policy::{Anchor, AnchorChange};
-    let start = Anchor { real: 1000, boottime: 10.0, is_final: false };
-    let (a, change) = policy::revise_anchor(start, true, 1000 + 172_800 + 300, 310.0, 10.0);
+    let real = RealTime::from_secs;
+    let start = Anchor { real: real(1000), boottime: 10.0, is_final: false };
+    let (a, change) = policy::revise_anchor(start, true, real(1000 + 172_800 + 300), 310.0, 10.0);
     assert!(a.is_final && change == AnchorChange::Synced(172_800));
-    assert_eq!(policy::reference_now(a.real, a.boottime, 400.0), 1000 + 172_800 + 390);
-    assert_eq!(policy::revise_anchor(a, true, 0, 500.0, 10.0), (a, AnchorChange::None));
-    let (a, change) = policy::revise_anchor(start, false, 5000, 3000.0, 10.0);
+    assert_eq!(policy::reference_now(a, 400.0), RefTime::from_secs(1000 + 172_800 + 390));
+    assert_eq!(policy::revise_anchor(a, true, RealTime::NONE, 500.0, 10.0), (a, AnchorChange::None));
+    let (a, change) = policy::revise_anchor(start, false, real(5000), 3000.0, 10.0);
     assert!(!a.is_final && change == AnchorChange::None);
-    let (a, change) = policy::revise_anchor(start, false, 5000, 3700.0, 10.0);
-    assert!(a.is_final && change == AnchorChange::GivenUp && a.real == 1000);
+    let (a, change) = policy::revise_anchor(start, false, real(5000), 3700.0, 10.0);
+    assert!(a.is_final && change == AnchorChange::GivenUp && a.real == real(1000));
 }
 
 // ---------------------------------------------------------------- properties
@@ -170,17 +176,18 @@ proptest! {
         start in 0i64..=12,
         length in 0i64..=12,
     ) {
+        let now = RefTime::from_secs(now);
         let end = start + length;
         ages.sort_unstable_by(|a, b| b.cmp(a));
-        let pending: Vec<PendingTarget> = ages.iter().enumerate().map(|(k, a)| pt(now - a, secs[k])).collect();
-        let i = Inputs { scheduled: if sched != 0 { now + sched } else { 0 }, urgent_started: urgent,
+        let pending: Vec<PendingTarget> = ages.iter().enumerate().map(|(k, a)| pt(now - *a, secs[k])).collect();
+        let i = Inputs { scheduled: if sched != 0 { now + sched } else { N }, urgent_started: urgent,
                          active_start: start, active_end: end, ..inputs(now, pending.clone()) };
         let r = compute_reboot_at(&i);
         let floor = if urgent { policy::FLOOR_AFTER_URGENT.min(900) } else { 900 };
-        if r.reboot_at != 0 {
+        if r.reboot_at.is_some() {
             prop_assert!(r.reboot_at >= now + floor);
         }
-        if r.deadline != 0 && r.reboot_at != 0 {
+        if r.deadline.is_some() && r.reboot_at.is_some() {
             prop_assert!(r.reboot_at <= r.deadline.max(now + floor));
         }
         // An extra generation, detected now, never postpones the deadline
@@ -189,7 +196,7 @@ proptest! {
         let r2 = compute_reboot_at(&Inputs { pending: more, ..i.clone() });
         prop_assert_eq!(r2.deadline, r.deadline);
         // Without schedule or floor, the automatic deadline falls outside active hours
-        if r.deadline != 0 && r.deadline > now + floor {
+        if r.deadline.is_some() && r.deadline > now + floor {
             prop_assert!(!policy::in_active_hours(r.deadline, &paris(), start, end));
         }
     }
@@ -197,7 +204,7 @@ proptest! {
 
 // ---------------------------------------------------------------- night and grace period
 
-fn night(now: i64, f: impl FnOnce(&mut NightInputs)) -> (bool, i64) {
+fn night(now: RefTime, f: impl FnOnce(&mut NightInputs)) -> (bool, RefTime) {
     let mut i = NightInputs {
         now,
         tz: paris(),
@@ -205,7 +212,7 @@ fn night(now: i64, f: impl FnOnce(&mut NightInputs)) -> (bool, i64) {
         active_end: 18,
         calm_since: now - 3600,
         random_offset: 600,
-        resumed_at: 0,
+        resumed_at: N,
         oldest_detection: now - 86400,
     };
     f(&mut i);
@@ -214,14 +221,14 @@ fn night(now: i64, f: impl FnOnce(&mut NightInputs)) -> (bool, i64) {
 
 #[test]
 fn night_restart() {
-    assert_eq!(night(ts(2026, 12, 14, 18, 20), |_| {}), (true, 0));
+    assert_eq!(night(ts(2026, 12, 14, 18, 20), |_| {}), (true, N));
     assert_eq!(night(ts(2026, 12, 14, 18, 5), |_| {}), (false, ts(2026, 12, 14, 18, 10)));
     assert!(!night(ts(2026, 12, 14, 12, 0), |_| {}).0);
     assert!(!night(ts(2026, 12, 15, 7, 50), |_| {}).0); // less than 15 min before 8:00
     assert!(night(ts(2026, 12, 15, 7, 40), |_| {}).0); // 7:40: still allowed
     assert!(night(ts(2026, 12, 15, 3, 0), |_| {}).0); // last end = the day before at 18:00
     let now = ts(2026, 12, 14, 22, 0);
-    assert_eq!(night(now, |i| i.calm_since = 0), (false, 0));
+    assert_eq!(night(now, |i| i.calm_since = N), (false, N));
     assert_eq!(night(now, |i| i.calm_since = now - 300), (false, now + 300));
     // Resume from sleep: random delay ignored
     let now = ts(2026, 12, 14, 18, 2);
@@ -237,8 +244,8 @@ fn night_restart() {
 fn grace_period() {
     let now = ts(2026, 12, 16, 9, 0);
     assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 14400, false), now + 14400);
-    assert_eq!(policy::grace_until(now, 3 * 86400, now + 5 * 3600, 14400, false), 0); // still enough time
-    assert_eq!(policy::grace_until(now, 3600, now - 3600, 14400, false), 0); // short sleep
-    assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 14400, true), 0); // already granted
-    assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 0, false), 0); // disabled
+    assert_eq!(policy::grace_until(now, 3 * 86400, now + 5 * 3600, 14400, false), N); // still enough time
+    assert_eq!(policy::grace_until(now, 3600, now - 3600, 14400, false), N); // short sleep
+    assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 14400, true), N); // already granted
+    assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 0, false), N); // disabled
 }
