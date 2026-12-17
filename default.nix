@@ -3,15 +3,10 @@
 #
 #   reprise = import sources.reprise;
 #   imports = [ reprise.nixosModules.reprise ];
-{
+rec {
   nixosModules = rec {
     reprise = ./nix/module.nix;
     default = reprise;
-  };
-
-  overlays.default = final: _prev: {
-    reprise = final.callPackage ./nix/daemon.nix { };
-    reprise-gtk = final.callPackage ./nix/app.nix { };
   };
 
   # Packages and NixOS test for a given nixpkgs
@@ -22,4 +17,6 @@
   testsFor = pkgs: {
     nixos = import ./nix/tests/nixos.nix { inherit pkgs; };
   };
+
+  overlays.default = final: _prev: packagesFor final;
 }

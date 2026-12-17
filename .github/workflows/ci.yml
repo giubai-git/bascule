@@ -53,17 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-        with:
-          extra_nix_config: |
-            keep-env-derivations = true
-            keep-outputs = true
-      # Nix store kept in the GitHub Actions cache (no secret, no third-party service)
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('flake.lock', 'daemon/Cargo.lock', '**/*.nix') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
-          gc-max-store-size-linux: 4G
+      - uses: ./.github/actions/setup-nix
       - name: Build (cargo test, pytest, .desktop, AppStream and XML validators)
         run: nix build -L .#reprise .#reprise-gtk
       # Tools of the locked nixpkgs (flake.lock), the same locally: nix develop
@@ -90,16 +80,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-        with:
-          extra_nix_config: |
-            keep-env-derivations = true
-            keep-outputs = true
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('flake.lock', 'daemon/Cargo.lock', '**/*.nix') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
-          gc-max-store-size-linux: 4G
+      - uses: ./.github/actions/setup-nix
       - name: Build (cargo test, pytest)
         run: nix build -L .#packages.aarch64-linux.reprise .#packages.aarch64-linux.reprise-gtk
 
@@ -130,16 +111,8 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: ./.github/actions/setup-nix
         with:
-          extra_nix_config: |
-            system-features = nixos-test benchmark big-parallel kvm
-            keep-env-derivations = true
-            keep-outputs = true
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('flake.lock', 'daemon/Cargo.lock', '**/*.nix') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
-          gc-max-store-size-linux: 4G
+          extra-config: system-features = nixos-test benchmark big-parallel kvm
       - name: NixOS test
         run: nix build -L .#checks.x86_64-linux.nixos

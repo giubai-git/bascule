@@ -1,0 +1,23 @@
+# Nix and its store kept in the GitHub Actions cache (no secret, no third-party service): the
+# same preparation for every job that builds. The code must be checked out before.
+name: Set up Nix
+description: Install Nix and restore the Nix store of the job from the GitHub Actions cache
+inputs:
+  extra-config:
+    description: Lines added to nix.conf (for example system-features for the NixOS test)
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      with:
+        extra_nix_config: |
+          keep-env-derivations = true
+          keep-outputs = true
+          ${{ inputs.extra-config }}
+    - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      with:
+        primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('flake.lock', 'daemon/Cargo.lock', '**/*.nix') }}
+        restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+        gc-max-store-size-linux: 4G
