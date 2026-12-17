@@ -10,6 +10,25 @@
 //! the bare number: formats unchanged). A duration stays an `i64` of seconds: `time + duration`
 //! is a time, `time - time` a duration. The only conversions between the clocks are
 //! `Daemon::to_real` and `Daemon::to_ref`, which apply the offset between them.
+//!
+//! ```
+//! use reprise::time::{RealTime, RefTime};
+//!
+//! let seen = RefTime::from_secs(1_797_000_000);
+//! let deadline = seen + 7 * 86_400; // a time plus a duration is a time
+//! assert_eq!(deadline - seen, 604_800); // the gap between two times is a duration
+//! assert!(RefTime::NONE.is_none() && deadline.is_some());
+//! assert_eq!(seen.to_string(), "1797000000"); // journal fields: the bare number
+//!
+//! // A time of one clock is not a time of the other: this line does not compile
+//! // let mixed: RealTime = deadline;
+//! # let _ = RealTime::NONE;
+//! ```
+//!
+//! ```compile_fail
+//! use reprise::time::{RealTime, RefTime};
+//! let real: RealTime = RefTime::from_secs(0); // mismatched types
+//! ```
 
 use std::fmt;
 use std::ops::{Add, Sub};
