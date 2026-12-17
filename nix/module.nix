@@ -15,7 +15,7 @@
 #   imports = [ (import <reprise repository>).nixosModules.reprise ];   # or the flake input
 #   services.reprise.enable = true;
 #
-# Specification: docs/specification.md.
+# Specification: docs/specification.md (§6 for this module).
 
 let
   cfg = config.services.reprise;
@@ -31,9 +31,8 @@ let
   user = "reprise";
   # null (option unset) -> 0 in config.json (none)
   orZero = v: if v == null then 0 else v;
-  opt =
-    type: default: description:
-    mkOption { inherit type default description; };
+  # Packages of this repository, for the nixpkgs of the computer (options `package`)
+  reprisePkgs = (import ../default.nix).packagesFor pkgs;
 
   # One entry of what's new: a plain string (title only), or a title with a description,
   # a category and a "Learn more" link (same limits as the daemon, release.rs)
@@ -44,21 +43,29 @@ let
           type = types.strMatching "^.{1,300}$";
           description = "Title (plain text, 300 bytes, no link).";
         };
-        description = opt (types.nullOr (
-          types.strMatching "^.{1,1000}$"
-        )) null "Explanation shown under the title in the window (plain text, 1000 bytes, no link).";
-        category = opt (types.nullOr (
-          types.enum [
-            "new"
-            "improvement"
-            "fix"
-            "security"
-            "removed"
-          ]
-        )) null "Category; the window groups the notes by category.";
-        url = opt (types.nullOr (
-          types.strMatching "^https://[^[:space:]]{1,504}$"
-        )) null "\"Learn more\" link of this note (an allowed prefix is required).";
+        description = mkOption {
+          type = types.nullOr (types.strMatching "^.{1,1000}$");
+          default = null;
+          description = "Explanation shown under the title in the window (plain text, 1000 bytes, no link).";
+        };
+        category = mkOption {
+          type = types.nullOr (
+            types.enum [
+              "new"
+              "improvement"
+              "fix"
+              "security"
+              "removed"
+            ]
+          );
+          default = null;
+          description = "Category; the window groups the notes by category.";
+        };
+        url = mkOption {
+          type = types.nullOr (types.strMatching "^https://[^[:space:]]{1,504}$");
+          default = null;
+          description = "\"Learn more\" link of this note (an allowed prefix is required).";
+        };
       };
     }
   );
@@ -169,136 +176,229 @@ let
 in
 
 {
+  meta.maintainers = [ (import ./maintainers.nix).giubai-git ];
+
   options.services.reprise = {
     enable = lib.mkEnableOption "the reprised daemon (restart after an update)";
-    package = mkOption {
-      type = types.package;
-      default = pkgs.callPackage ./daemon.nix { };
-      defaultText = lib.literalExpression "pkgs.callPackage <reprise>/nix/daemon.nix { }";
-      description = "Package `reprise`: daemon and support tool.";
+    package = lib.mkPackageOption reprisePkgs "reprise" {
+      pkgsText = "((import <reprise>).packagesFor pkgs)";
+      extraDescription = "Daemon `reprised` and support tool `reprisectl`.";
     };
-    gid =
-      opt (types.ints.between 1 65535) 902
-        "Fixed GID of the daemon group, used in the ESP mount: pick a free one (`getent group`). Checked at daemon start (`gid-shared`).";
+    gid = mkOption {
+      type = types.ints.between 1 65535;
+      default = 902;
+      example = 990;
+      description = "Fixed GID of the daemon group, used in the ESP mount: pick a free one (`getent group`). Checked at daemon start (`gid-shared`).";
+    };
 
     boot = {
-      loader =
-        opt
-          (types.enum [
-            "auto"
-            "lanzaboote"
-            "systemd-boot"
-          ])
+      loader = mkOption {
+        type = types.enum [
           "auto"
-          "Boot loader. `auto`: lanzaboote if enabled, otherwise systemd-boot. GRUB and XBOOTLDR are not supported.";
-      tpmCheck =
-        opt
-          (types.enum [
-            "auto"
-            "pcrlock"
-            "none"
-          ])
+          "lanzaboote"
+          "systemd-boot"
+        ];
+        default = "auto";
+        example = "systemd-boot";
+        description = "Boot loader. `auto`: lanzaboote if enabled, otherwise systemd-boot. GRUB and XBOOTLDR are not supported.";
+      };
+      tpmCheck = mkOption {
+        type = types.enum [
           "auto"
-          "TPM check before a restart. `auto`: `pcrlock` if `boot.lanzaboote.measuredBoot.enable`. systemd-boot: no check; disk bound to the TPM on generation-dependent PCRs -> keep `reboot.enforce = false`.";
-      pcrlockUnit =
-        opt (types.strMatching "^[A-Za-z0-9@_.-]+\\.service$") "systemd-pcrlock-make-policy.service"
-          "Unit that computes the pcrlock policy.";
+          "pcrlock"
+          "none"
+        ];
+        default = "auto";
+        example = "none";
+        description = "TPM check before a restart. `auto`: `pcrlock` if `boot.lanzaboote.measuredBoot.enable`. systemd-boot: no check; disk bound to the TPM on generation-dependent PCRs -> keep `reboot.enforce = false`.";
+      };
+      pcrlockUnit = mkOption {
+        type = types.strMatching "^[A-Za-z0-9@_.-]+\\.service$";
+        default = "systemd-pcrlock-make-policy.service";
+        description = "Unit that computes the pcrlock policy.";
+      };
       espPath = mkOption {
         type = types.strMatching "^/[^[:space:]]*$";
         default = config.boot.loader.efi.efiSysMountPoint;
         defaultText = lib.literalExpression "config.boot.loader.efi.efiSysMountPoint";
+        example = "/efi";
         description = "Mount point of the ESP.";
       };
-      espAccess =
-        opt types.bool true
-          "Adds `fmask=0137,dmask=0027,gid=<gid>` after the options of `fileSystems.<espPath>` (read-only for the daemon group). `fileSystems.<espPath>` must be declared; refused with `boot.initrd.secrets`.";
+      espAccess = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Adds `fmask=0137,dmask=0027,gid=<gid>` after the options of `fileSystems.<espPath>` (read-only for the daemon group). `fileSystems.<espPath>` must be declared; refused with `boot.initrd.secrets`.";
+      };
     };
 
     reboot = {
-      maxDeferral =
-        opt (types.nullOr (types.ints.between 3600 (60 * 86400))) (7 * 86400)
-          "Delay (s) before the forced restart, from the oldest pending generation, outside active hours. `null`: none.";
-      warningDelay =
-        opt (types.ints.between 60 14400) 900
-          "Notice (s) before any restart decided by the daemon.";
+      maxDeferral = mkOption {
+        type = types.nullOr (types.ints.between 3600 (60 * 86400));
+        default = 7 * 86400;
+        defaultText = lib.literalExpression "7 * 86400";
+        example = 3 * 86400;
+        description = "Delay (s) before the forced restart, from the oldest pending generation, outside active hours. `null`: none.";
+      };
+      warningDelay = mkOption {
+        type = types.ints.between 60 14400;
+        default = 900;
+        example = 1800;
+        description = "Notice (s) before any restart decided by the daemon.";
+      };
       activeHours = {
-        start = opt (types.nullOr (
-          types.ints.between 0 23
-        )) 8 "Start of active hours (local time). `null` with `end`: none.";
-        end = opt (types.nullOr (types.ints.between 0 24)) 18 "End of active hours (excluded).";
+        start = mkOption {
+          type = types.nullOr (types.ints.between 0 23);
+          default = 8;
+          example = 7;
+          description = "Start of active hours (local time). `null` with `end`: none.";
+        };
+        end = mkOption {
+          type = types.nullOr (types.ints.between 0 24);
+          default = 18;
+          example = 20;
+          description = "End of active hours (excluded).";
+        };
       };
-      allowUserSchedule = opt types.bool true "Scheduling by the user of the active local session.";
+      allowUserSchedule = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Scheduling by the user of the active local session.";
+      };
       opportunistic = {
-        enable = opt types.bool true "Night restart of a computer without a session, outside active hours.";
-        randomDelay =
-          opt (types.ints.between 0 14400) 1800
-            "Random spread (s) of the night restart and of the wake-up.";
+        enable = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Night restart of a computer without a session, outside active hours.";
+        };
+        randomDelay = mkOption {
+          type = types.ints.between 0 14400;
+          default = 1800;
+          example = 3600;
+          description = "Random spread (s) of the night restart and of the wake-up.";
+        };
       };
-      absenceGrace =
-        opt (types.ints.between 0 86400) 14400
-          "Grace period (s) after more than 24 h of sleep. 0: disabled.";
-      enforce =
-        opt types.bool true
-          "False: observation mode, no restart decided by the daemon (`would-reboot` logged).";
-      bootCheck =
-        opt types.bool true
-          "Bootability check before a restart (disable only for troubleshooting).";
-      wakeDesktops = opt types.bool true "Wake desktops for the night restart; never laptops.";
-      kioskUser =
-        opt (types.nullOr name) null
-          "Auto-login account of a kiosk (idle session: does not block at night).";
+      absenceGrace = mkOption {
+        type = types.ints.between 0 86400;
+        default = 14400;
+        example = 0;
+        description = "Grace period (s) after more than 24 h of sleep. 0: disabled.";
+      };
+      enforce = mkOption {
+        type = types.bool;
+        default = true;
+        example = false;
+        description = "False: observation mode, no restart decided by the daemon (`would-reboot` logged).";
+      };
+      bootCheck = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Bootability check before a restart (disable only for troubleshooting).";
+      };
+      wakeDesktops = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Wake desktops for the night restart; never laptops.";
+      };
+      kioskUser = mkOption {
+        type = types.nullOr name;
+        default = null;
+        example = "kiosk";
+        description = "Auto-login account of a kiosk (idle session: does not block at night).";
+      };
     };
 
     support = {
-      group =
-        opt (types.nullOr name) null
-          "Group allowed to run `reprisectl extend` and `reboot-soon`. `null`: nobody.";
-      maxExtension = opt (types.ints.between 0 (60 * 86400)) (
-        14 * 86400
-      ) "Maximum extension (s) after the deadline.";
+      group = mkOption {
+        type = types.nullOr name;
+        default = null;
+        example = "helpdesk";
+        description = "Group allowed to run `reprisectl extend` and `reboot-soon`. `null`: nobody.";
+      };
+      maxExtension = mkOption {
+        type = types.ints.between 0 (60 * 86400);
+        default = 14 * 86400;
+        defaultText = lib.literalExpression "14 * 86400";
+        example = 7 * 86400;
+        description = "Maximum extension (s) after the deadline.";
+      };
     };
 
     ui = {
-      enable = opt types.bool false "Updates application in GNOME sessions.";
-      package = mkOption {
-        type = types.package;
-        default = pkgs.callPackage ./app.nix { };
-        defaultText = lib.literalExpression "pkgs.callPackage <reprise>/nix/app.nix { }";
-        description = "Package `reprise-gtk`: the Updates application.";
+      enable = mkOption {
+        type = types.bool;
+        default = false;
+        example = true;
+        description = "Updates application in GNOME sessions.";
       };
-      reminderInterval =
-        opt (types.ints.between 300 86400) 3600
-          "Interval (s) of the reminders within 24 h and during the grace period.";
+      package = lib.mkPackageOption reprisePkgs "reprise-gtk" {
+        pkgsText = "((import <reprise>).packagesFor pkgs)";
+        extraDescription = "The Updates application.";
+      };
+      reminderInterval = mkOption {
+        type = types.ints.between 300 86400;
+        default = 3600;
+        example = 7200;
+        description = "Interval (s) of the reminders within 24 h and during the grace period.";
+      };
       productName = mkOption {
         type = types.strMatching "^[[:print:]]{0,40}$";
         default = config.system.nixos.distroName;
         defaultText = lib.literalExpression "config.system.nixos.distroName";
+        example = "MonOS";
         description = "Name shown before versions.";
       };
-      lockNotifications =
-        opt types.bool true
-          "Application notifications locked (dconf database of the `user` profile).";
+      lockNotifications = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Application notifications locked (dconf database of the `user` profile).";
+      };
     };
 
     release = {
-      version = opt (types.nullOr (
-        types.strMatching "^[A-Za-z0-9.-]{1,32}$"
-      )) null "Displayed version; what's new is announced only when it changes (change it with `notes`).";
-      notes =
-        opt (types.addCheck (types.listOf noteType) (l: builtins.length l <= 10)) [ ]
-          "What's new (10 at most): plain strings, or attribute sets with `title`, `description`, `category` and `url`.";
-      detailsUrl = opt (types.nullOr (
-        types.strMatching "^https://[^[:space:]]{1,504}$"
-      )) null "\"Learn more\" link (an allowed prefix is required).";
-      learnMore =
-        opt types.bool true
-          "Show the \"Learn more\" buttons (link of the version and of each note). False: no link is written in the generation, whatever `detailsUrl` and the `url` of the notes say.";
-      maxDeferral = opt (types.nullOr (
-        types.ints.between 3600 (60 * 86400)
-      )) null "Shortened deadline (s) of a security update.";
-      allowedUrlPrefixes = opt (types.listOf (
-        types.strMatching "^https://[^[:space:]]+/$"
-      )) [ ] "Allowed prefixes for `detailsUrl` and the links of the notes (also checked by the daemon).";
+      version = mkOption {
+        type = types.nullOr (types.strMatching "^[A-Za-z0-9.-]{1,32}$");
+        default = null;
+        example = "2026.12";
+        description = "Displayed version; what's new is announced only when it changes (change it with `notes`).";
+      };
+      notes = mkOption {
+        type = types.addCheck (types.listOf noteType) (l: builtins.length l <= 10);
+        default = [ ];
+        example = [
+          "Firefox 140"
+          {
+            title = "New printer drivers";
+            description = "The printers of the second floor work again.";
+            category = "fix";
+            url = "https://intranet.example.org/updates/2026.12";
+          }
+        ];
+        description = "What's new (10 at most): plain strings, or attribute sets with `title`, `description`, `category` and `url`.";
+      };
+      detailsUrl = mkOption {
+        type = types.nullOr (types.strMatching "^https://[^[:space:]]{1,504}$");
+        default = null;
+        example = "https://intranet.example.org/updates/2026.12";
+        description = "\"Learn more\" link (an allowed prefix is required).";
+      };
+      learnMore = mkOption {
+        type = types.bool;
+        default = true;
+        example = false;
+        description = "Show the \"Learn more\" buttons (link of the version and of each note). False: no link is written in the generation, whatever `detailsUrl` and the `url` of the notes say.";
+      };
+      maxDeferral = mkOption {
+        type = types.nullOr (types.ints.between 3600 (60 * 86400));
+        default = null;
+        example = 86400;
+        description = "Shortened deadline (s) of a security update.";
+      };
+      allowedUrlPrefixes = mkOption {
+        type = types.listOf (types.strMatching "^https://[^[:space:]]+/$");
+        default = [ ];
+        example = [ "https://intranet.example.org/updates/" ];
+        description = "Allowed prefixes for `detailsUrl` and the links of the notes (also checked by the daemon).";
+      };
     };
   };
 
