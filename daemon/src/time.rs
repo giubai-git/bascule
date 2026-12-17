@@ -35,7 +35,7 @@ macro_rules! instant {
 
             /// Seconds since the epoch.
             #[must_use]
-            pub const fn secs(self) -> i64 {
+            pub(crate) const fn secs(self) -> i64 {
                 self.0
             }
 
@@ -95,31 +95,31 @@ instant! {
 impl RealTime {
     /// Real time now.
     #[must_use]
-    pub fn now() -> Self {
+    pub(crate) fn now() -> Self {
         Self(crate::system::real_now())
     }
 
     /// Value published on D-Bus (unsigned; none or before the epoch: 0).
     #[must_use]
-    pub fn to_dbus(self) -> u64 {
+    pub(crate) fn to_dbus(self) -> u64 {
         crate::system::non_negative(self.0)
     }
 
     /// Time of logind (microseconds since the epoch), rounded down to the second.
     #[must_use]
-    pub fn from_usec(usec: u64) -> Self {
+    pub(crate) fn from_usec(usec: u64) -> Self {
         Self(crate::system::usec_to_secs(usec))
     }
 
     /// Time for logind (microseconds since the epoch); none or before the epoch: 0.
     #[must_use]
-    pub fn to_usec(self) -> u64 {
+    pub(crate) fn to_usec(self) -> u64 {
         crate::system::secs_to_usec(self.0)
     }
 
     /// Time received over D-Bus; `None` beyond `i64::MAX`.
     #[must_use]
-    pub fn from_dbus(secs: u64) -> Option<Self> {
+    pub(crate) fn from_dbus(secs: u64) -> Option<Self> {
         i64::try_from(secs).ok().map(Self)
     }
 }

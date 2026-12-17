@@ -31,6 +31,8 @@ unsafe_code = "forbid"
 # Every public item documented (cargo doc without warnings in the CI)
 missing_docs = "deny"
 unused_qualifications = "warn"
+# Public only what the binaries and the integration tests use; the rest is pub(crate)
+unreachable_pub = "deny"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

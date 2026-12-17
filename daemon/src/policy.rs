@@ -14,17 +14,17 @@ pub const FLOOR_AFTER_URGENT: i64 = 120;
 /// Upper bound of scheduling without a deadline.
 pub const SCHEDULE_HORIZON: i64 = 7 * 86400;
 /// Initial anchor kept without synchronization after 1 h.
-pub const UNSYNCED_GIVE_UP: f64 = 3600.0;
+pub(crate) const UNSYNCED_GIVE_UP: f64 = 3600.0;
 /// Reported drift (event clock-jump).
-pub const CLOCK_JUMP: i64 = 3600;
+pub(crate) const CLOCK_JUMP: i64 = 3600;
 /// Night restart: computer quiet for 10 min.
-pub const CALM_DELAY: i64 = 600;
+pub(crate) const CALM_DELAY: i64 = 600;
 /// Night restart: at least 15 min before the start of active hours.
-pub const MARGIN_BEFORE_START: i64 = 900;
+pub(crate) const MARGIN_BEFORE_START: i64 = 900;
 /// Recent resume from sleep: random delay ignored.
-pub const RESUME_WINDOW: i64 = 600;
+pub(crate) const RESUME_WINDOW: i64 = 600;
 /// "Long" sleep opening the grace period.
-pub const LONG_SLEEP: i64 = 24 * 3600;
+pub(crate) const LONG_SLEEP: i64 = 24 * 3600;
 
 // ---------------------------------------------------------------- reference time
 
@@ -32,7 +32,7 @@ pub const LONG_SLEEP: i64 = 24 * 3600;
 /// 0), which is what a clock value needs.
 #[allow(clippy::cast_possible_truncation)]
 #[must_use]
-pub fn whole_seconds(x: f64) -> i64 {
+pub(crate) fn whole_seconds(x: f64) -> i64 {
     x as i64
 }
 
@@ -182,7 +182,7 @@ pub enum Phase {
 impl Phase {
     /// Value of the `Phase` property.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Phase::None => "none",
             Phase::Normal => "normal",
@@ -215,12 +215,12 @@ impl Outcome {
     /// What the urgent phase and an administrator takeover are tied to: the deadline, or the
     /// schedule when there is no deadline (none: neither).
     #[must_use]
-    pub fn key(&self) -> RefTime {
+    pub(crate) fn key(&self) -> RefTime {
         if self.deadline.is_some() { self.deadline } else { self.scheduled }
     }
 
     /// Nothing pending.
-    pub const NONE: Outcome = Outcome {
+    pub(crate) const NONE: Outcome = Outcome {
         pending: false,
         deadline: RefTime::NONE,
         security_deadline: RefTime::NONE,

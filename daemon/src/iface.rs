@@ -52,7 +52,7 @@ pub enum ReprError {
 impl ReprError {
     /// Short name (event schedule-refused), taken from the D-Bus error name.
     #[must_use]
-    pub fn kind(&self) -> String {
+    pub(crate) fn kind(&self) -> String {
         let name = zbus::DBusError::name(self).to_string();
         name.rsplit('.').next().unwrap_or_default().to_owned()
     }
@@ -68,13 +68,13 @@ macro_rules! properties {
         #[derive(Debug, Clone, PartialEq, Eq)]
         pub struct View {
             $(#[doc = concat!("Property `", $name, "`.")]
-            pub $field: $ty,)*
+            pub(crate) $field: $ty,)*
             /// `None`: empty dictionary (nothing pending).
-            pub release: Option<Synthesis>,
+            pub(crate) release: Option<Synthesis>,
             /// Reminder interval of the application (`UiSettings`).
-            pub reminder_interval: u64,
+            pub(crate) reminder_interval: u64,
             /// Product name shown before versions (`UiSettings`).
-            pub product_name: String,
+            pub(crate) product_name: String,
         }
 
         impl Default for View {
@@ -259,7 +259,7 @@ pub struct Iface {
 ///
 /// Never with the values the daemon builds (no file descriptor).
 #[must_use]
-pub fn dict(pairs: Vec<(&str, Variant<'_>)>) -> HashMap<String, OwnedVariant> {
+pub(crate) fn dict(pairs: Vec<(&str, Variant<'_>)>) -> HashMap<String, OwnedVariant> {
     pairs
         .into_iter()
         .map(|(k, v)| (k.to_owned(), OwnedVariant::try_from(v).expect("value without file descriptor")))
@@ -284,7 +284,7 @@ impl Iface {
 
 /// Notes as `a{sv}` dictionaries: title, description, category, url (empty when absent).
 #[must_use]
-pub fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
+pub(crate) fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
     notes
         .iter()
         .map(|n| {
@@ -300,7 +300,7 @@ pub fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
 
 /// History as `a{sv}` dictionaries (time, id, version, notes and items, reason).
 #[must_use]
-pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVariant>> {
+pub(crate) fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVariant>> {
     entries
         .iter()
         .map(|e| {
@@ -330,11 +330,13 @@ pub async fn emit_changed(view: &View, emitter: &SignalEmitter<'_>, names: &[&st
 /// Snapshot of the published interface: `data/fr.giubai.Reprise1.xml`, contract with the
 /// application (Python) and the specification. A difference fails the test;
 /// `REPRISE_UPDATE_INTROSPECTION=1 cargo test` rewrites the file after an intended change.
-pub const INTROSPECTION_HEADER: &str = "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n<!-- D-Bus contract of Reprise, checked by the daemon \"introspection\" test. Do not edit by hand. -->\n<node name=\"/fr/giubai/Reprise1\">\n";
+#[cfg(test)]
+const INTROSPECTION_HEADER: &str = "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n<!-- D-Bus contract of Reprise, checked by the daemon \"introspection\" test. Do not edit by hand. -->\n<node name=\"/fr/giubai/Reprise1\">\n";
 
 /// Introspection of the published interface, as in the contract file.
+#[cfg(test)]
 #[must_use]
-pub fn introspection_xml(iface: &Iface) -> String {
+fn introspection_xml(iface: &Iface) -> String {
     use zbus::object_server::Interface;
     let mut out = String::from(INTROSPECTION_HEADER);
     iface.introspect_to_writer(&mut out, 1);

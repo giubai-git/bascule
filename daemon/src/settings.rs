@@ -12,7 +12,7 @@ pub const CONFIG_PATH: &str = "/etc/reprise/config.json";
 /// Boot loader of the computer (kernel and initrd read from the image or from the entry).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum BootLoader {
+pub(crate) enum BootLoader {
     /// Unified image read by the lanzaboote stub.
     Lanzaboote,
     /// Type 1 entry of systemd-boot.
@@ -22,7 +22,7 @@ pub enum BootLoader {
 /// TPM check before a restart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum TpmCheck {
+pub(crate) enum TpmCheck {
     /// pcrlock policy up to date for the target (lanzaboote only).
     Pcrlock,
     /// No TPM check.
@@ -39,7 +39,7 @@ macro_rules! settings {
         /// Effective settings, each value checked again (defense in depth).
         #[derive(Debug, Clone, PartialEq, Eq)]
         pub struct Settings {
-            $($(#[doc = concat!("Key `", $section, ".", $key, "`.")] $(#[$doc])* pub $field: $ty,)*)*
+            $($(#[doc = concat!("Key `", $section, ".", $key, "`.")] $(#[$doc])* pub(crate) $field: $ty,)*)*
         }
 
         impl Default for Settings {
@@ -165,7 +165,7 @@ fn url_prefixes(v: &Value) -> Option<Vec<String>> {
 impl Settings {
     /// TPM policy checked before a restart (lanzaboote with pcrlock).
     #[must_use]
-    pub fn pcrlock_check(&self) -> bool {
+    pub(crate) fn pcrlock_check(&self) -> bool {
         self.boot_loader == BootLoader::Lanzaboote && self.tpm_check == TpmCheck::Pcrlock
     }
 }

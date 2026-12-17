@@ -705,9 +705,14 @@ daemon/                (Rust)
     journal.rs       events (enum Event, built-in catalog), native journal protocol, sd_notify
     system.rs        clocks, bootctl, zbus proxies (logind, polkit, hostnamed, timedated, systemd), SysApi trait
     iface.rs         fr.giubai.Reprise1 interface (zbus), published view, named errors
-    daemon.rs        passes, reconciliation, night, wake-up, D-Bus actions, sleep and resume
+    daemon.rs        state of the daemon, clocks, start, passes, D-Bus view, files
+    daemon/
+      schedule.rs    logind schedule: check before the time, reconciliation, start of a restart
+      night.rs       night restart, desktop wake-up
+      actions.rs     D-Bus actions (rate limit, polkit, schedule, extension, reboot-soon)
+      power.rs       previous boot (confirmed shutdown), sleep and resume
+      tests.rs       daemon with a fake system (SysApi)
     guard.rs         delay inhibitors: cancel before sleep, confirmation at shutdown (next to the loop)
-    daemon_tests.rs  daemon with a fake system (SysApi)
     bin/reprised.rs     loop and guard (tokio, one thread), watchdog from the loop
     bin/reprisectl.rs   support tool (§3.11), English and French output
   tests/policy.rs    tables and properties (proptest), Paris time zone
@@ -723,7 +728,7 @@ tests/                 application (pytest, translations included), daemon integ
 ```
 Tooling: `flake.nix` and `flake.lock` (locked nixpkgs, `nix develop`), `daemon/deny.toml` (cargo deny), `daemon/about.toml` and `daemon/about.hbs` (cargo about: `THIRD-PARTY-LICENSES`, checked by the CI against `Cargo.lock`), `daemon/rustfmt.toml`, `daemon/clippy.toml`, `.github/` (CI, Dependabot), `SECURITY.md`, `CONTRIBUTING.md` (development, translations, screenshots, publishing), `README.md` and its French translation `README.fr.md`, with screenshots made by `docs/screenshots/capture.py` (the application against a fake daemon, at a fixed date).
 
-Size (12/14): daemon about 4,400 lines of Rust, built-in tests included (of which about 470 in `daemon_tests.rs` and `tests/policy.rs`), application about 1,400 lines of Python, Nix module about 520. Daemon memory: about 8 MB (32 MB for the Python version). No line of JavaScript outside polkit rules.
+Size (12/14): daemon about 4,400 lines of Rust, built-in tests included (of which about 770 in `daemon/tests.rs` and `tests/policy.rs`), application about 1,400 lines of Python, Nix module about 520. Daemon memory: about 8 MB (32 MB for the Python version). No line of JavaScript outside polkit rules.
 
 ## 8. Tests
 

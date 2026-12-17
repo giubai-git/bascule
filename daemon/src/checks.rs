@@ -7,16 +7,16 @@ use crate::settings::{BootLoader, Settings};
 
 /// Result of the bootability check of the target.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BootCheck {
+pub(crate) struct BootCheck {
     /// The target can boot.
-    pub ok: bool,
+    pub(crate) ok: bool,
     /// Why it cannot (empty when it can), as logged in `boot-check-failed`.
-    pub reason: String,
+    pub(crate) reason: String,
 }
 
 /// State of the check published on D-Bus (`BootCheck` property).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckState {
+pub(crate) enum CheckState {
     /// Nothing pending.
     Unknown,
     /// The target can boot.
@@ -30,7 +30,7 @@ pub enum CheckState {
 impl CheckState {
     /// Value of the `BootCheck` property.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             CheckState::Unknown => "unknown",
             CheckState::Ok => "ok",
@@ -43,11 +43,11 @@ impl CheckState {
 impl BootCheck {
     /// Check passed.
     #[must_use]
-    pub fn ok() -> Self {
+    pub(crate) fn ok() -> Self {
         BootCheck { ok: true, reason: String::new() }
     }
     /// Check failed for `reason`.
-    pub fn failed(reason: impl Into<String>) -> Self {
+    pub(crate) fn failed(reason: impl Into<String>) -> Self {
         BootCheck { ok: false, reason: reason.into() }
     }
 }
@@ -58,7 +58,7 @@ impl BootCheck {
 /// ESP. Only `/etc/group` is read (no NSS enumeration); the check does not apply if the
 /// daemon group is not listed there with this GID (tests, other installation).
 #[must_use]
-pub fn gid_shared(gid: u32, name: &str, group_file: &str) -> Vec<String> {
+pub(crate) fn gid_shared(gid: u32, name: &str, group_file: &str) -> Vec<String> {
     let Ok(text) = std::fs::read(group_file) else {
         return Vec::new();
     };
@@ -87,7 +87,7 @@ fn mtime(path: &str) -> Option<std::time::SystemTime> {
 /// Kernel and initrd read from the image (lanzaboote) or from the type 1 entry (systemd-boot).
 /// `unit_result`: result of the last run of the unit that computes the pcrlock policy.
 #[must_use]
-pub fn boot_check(target: &BootTarget, s: &Settings, unit_result: &str) -> BootCheck {
+pub(crate) fn boot_check(target: &BootTarget, s: &Settings, unit_result: &str) -> BootCheck {
     if target.image.is_empty() || !Path::new(&target.image).is_file() {
         return BootCheck::failed("image");
     }

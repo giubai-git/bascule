@@ -1,0 +1,186 @@
+//! D-Bus actions: rate limit, polkit, schedule, cancel, extension and restart asked by the support.
+
+use std::time::Instant;
+
+use super::{ACTION_MANAGE, ACTION_SCHEDULE, Daemon, RATE_LIMIT, REASON_RE, REBOOT_SOON_INTERVAL};
+use crate::iface::ReprError;
+use crate::journal::Event;
+use crate::system::{self, SysApi};
+use crate::time::{RealTime, RefTime};
+
+impl<S: SysApi> Daemon<S> {
+    // ------------------------------------------------------------ D-Bus actions
+
+    pub(super) fn rate(&mut self, uid: u32) -> Result<(), ReprError> {
+        let t = Instant::now();
+        let old = |f: &Instant| t.duration_since(*f).as_secs() > 60;
+        self.calls.retain(|_, q| q.back().is_some_and(|f| !old(f))); // UIDs without recent calls
+        let q = self.calls.entry(uid).or_default();
+        while q.front().is_some_and(old) {
+            q.pop_front();
+        }
+        if q.len() >= RATE_LIMIT {
+            return Err(ReprError::TooManyRequests("Too many requests: try again in a minute.".into()));
+        }
+        q.push_back(t);
+        Ok(())
+    }
+
+    fn refuse(uid: u32, e: ReprError) -> ReprError {
+        journal!(Event::ScheduleRefused, uid = uid, reason = e.kind());
+        e
+    }
+
+    /// UID of the caller, within the rate limit.
+    async fn caller(&mut self, sender: &str) -> Result<u32, ReprError> {
+        let uid =
+            self.sys.caller_uid(sender).await.map_err(|e| ReprError::ZBus(zbus::Error::Failure(e.to_string())))?;
+        self.rate(uid)?;
+        Ok(uid)
+    }
+
+    /// Schedule and Cancel: rate, setting, polkit, no other open session.
+    async fn common_checks(&mut self, sender: &str) -> Result<u32, ReprError> {
+        let uid = self.caller(sender).await?;
+        if !self.settings.allow_user_schedule {
+            return Err(Self::refuse(uid, ReprError::Disabled("Scheduling is disabled on this computer.".into())));
+        }
+        if !self.sys.authorized(sender, ACTION_SCHEDULE).await {
+            return Err(Self::refuse(
+                uid,
+                ReprError::NotAuthorized("Scheduling is reserved for the active local session.".into()),
+            ));
+        }
+        // logind unavailable: refused (the rule must not open on an error)
+        let others =
+            self.sys.sessions().await.map_or(true, |l| l.iter().any(|s| system::interactive(&s.class) && s.uid != uid));
+        if others {
+            return Err(Self::refuse(
+                uid,
+                ReprError::OtherSessions("Another session is open on this computer.".into()),
+            ));
+        }
+        Ok(uid)
+    }
+
+    /// Schedule asked by the user of the active local session (real time).
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `schedule-refused`).
+    pub async fn schedule(&mut self, sender: &str, when_real: u64) -> Result<(), ReprError> {
+        let uid = self.common_checks(sender).await?;
+        if !self.view.pending {
+            return Err(Self::refuse(uid, ReprError::NothingPending("No pending update.".into())));
+        }
+        let (low, high) = self.view.schedule_window;
+        let out_of_window = || ReprError::OutOfWindow("Time outside the allowed range.".into());
+        if low == 0 || when_real < low || when_real > high {
+            return Err(Self::refuse(uid, out_of_window()));
+        }
+        let Some(scheduled) = RealTime::from_dbus(when_real).and_then(|t| self.to_ref(t)) else {
+            return Err(Self::refuse(uid, out_of_window()));
+        };
+        self.state.boot.scheduled = scheduled;
+        self.state.boot.urgent_for = RefTime::NONE;
+        journal!(Event::Scheduled, uid = uid, at = when_real);
+        Ok(())
+    }
+
+    /// Cancel of the user schedule.
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `schedule-refused`).
+    pub async fn cancel_schedule(&mut self, sender: &str) -> Result<(), ReprError> {
+        let uid = self.common_checks(sender).await?;
+        if self.state.boot.scheduled.is_some() {
+            self.state.boot.scheduled = RefTime::NONE;
+            journal!(Event::ScheduleCancelled, uid = uid);
+        }
+        Ok(())
+    }
+
+    /// Refused support action (event support-refused): action and error name only, never the
+    /// reason given (it may be free text when it is refused).
+    fn support_refused(uid: u32, action: &str, e: ReprError) -> ReprError {
+        journal!(Event::SupportRefused, uid = uid, action = action, reason = e.kind());
+        e
+    }
+
+    /// Support group (polkit) and reason given as a ticket number.
+    async fn support_checks(&self, sender: &str, reason: &str) -> Result<(), ReprError> {
+        if !self.sys.authorized(sender, ACTION_MANAGE).await {
+            return Err(ReprError::NotAuthorized("Action reserved for the support group.".into()));
+        }
+        // Ticket number only (ASCII, no free text): nothing personal or misleading reaches the journal
+        if !REASON_RE.is_match(reason) {
+            return Err(ReprError::InvalidReason("Expected reason: ticket number (e.g. INC-123456).".into()));
+        }
+        Ok(())
+    }
+
+    /// Extension of the deadline (support); a refusal is logged with the caller's UID.
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `support-refused`).
+    pub async fn extend(&mut self, sender: &str, until_real: u64, reason: &str) -> Result<(), ReprError> {
+        let uid = self.caller(sender).await?;
+        let result = self.extend_as(uid, sender, until_real, reason).await;
+        result.map_err(|e| Self::support_refused(uid, "extend", e))
+    }
+
+    async fn extend_as(&mut self, uid: u32, sender: &str, until_real: u64, reason: &str) -> Result<(), ReprError> {
+        self.support_checks(sender, reason).await?;
+        let r = self.result;
+        if !r.pending || r.security_deadline.is_none() {
+            return Err(ReprError::NothingPending("No current deadline.".into()));
+        }
+        let until = RealTime::from_dbus(until_real).and_then(|t| self.to_ref(t)).unwrap_or(RefTime::NONE);
+        if until <= r.deadline {
+            return Err(ReprError::OutOfWindow(
+                "The date must be after the current deadline (to bring it forward: reboot-soon).".into(),
+            ));
+        }
+        if self.state.boot.extended_deadline == r.security_deadline {
+            return Err(ReprError::AlreadyExtended("An extension was already granted for this deadline.".into()));
+        }
+        let b = &mut self.state.boot;
+        b.extended_until = until.min(r.security_deadline + self.settings.max_extension);
+        b.extended_deadline = r.security_deadline;
+        let at = self.to_real(self.state.boot.extended_until);
+        journal!(Event::Extended, uid = uid, until = at, reason = reason);
+        Ok(())
+    }
+
+    /// Restart within the notice delay (support); a refusal is logged with the caller's UID.
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `support-refused`).
+    pub async fn reboot_soon(&mut self, sender: &str, reason: &str) -> Result<(), ReprError> {
+        let uid = self.caller(sender).await?;
+        let result = self.reboot_soon_as(uid, sender, reason).await;
+        result.map_err(|e| Self::support_refused(uid, "reboot-soon", e))
+    }
+
+    async fn reboot_soon_as(&mut self, uid: u32, sender: &str, reason: &str) -> Result<(), ReprError> {
+        self.support_checks(sender, reason).await?;
+        let now = self.now();
+        if !self.result.pending {
+            return Err(ReprError::NothingPending("No pending update.".into()));
+        }
+        let b = &mut self.state.boot;
+        if b.reboot_soon_at.is_some() && now - b.reboot_soon_at < REBOOT_SOON_INTERVAL {
+            return Err(ReprError::TooManyRequests("reboot-soon: at most once per hour.".into()));
+        }
+        b.reboot_soon_at = now;
+        b.soon_at = now + self.settings.warning_delay;
+        b.overridden_for = RefTime::NONE;
+        self.state.suspended_target.clear(); // lifts a target-boot-failed suspension
+        let at = self.to_real(self.state.boot.soon_at);
+        journal!(Event::RebootSoon, uid = uid, at = at, reason = reason);
+        Ok(())
+    }
+}
