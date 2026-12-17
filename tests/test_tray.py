@@ -5,6 +5,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from collections.abc import Callable
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -13,58 +14,41 @@ import pytest
 from reprise.app import tray
 from reprise.common.contract import Snapshot
 
-TZ = ZoneInfo("Europe/Paris")
-NOW = 1_797_000_000
 
-
-def s(**kw: object) -> Snapshot:
-    base = {
-        "Pending": True,
-        "Phase": "normal",
-        "RebootAt": NOW + 3 * 86400,
-        "Scheduled": 0,
-        "Enforced": True,
-        "ScheduleWindow": (NOW + 900, NOW + 3 * 86400),
-        "BootCheck": "ok",
-    }
-    base.update(kw)
-    return Snapshot.from_properties(base)
-
-
-def test_states() -> None:
-    assert tray.tray_state(Snapshot(), NOW, TZ).status == "Passive"
-    st = tray.tray_state(s(), NOW, TZ)
+def test_states(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) -> None:
+    assert tray.tray_state(Snapshot(), now, tz).status == "Passive"
+    st = tray.tray_state(snapshot(), now, tz)
     assert (st.status, st.icon) == ("Active", tray.ICON_NORMAL)
     assert st.tooltip.startswith("Automatic restart")
-    st = tray.tray_state(s(RebootAt=NOW + 3600), NOW, TZ)
+    st = tray.tray_state(snapshot(RebootAt=now + 3600), now, tz)
     assert (st.status, st.icon) == ("NeedsAttention", tray.ICON_SOON)
-    st = tray.tray_state(s(Phase="urgent", RebootAt=NOW + 840), NOW, TZ)
+    st = tray.tray_state(snapshot(Phase="urgent", RebootAt=now + 840), now, tz)
     assert st.icon == tray.ICON_URGENT
     assert st.tooltip == "Restart in 14 minutes"
-    st = tray.tray_state(s(Phase="suspended", BootCheck="target-boot-failed", RebootAt=0), NOW, TZ)
+    st = tray.tray_state(snapshot(Phase="suspended", BootCheck="target-boot-failed", RebootAt=0), now, tz)
     assert st.icon == tray.ICON_PAUSED
     assert all(i.action != "app.restart" for i in st.items)
     assert all(i.action != "app.schedule" for i in st.items)
-    st = tray.tray_state(s(Phase="suspended", BootCheck="failed", RebootAt=0), NOW, TZ)
+    st = tray.tray_state(snapshot(Phase="suspended", BootCheck="failed", RebootAt=0), now, tz)
     assert any(i.action == "app.restart" for i in st.items)
-    st = tray.tray_state(s(ScheduleWindow=(0, 0)), NOW, TZ)
+    st = tray.tray_state(snapshot(ScheduleWindow=(0, 0)), now, tz)
     assert all(i.action != "app.schedule" for i in st.items)
-    assert tray.tray_state(s(Enforced=False), NOW, TZ).tooltip.startswith("Restart recommended")
+    assert tray.tray_state(snapshot(Enforced=False), now, tz).tooltip.startswith("Restart recommended")
 
 
-def test_state_icons() -> None:
+def test_state_icons(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) -> None:
     """One icon per state, shared by the status icon and the window; every icon file exists."""
     icon = tray.state_icon
-    assert icon(Snapshot(), NOW) == tray.ICON_UP_TO_DATE
-    assert icon(s(), NOW) == tray.ICON_NORMAL
-    assert icon(s(Scheduled=NOW + 7200), NOW) == tray.ICON_SCHEDULED
-    st = tray.tray_state(s(Scheduled=NOW + 2 * 86400), NOW, TZ)
+    assert icon(Snapshot(), now) == tray.ICON_UP_TO_DATE
+    assert icon(snapshot(), now) == tray.ICON_NORMAL
+    assert icon(snapshot(Scheduled=now + 7200), now) == tray.ICON_SCHEDULED
+    st = tray.tray_state(snapshot(Scheduled=now + 2 * 86400), now, tz)
     assert (st.status, st.icon) == ("Active", tray.ICON_SCHEDULED)
     # Less than 24 h, or grace period: the dot wins over the clock
-    assert icon(s(Scheduled=NOW + 3600, RebootAt=NOW + 3600), NOW) == tray.ICON_SOON
-    assert icon(s(GraceGranted=True), NOW) == tray.ICON_SOON
-    assert icon(s(Phase="urgent", RebootAt=NOW + 600, Scheduled=NOW + 600), NOW) == tray.ICON_URGENT
-    assert icon(s(Phase="suspended", RebootAt=0), NOW) == tray.ICON_PAUSED
+    assert icon(snapshot(Scheduled=now + 3600, RebootAt=now + 3600), now) == tray.ICON_SOON
+    assert icon(snapshot(GraceGranted=True), now) == tray.ICON_SOON
+    assert icon(snapshot(Phase="urgent", RebootAt=now + 600, Scheduled=now + 600), now) == tray.ICON_URGENT
+    assert icon(snapshot(Phase="suspended", RebootAt=0), now) == tray.ICON_PAUSED
     data = Path(__file__).resolve().parent.parent / "data"
     for name in (
         tray.ICON_UP_TO_DATE,

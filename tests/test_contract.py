@@ -3,6 +3,8 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
+
 from reprise.common import contract
 
 XML = Path(__file__).resolve().parent.parent / "data" / "fr.giubai.Reprise1.xml"
@@ -36,7 +38,7 @@ def test_methods() -> None:
 def test_snapshot_from_properties() -> None:
     # Daemon absent or nothing published: the daemon's values when nothing is pending
     assert contract.Snapshot.from_properties({}) == contract.Snapshot()
-    assert contract.Snapshot().phase == contract.PHASE_NONE
+    assert contract.Snapshot().phase == contract.Phase.NONE
     assert contract.Snapshot().enforced
     s = contract.Snapshot.from_properties(
         {
@@ -53,9 +55,31 @@ def test_snapshot_from_properties() -> None:
             "UiSettings": {"reminder-interval": 1800, "product-name": "MonOS"},
         }
     )
-    assert (s.pending, s.phase, s.reboot_at, s.active_hours, s.can_schedule) == (True, "urgent", 100, (8, 18), True)
+    assert (s.pending, s.phase, s.reboot_at, s.active_hours, s.can_schedule) == (
+        True,
+        contract.Phase.URGENT,
+        100,
+        (8, 18),
+        True,
+    )
     assert (s.release.version, s.release.security, s.release.details_url) == ("2026.12.12", True, "https://x/")
     assert [n["title"] for n in s.release.notes] == ["A"]
     assert (s.enforced, s.reminder_interval, s.product_name) == (False, 1800, "MonOS")
     # A reminder interval of 0 (daemon of an earlier version) keeps the default
     assert contract.Snapshot.from_properties({"UiSettings": {"reminder-interval": 0}}).reminder_interval == 3600
+
+
+def test_unknown_values_from_a_newer_daemon(caplog: pytest.LogCaptureFixture) -> None:
+    # A phase added later still means a pending restart; an unknown check state is "unknown"
+    s = contract.Snapshot.from_properties({"Pending": True, "Phase": "paused", "BootCheck": "pending"})
+    assert (s.phase, s.boot_check) == (contract.Phase.NORMAL, contract.BootCheck.UNKNOWN)
+    assert "unknown Phase value 'paused'" in caplog.text
+
+
+def test_values_match_the_daemon() -> None:
+    # Texts published by the daemon (Phase::as_str, CheckState::as_str in daemon/src)
+    root = Path(__file__).resolve().parent.parent / "daemon" / "src"
+    daemon = (root / "policy.rs").read_text() + (root / "checks.rs").read_text()
+    for kind in (contract.Phase, contract.BootCheck):
+        for member in kind:
+            assert f'=> "{member.value}"' in daemon, f"{kind.__name__}.{member.name}"

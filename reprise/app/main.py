@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import contextlib
+import logging
 import os
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import gi
 
@@ -16,17 +16,19 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from ..common import text  # noqa: E402
-from ..common.contract import PHASE_URGENT, Snapshot  # noqa: E402
+from ..common.contract import Phase, Snapshot  # noqa: E402
 from ..common.i18n import _  # noqa: E402
 from . import notify, session  # noqa: E402
 from .client import Client  # noqa: E402
 
-APP_ID = "fr.giubai.Reprise"
-STATE_FILE = Path(GLib.get_user_state_dir()) / "reprise" / "last-version"
-PRIORITIES = {
-    "normal": Gio.NotificationPriority.NORMAL,
-    "high": Gio.NotificationPriority.HIGH,
-    "urgent": Gio.NotificationPriority.URGENT,
+log = logging.getLogger(__name__)
+
+APP_ID: Final = "fr.giubai.Reprise"
+STATE_FILE: Final = Path(GLib.get_user_state_dir()) / "reprise" / "last-version"
+PRIORITIES: Final = {
+    notify.Priority.NORMAL: Gio.NotificationPriority.NORMAL,
+    notify.Priority.HIGH: Gio.NotificationPriority.HIGH,
+    notify.Priority.URGENT: Gio.NotificationPriority.URGENT,
 }
 
 
@@ -71,16 +73,18 @@ class App(Adw.Application):
             return
         try:
             self.client = Client(self._on_change)
-        except GLib.Error:
-            self.client = None  # system bus unavailable: nothing to show, the application ends
+        except GLib.Error as e:
+            log.warning("system bus unavailable, nothing to show: %s", e.message)
+            self.client = None  # the application ends
             return
         self.hold()  # keeps running without a window (session service)
         try:
             from .tray import Tray
 
             self.tray = Tray(self._tray_action, os.environ.get("REPRISE_ICON_PATH", ""))
-        except GLib.Error:
-            self.tray = None  # session bus unavailable: notifications only
+        except GLib.Error as e:
+            log.info("no status icon (session bus unavailable), notifications only: %s", e.message)
+            self.tray = None
         self._on_change()
         self._announce_up_to_date()
 
@@ -126,13 +130,13 @@ class App(Adw.Application):
         from .tray import tray_state
 
         self.tray.update(tray_state(self.snapshot, int(time.time()), self.tz))
-        urgent = self.snapshot.phase == PHASE_URGENT
+        urgent = self.snapshot.phase == Phase.URGENT
         if urgent and not self.tray_timer:
             self.tray_timer = GLib.timeout_add_seconds(60, self._tray_tick)  # "in N min" tooltip
         return False
 
     def _tray_tick(self) -> bool:
-        if self.snapshot.phase != PHASE_URGENT:
+        if self.snapshot.phase != Phase.URGENT:
             self.tray_timer = 0
             return False
         self._update_tray()
@@ -182,15 +186,20 @@ class App(Adw.Application):
                 self.window.refresh(self.snapshot, self.tz, self.booted_version)
         try:
             last: str | None = STATE_FILE.read_text().strip()
-        except OSError:
+        except FileNotFoundError:
+            last = None
+        except OSError as e:
+            log.warning("cannot read %s: %s", STATE_FILE, e)
             last = None
         notice, record = notify.up_to_date(entries, last)
         if notice is not None:
             self._send(notice)
         if record is not None:
-            with contextlib.suppress(OSError):
+            try:
                 STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
                 STATE_FILE.write_text(record + "\n")
+            except OSError as e:
+                log.warning("cannot write %s: %s", STATE_FILE, e)
 
     # ------------------------------------------------------------ actions
 
@@ -199,6 +208,7 @@ class App(Adw.Application):
             try:
                 bus.call_finish(res)
             except GLib.Error as e:
+                log.warning("restart refused by the session manager: %s", e.message)
                 self.window_toast(_("Restart failed: {error}").format(error=e.message))
 
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -239,6 +249,8 @@ class App(Adw.Application):
 
 def main() -> int:
     """Run the application (entry point of `reprise`)."""
+    # Messages go to standard error, hence to the journal of the user session
+    logging.basicConfig(level=os.environ.get("REPRISE_LOG_LEVEL", "WARNING").upper(), format="%(name)s: %(message)s")
     GLib.set_application_name(text.app_title())
     return int(App().run(sys.argv))
 

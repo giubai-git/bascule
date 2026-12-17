@@ -10,28 +10,28 @@ import contextlib
 import datetime as dt
 import os
 from dataclasses import dataclass
-from typing import Callable, NamedTuple
+from typing import Callable, Final, NamedTuple
 
 from gi.repository import Gio, GLib
 
 from ..common import text
-from ..common.contract import CLOSE, PHASE_NONE, PHASE_SUSPENDED, PHASE_URGENT, TARGET_BOOT_FAILED, Snapshot
+from ..common.contract import CLOSE, BootCheck, Phase, Snapshot
 from ..common.i18n import _
 
-WATCHER = "org.kde.StatusNotifierWatcher"
-ITEM_PATH = "/StatusNotifierItem"
-MENU_PATH = "/MenuBar"
+WATCHER: Final = "org.kde.StatusNotifierWatcher"
+ITEM_PATH: Final = "/StatusNotifierItem"
+MENU_PATH: Final = "/MenuBar"
 
 # State icons (data/): restart arrow, and a badge whose shape, not only its color, tells the
 # state (star, check, clock, dot, triangle, pause), colored by the theme palette
-ICON_UP_TO_DATE = "fr.giubai.Reprise-uptodate-symbolic"
-ICON_NORMAL = "fr.giubai.Reprise-symbolic"
-ICON_SCHEDULED = "fr.giubai.Reprise-scheduled-symbolic"
-ICON_SOON = "fr.giubai.Reprise-soon-symbolic"
-ICON_URGENT = "fr.giubai.Reprise-urgent-symbolic"
-ICON_PAUSED = "fr.giubai.Reprise-paused-symbolic"
+ICON_UP_TO_DATE: Final = "fr.giubai.Reprise-uptodate-symbolic"
+ICON_NORMAL: Final = "fr.giubai.Reprise-symbolic"
+ICON_SCHEDULED: Final = "fr.giubai.Reprise-scheduled-symbolic"
+ICON_SOON: Final = "fr.giubai.Reprise-soon-symbolic"
+ICON_URGENT: Final = "fr.giubai.Reprise-urgent-symbolic"
+ICON_PAUSED: Final = "fr.giubai.Reprise-paused-symbolic"
 
-SNI_XML = """
+SNI_XML: Final = """
 <node>
   <interface name="org.kde.StatusNotifierItem">
     <property name="Category" type="s" access="read"/>
@@ -58,7 +58,7 @@ SNI_XML = """
 </node>
 """
 
-MENU_XML = """
+MENU_XML: Final = """
 <node>
   <interface name="com.canonical.dbusmenu">
     <property name="Version" type="u" access="read"/>
@@ -123,7 +123,7 @@ class MenuItem(NamedTuple):
     enabled: bool = False
 
 
-SEPARATOR = MenuItem(2, "-")
+SEPARATOR: Final = MenuItem(2, "-")
 
 
 @dataclass(frozen=True)
@@ -137,16 +137,16 @@ class TrayState:
 
 
 def _nothing_pending(s: Snapshot) -> bool:
-    return not s.pending or s.phase == PHASE_NONE
+    return not s.pending or s.phase == Phase.NONE
 
 
 def state_icon(s: Snapshot, now: int) -> str:
     """Icon of the update state, for the status icon and the window (pure, testable)."""
     if _nothing_pending(s):
         return ICON_UP_TO_DATE
-    if s.phase == PHASE_SUSPENDED:
+    if s.phase == Phase.SUSPENDED:
         return ICON_PAUSED
-    if s.phase == PHASE_URGENT and s.reboot_at:
+    if s.phase == Phase.URGENT and s.reboot_at:
         return ICON_URGENT
     if s.grace_granted or (s.reboot_at and s.reboot_at - now < CLOSE):
         return ICON_SOON
@@ -173,10 +173,10 @@ def tray_state(s: Snapshot, now: int, tz: dt.tzinfo) -> TrayState:
         return TrayState("Passive", ICON_NORMAL, "", ())
     restart = MenuItem(3, _("Restart now"), "app.restart", True)
     open_item = MenuItem(5, _("Open Updates"), "app.show", True)
-    if s.phase == PHASE_SUSPENDED:
+    if s.phase == Phase.SUSPENDED:
         paused = _("Update suspended")
         items = [MenuItem(1, paused), SEPARATOR]
-        if s.boot_check != TARGET_BOOT_FAILED:
+        if s.boot_check != BootCheck.TARGET_BOOT_FAILED:
             items.append(restart)
         return TrayState("Active", ICON_PAUSED, paused, (*items, open_item))
     icon = state_icon(s, now)

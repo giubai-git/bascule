@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any, Callable
 
@@ -9,6 +10,8 @@ from gi.repository import Gio, GLib
 
 from reprise.common import text
 from reprise.common.contract import ERROR_PREFIX, IFACE, NAME, PATH, PROPERTIES, Snapshot
+
+log = logging.getLogger(__name__)
 
 
 def _bus_type() -> Gio.BusType:
@@ -45,6 +48,7 @@ class Client:
                 proxy.call_finish(res)
                 done("")
             except GLib.Error as e:
+                log.info("%s refused: %s", method, e.message)
                 # Named daemon error: message in the session language; otherwise the raw message
                 remote = Gio.DBusError.get_remote_error(e) or ""
                 raw = e.message.split(": ", 2)[-1] if remote else e.message
@@ -70,7 +74,8 @@ class Client:
         def finish(proxy: Gio.DBusProxy, res: Gio.AsyncResult) -> None:
             try:
                 entries = [dict(e) for e in proxy.call_finish(res).unpack()[0]]
-            except GLib.Error:
+            except GLib.Error as e:
+                log.warning("history unavailable: %s", e.message)
                 entries = []
             done(entries)
 

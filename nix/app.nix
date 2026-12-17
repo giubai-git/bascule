@@ -30,6 +30,9 @@ python3Packages.buildPythonApplication {
       # Error names of the daemon, checked against the translations (tests/test_errors.py)
       ../daemon/src/iface.rs
       ../daemon/src/bin/reprisectl.rs
+      # Phase and check state values of the daemon, checked against the application (tests/test_contract.py)
+      ../daemon/src/policy.rs
+      ../daemon/src/checks.rs
       ../po
       # Every Python test: a new test file is run without being listed here
       (lib.fileset.fileFilter (f: f.hasExt "py") ../tests)

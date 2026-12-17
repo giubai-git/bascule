@@ -1,16 +1,22 @@
-"""Common test setup: texts in English (source strings), whatever the machine locale."""
+"""Common test setup.
+
+Texts in English (source strings), whatever the machine locale; a fixed time, time zone and
+daemon state for the decisions of the application.
+"""
 
 from __future__ import annotations
 
 import ast
 import os
 import struct
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from reprise.common import i18n
+from reprise.common.contract import Snapshot
 
 PO_DIR = Path(__file__).resolve().parent.parent / "po"
 
@@ -80,3 +86,37 @@ def english() -> Iterator[None]:
     i18n.use(["en"], localedir=os.devnull)
     yield
     i18n.use(["en"], localedir=os.devnull)
+
+
+@pytest.fixture
+def now() -> int:
+    """Fixed time of the decision tests (December 2026)."""
+    return 1_797_000_000
+
+
+@pytest.fixture
+def tz() -> ZoneInfo:
+    """Time zone of the decision tests (with daylight saving time)."""
+    return ZoneInfo("Europe/Paris")
+
+
+@pytest.fixture
+def snapshot(now: int) -> Callable[..., Snapshot]:
+    """Daemon state with an update pending (restart in 3 days); keyword arguments replace properties."""
+
+    def make(**properties: object) -> Snapshot:
+        base: dict[str, object] = {
+            "Pending": True,
+            "Phase": "normal",
+            "RebootAt": now + 3 * 86400,
+            "Scheduled": 0,
+            "Enforced": True,
+            "Release": {"version": "2026.12.12", "notes": ["A"], "announce": True, "security": False, "detailsUrl": ""},
+            "ScheduleWindow": (now + 900, now + 3 * 86400),
+            "UiSettings": {"reminder-interval": 3600},
+            "BootCheck": "ok",
+            "GraceGranted": False,
+        }
+        return Snapshot.from_properties(base | properties)
+
+    return make
