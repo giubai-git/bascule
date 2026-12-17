@@ -12,10 +12,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..common import text
+from ..common.contract import CLOSE, PHASE_SUSPENDED, PHASE_URGENT, TARGET_BOOT_FAILED, Snapshot
 from ..common.i18n import _
 
 EARLY_INTERVAL = 4 * 3600  # reminders before the last 24 h
-CLOSE = 24 * 3600  # switch to frequent reminders
 LAST_MINUTE = 60
 
 IDS = ("reboot-reminder", "reboot-scheduled", "reboot-grace", "reboot-urgent", "reboot-suspended", "up-to-date")
@@ -51,22 +51,22 @@ class Plan:
     wake_at: int = 0
 
 
-def _buttons(s: dict[str, Any], restart: bool = True, schedule: bool = True) -> tuple[tuple[str, str], ...]:
+def _buttons(s: Snapshot, restart: bool = True, schedule: bool = True) -> tuple[tuple[str, str], ...]:
     out = []
     if restart:
         out.append((_("Restart"), "app.restart"))
-    if schedule and tuple(s.get("ScheduleWindow", (0, 0))) != (0, 0):
+    if schedule and s.can_schedule:
         out.append((_("Schedule"), "app.schedule"))
-    if s.get("Release", {}).get("detailsUrl"):
+    if s.release.details_url:
         out.append((_("Learn more"), "app.details"))
     return tuple(out)
 
 
-def _title(s: dict[str, Any]) -> str:
-    return text.title_security() if s.get("Release", {}).get("security") else text.title_pending()
+def _title(s: Snapshot) -> str:
+    return text.title_security() if s.release.security else text.title_pending()
 
 
-def _urgent(s: dict[str, Any], seconds: int) -> Notice:
+def _urgent(s: Snapshot, seconds: int) -> Notice:
     return Notice(
         "reboot-urgent",
         _title(s),
@@ -76,95 +76,97 @@ def _urgent(s: dict[str, Any], seconds: int) -> Notice:
     )
 
 
-def plan(s: dict[str, Any], mem: Memory, now: int, tz: dt.tzinfo) -> Plan:
+def plan(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo) -> Plan:
     p = Plan()
-    if not s.get("Pending"):
+    if not s.pending:
         p.withdraw += [*REBOOT_IDS, "reboot-suspended"]
         mem.__init__()  # type: ignore[misc]
         return p
     _plan_pending(s, mem, now, tz, p)
-    mem.known_pending, mem.known_version = True, str(s.get("Release", {}).get("version", ""))
+    mem.known_pending, mem.known_version = True, s.release.version
     return p
 
 
-def _plan_pending(s: dict[str, Any], mem: Memory, now: int, tz: dt.tzinfo, p: Plan) -> None:
-    phase = str(s.get("Phase", "none"))
-    reboot_at, scheduled = int(s.get("RebootAt", 0)), int(s.get("Scheduled", 0))
-    enforced = bool(s.get("Enforced", True))
-    version = str(s.get("Release", {}).get("version", ""))
-    reminder_interval = int(s.get("UiSettings", {}).get("reminder-interval", 3600) or 3600)
-
-    if phase == "suspended":
-        p.withdraw += REBOOT_IDS
-        if s.get("BootCheck") == "target-boot-failed" and not mem.suspended_sent:
-            p.send.append(Notice("reboot-suspended", text.title_suspended(), text.text_boot_failed(), "normal"))
-        mem.suspended_sent = True
+def _plan_pending(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan) -> None:
+    """Decisions in order: suspension (alone), schedule, then urgent phase or reminders."""
+    if s.phase == PHASE_SUSPENDED:
+        _suspended(s, mem, p)
         return
     mem.suspended_sent = False
+    new_update = not mem.known_pending or (mem.known_version is not None and s.release.version != mem.known_version)
+    _schedule(s, mem, now, tz, p)
+    # Urgent phase: never in observation mode
+    if s.enforced and s.phase == PHASE_URGENT and s.reboot_at:
+        _urgent_phase(s, mem, now, tz, p)
+    else:
+        _reminders(s, mem, now, tz, p, new_update)
 
-    new_update = not mem.known_pending or (mem.known_version is not None and version != mem.known_version)
 
-    # Schedule: confirmed once; new update during a schedule
-    if scheduled and scheduled != mem.scheduled_for:
-        mem.scheduled_for = scheduled
+def _suspended(s: Snapshot, mem: Memory, p: Plan) -> None:
+    """Reminders withdrawn; a single notification when booting into the target failed."""
+    p.withdraw += REBOOT_IDS
+    if s.boot_check == TARGET_BOOT_FAILED and not mem.suspended_sent:
+        p.send.append(Notice("reboot-suspended", text.title_suspended(), text.text_boot_failed(), "normal"))
+    mem.suspended_sent = True
+
+
+def _schedule(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan) -> None:
+    """A schedule is confirmed once."""
+    if s.scheduled and s.scheduled != mem.scheduled_for:
+        mem.scheduled_for = s.scheduled
+        body = text.text_scheduled(s.scheduled, now, tz)
         p.send.append(
-            Notice(
-                "reboot-scheduled",
-                text.title_pending(),
-                text.text_scheduled(scheduled, now, tz),
-                "normal",
-                ((_("Change"), "app.schedule"),),
-            )
+            Notice("reboot-scheduled", text.title_pending(), body, "normal", ((_("Change"), "app.schedule"),))
         )
-    if not scheduled:
+    if not s.scheduled:
         mem.scheduled_for = 0
 
-    # Urgent phase (never in observation mode)
-    if enforced and phase == "urgent" and reboot_at:
-        if mem.urgent_for and reboot_at > mem.urgent_for + 60:
-            p.send.append(Notice("reboot-urgent", text.title_pending(), text.text_postponed(reboot_at, tz), "normal"))
-            mem.urgent_for = reboot_at
-        elif mem.urgent_for != reboot_at:
-            mem.urgent_for = reboot_at
-            p.send.append(_urgent(s, reboot_at - now))
-        if now >= reboot_at - LAST_MINUTE and mem.last_minute_for != reboot_at:
-            mem.last_minute_for = reboot_at
-            p.send.append(_urgent(s, reboot_at - now))
-        elif mem.last_minute_for != reboot_at:
-            p.wake_at = reboot_at - LAST_MINUTE
-        return
 
-    # Progressive reminders
-    if new_update and scheduled and mem.known_pending:
-        body = text.text_new_update_scheduled(scheduled, now, tz)
+def _urgent_phase(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan) -> None:
+    """Urgent notification once per time, again in the last minute; a later time: postponed."""
+    reboot_at = s.reboot_at
+    if mem.urgent_for and reboot_at > mem.urgent_for + 60:
+        p.send.append(Notice("reboot-urgent", text.title_pending(), text.text_postponed(reboot_at, tz), "normal"))
+        mem.urgent_for = reboot_at
+    elif mem.urgent_for != reboot_at:
+        mem.urgent_for = reboot_at
+        p.send.append(_urgent(s, reboot_at - now))
+    if now >= reboot_at - LAST_MINUTE and mem.last_minute_for != reboot_at:
+        mem.last_minute_for = reboot_at
+        p.send.append(_urgent(s, reboot_at - now))
+    elif mem.last_minute_for != reboot_at:
+        p.wake_at = reboot_at - LAST_MINUTE
+
+
+def _reminders(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan, new_update: bool) -> None:
+    """Every 4 h, then every reminder-interval in the last 24 h and during the grace period."""
+    if new_update and s.scheduled and mem.known_pending:
+        body = text.text_new_update_scheduled(s.scheduled, now, tz)
         p.send.append(Notice("reboot-reminder", _title(s), body, "normal", ((_("Show"), "app.show"),)))
         mem.last_reminder = now
-    else:
-        interval = EARLY_INTERVAL if (not reboot_at or reboot_at - now > CLOSE) else reminder_interval
-        if bool(s.get("GraceGranted")):
-            interval = reminder_interval
-        due = new_update or not mem.last_reminder or now >= mem.last_reminder + interval
-        if due and not scheduled:
-            if bool(s.get("GraceGranted")):
-                n = Notice(
-                    "reboot-grace",
-                    text.title_overdue(),
-                    f"{text.text_grace(reboot_at, now, tz)}\n{text.text_shutdown_hint_short()}",
-                    "high",
-                    _buttons(s),
-                )
-            else:
-                body = (
-                    text.text_deadline(reboot_at, now, tz, enforced, False)
-                    if reboot_at
-                    else text.text_restart_to_finish()
-                )
-                body = f"{body}\n{text.text_shutdown_hint_short()}"
-                n = Notice("reboot-reminder", _title(s), body, "high", (*_buttons(s), (_("Later"), "app.later")))
-            p.send.append(n)
-            mem.last_reminder = now
-        # The start of the urgent phase comes with a daemon property change
-        p.wake_at = mem.last_reminder + interval
+        return
+    interval = _interval(s, now)
+    due = new_update or not mem.last_reminder or now >= mem.last_reminder + interval
+    if due and not s.scheduled:
+        p.send.append(_reminder(s, now, tz))
+        mem.last_reminder = now
+    # The start of the urgent phase comes with a daemon property change
+    p.wake_at = mem.last_reminder + interval
+
+
+def _interval(s: Snapshot, now: int) -> int:
+    if s.grace_granted or (s.reboot_at and s.reboot_at - now <= CLOSE):
+        return s.reminder_interval
+    return EARLY_INTERVAL
+
+
+def _reminder(s: Snapshot, now: int, tz: dt.tzinfo) -> Notice:
+    hint = text.text_shutdown_hint_short()
+    if s.grace_granted:
+        body = f"{text.text_grace(s.reboot_at, now, tz)}\n{hint}"
+        return Notice("reboot-grace", text.title_overdue(), body, "high", _buttons(s))
+    main = text.text_deadline(s.reboot_at, now, tz, s.enforced, False) if s.reboot_at else text.text_restart_to_finish()
+    return Notice("reboot-reminder", _title(s), f"{main}\n{hint}", "high", (*_buttons(s), (_("Later"), "app.later")))
 
 
 def up_to_date(entries: list[dict[str, Any]], last_announced: str | None) -> tuple[Notice | None, str | None]:

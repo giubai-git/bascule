@@ -2,6 +2,7 @@ from zoneinfo import ZoneInfo
 
 from reprise.app import notify
 from reprise.common import text
+from reprise.common.contract import Snapshot
 
 TZ = ZoneInfo("Europe/Paris")
 NOW = 1_797_000_000
@@ -21,7 +22,7 @@ def snap(**kw):
         "GraceGranted": False,
     }
     s.update(kw)
-    return s
+    return Snapshot.from_properties(s)
 
 
 def ids(plan):
@@ -31,7 +32,8 @@ def ids(plan):
 def test_new_pending_then_spaced_reminders():
     m = notify.Memory()
     p = notify.plan(snap(), m, NOW, TZ)
-    assert ids(p) == ["reboot-reminder"] and p.send[0].priority == "high"
+    assert ids(p) == ["reboot-reminder"]
+    assert p.send[0].priority == "high"
     assert p.wake_at == NOW + notify.EARLY_INTERVAL
     assert ids(notify.plan(snap(), m, NOW + 600, TZ)) == []
     assert ids(notify.plan(snap(), m, NOW + notify.EARLY_INTERVAL, TZ)) == ["reboot-reminder"]
@@ -48,23 +50,29 @@ def test_urgent_then_last_minute_then_postponed():
     m = notify.Memory()
     s = snap(Phase="urgent", RebootAt=NOW + 900)
     p = notify.plan(s, m, NOW, TZ)
-    assert ids(p) == ["reboot-urgent"] and p.send[0].priority == "urgent" and p.wake_at == NOW + 840
+    assert ids(p) == ["reboot-urgent"]
+    assert p.send[0].priority == "urgent"
+    assert p.wake_at == NOW + 840
     assert ids(notify.plan(s, m, NOW + 845, TZ)) == ["reboot-urgent"]
     p = notify.plan(snap(Phase="urgent", RebootAt=NOW + 900 + 1800), m, NOW + 850, TZ)
-    assert ids(p) == ["reboot-urgent"] and "postponed" in p.send[0].body and p.send[0].priority == "normal"
+    assert ids(p) == ["reboot-urgent"]
+    assert "postponed" in p.send[0].body
+    assert p.send[0].priority == "normal"
 
 
 def test_observation_without_urgent():
     m = notify.Memory()
     p = notify.plan(snap(Phase="urgent", Enforced=False, RebootAt=NOW + 600), m, NOW, TZ)
-    assert ids(p) == ["reboot-reminder"] and "recommended" in p.send[0].body
+    assert ids(p) == ["reboot-reminder"]
+    assert "recommended" in p.send[0].body
 
 
 def test_suspended_single_notification_no_reminder():
     m = notify.Memory()
     s = snap(Phase="suspended", BootCheck="target-boot-failed", RebootAt=0)
     p = notify.plan(s, m, NOW, TZ)
-    assert ids(p) == ["reboot-suspended"] and p.send[0].body == text.text_boot_failed()
+    assert ids(p) == ["reboot-suspended"]
+    assert p.send[0].body == text.text_boot_failed()
     assert "reboot-reminder" in p.withdraw
     assert notify.plan(s, m, NOW + 86400, TZ).send == []
 
@@ -78,14 +86,16 @@ def test_schedule_and_new_update():
     p = notify.plan(
         snap(Scheduled=sched, RebootAt=sched, Release={"version": "2026.12.20", "notes": []}), m, NOW + 20, TZ
     )
-    assert ids(p) == ["reboot-reminder"] and "new update" in p.send[0].body
+    assert ids(p) == ["reboot-reminder"]
+    assert "new update" in p.send[0].body
 
 
 def test_nothing_pending_withdraws_all():
     m = notify.Memory()
     notify.plan(snap(), m, NOW, TZ)
-    p = notify.plan({"Pending": False, "Phase": "none"}, m, NOW + 5, TZ)
-    assert set(p.withdraw) >= {"reboot-reminder", "reboot-urgent"} and p.send == []
+    p = notify.plan(Snapshot(), m, NOW + 5, TZ)
+    assert set(p.withdraw) >= {"reboot-reminder", "reboot-urgent"}
+    assert p.send == []
 
 
 def test_security_and_link():
@@ -96,13 +106,16 @@ def test_security_and_link():
         TZ,
     )
     n = p.send[0]
-    assert n.title == text.title_security() and ("Learn more", "app.details") in n.buttons
+    assert n.title == text.title_security()
+    assert ("Learn more", "app.details") in n.buttons
 
 
 def test_up_to_date_by_version():
     entries = [{"version": "2026.12.12", "notes": ["A", "B", "C"]}]
     n, rec = notify.up_to_date(entries, "2026.12.01")
-    assert n is not None and n.body.startswith("3 new features") and rec == "2026.12.12"
+    assert n is not None
+    assert n.body.startswith("3 new features")
+    assert rec == "2026.12.12"
     assert notify.up_to_date(entries, "2026.12.12") == (None, None)  # technical generation
     assert notify.up_to_date(entries, None) == (None, "2026.12.12")  # first start
     assert notify.up_to_date([{"version": "v2", "notes": []}], "v1") == (None, "v2")
@@ -113,7 +126,8 @@ def test_shutdown_hint_in_reminders_only():
     p = notify.plan(snap(), notify.Memory(), NOW, TZ)
     assert p.send[0].body.endswith(text.text_shutdown_hint_short())
     p = notify.plan(snap(GraceGranted=True, RebootAt=NOW + 4 * 3600), notify.Memory(), NOW, TZ)
-    assert p.send[0].id == "reboot-grace" and text.text_shutdown_hint_short() in p.send[0].body
+    assert p.send[0].id == "reboot-grace"
+    assert text.text_shutdown_hint_short() in p.send[0].body
     p = notify.plan(snap(Phase="urgent", RebootAt=NOW + 600), notify.Memory(), NOW, TZ)
     assert all(text.text_shutdown_hint_short() not in n.body for n in p.send)
     p = notify.plan(snap(Phase="suspended", RebootAt=0, BootCheck="target-boot-failed"), notify.Memory(), NOW, TZ)

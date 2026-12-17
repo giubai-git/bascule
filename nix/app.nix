@@ -27,6 +27,9 @@ python3Packages.buildPythonApplication {
       ../reprise
       ../data
       ../daemon/Cargo.toml
+      # Error names of the daemon, checked against the translations (tests/test_errors.py)
+      ../daemon/src/iface.rs
+      ../daemon/src/bin/reprisectl.rs
       ../po
       # Every Python test: a new test file is run without being listed here
       (lib.fileset.fileFilter (f: f.hasExt "py") ../tests)

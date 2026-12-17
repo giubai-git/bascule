@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 - State icons redrawn as one set, shared by the status icon and the window: the restart arrow stays whole, and a badge tells the state by its shape and by its color (yellow eight-pointed star: restart needed; green clock: scheduled; orange dot: less than 24 h; red triangle with "!", now whole: urgent; pause: suspended; green check: up to date). The window no longer uses generic Adwaita icons; new icons `fr.giubai.Reprise-scheduled-symbolic` and `fr.giubai.Reprise-uptodate-symbolic`.
 - New application icon: two blue arrows chasing each other on a white disc, in place of the arrow on a blue square.
+- Code of the application: the daemon properties are read once into a typed `Snapshot` (checked by mypy) instead of dictionary lookups in every module; notification decisions split into short functions; status icon menu items named; `pathlib` everywhere; stricter Ruff rules (pathlib, pytest style, complexity). A test checks that every daemon error is translated where it can arrive. No visible change.
 - The daemon sends one `PropertiesChanged` signal per change, with every changed property, instead of one signal per property.
 - `reprisectl status --json` reads every property in one call (`GetAll`): `ScheduleWindow` and `UiSettings` now appear too.
 - Code: events of the journal, D-Bus properties and settings are each declared once in the daemon (a single list generates the rest); no change to the D-Bus interface, the files or the settings.

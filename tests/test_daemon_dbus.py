@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
@@ -39,20 +40,18 @@ def make_pe(path, sections):
     path.write_bytes(bytes(out) + body)
 
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DAEMON = os.environ.get("REPRISE_DAEMON") or os.path.join(
-    os.path.dirname(HERE), "daemon", "target", "debug", "reprised"
-)
-CTL = os.environ.get("REPRISE_CTL") or os.path.join(os.path.dirname(DAEMON), "reprisectl")
+HERE = Path(__file__).resolve().parent
+DAEMON = Path(os.environ.get("REPRISE_DAEMON") or HERE.parent / "daemon" / "target" / "debug" / "reprised")
+CTL = Path(os.environ.get("REPRISE_CTL") or DAEMON.parent / "reprisectl")
 MANAGER = "org.freedesktop.login1.Manager"
 G1 = "/nix/store/" + "1" * 32 + "-nixos-system-test-g1"
 G2 = "/nix/store/" + "2" * 32 + "-nixos-system-test-g2"
 
 
 def _make_system(path, version, notes):
-    os.makedirs(os.path.join(path, "etc/reprise"), exist_ok=True)
-    with open(os.path.join(path, "etc/reprise/release.json"), "w") as f:
-        json.dump({"version": version, "notes": notes}, f)
+    release = Path(path, "etc/reprise/release.json")
+    release.parent.mkdir(parents=True, exist_ok=True)
+    release.write_text(json.dumps({"version": version, "notes": notes}))
 
 
 class Proxy:
@@ -76,9 +75,9 @@ def check_error(excinfo, error):
 @pytest.fixture(scope="module")
 def env(tmp_path_factory):
     stop = pytest.fail if os.environ.get("REPRISE_DBUS_TEST_REQUIRED") == "1" else pytest.skip
-    if not os.path.exists(DAEMON):
+    if not DAEMON.exists():
         stop(f"daemon missing: {DAEMON}")
-    if not os.path.exists(CTL):
+    if not CTL.exists():
         stop(f"reprisectl missing: {CTL}")
     if not os.access("/nix/store", os.W_OK):
         stop("/nix/store not writable")
@@ -109,7 +108,7 @@ def env(tmp_path_factory):
     bootctl.write_text(f"#!/bin/sh\n{shutil.which('cat')} <<'EOF'\n{out}\nEOF\n")
     bootctl.chmod(0o755)
     booted = tmp / "booted-system"
-    os.symlink(G1, booted)
+    booted.symlink_to(G1)
     config = tmp / "updates.json"
     config.write_text(
         json.dumps(
@@ -228,14 +227,15 @@ class TestDaemon(dbusmock.DBusTestCase):
         kind, usec = props.Get(MANAGER, "ScheduledShutdown")
         return str(kind), int(usec)
 
-    def test_full_cycle(self):
+    def test_full_cycle(self):  # noqa: PLR0915 (one scenario: detection, schedule, restart, next boot)
         self.start_daemon()
         p = self.wait_for(lambda: (pr := self.proxy()) and pr.Pending and pr)
         now = time.time()
         assert p.Phase == "normal"
         assert abs(p.RebootAt - (now + 3600)) < 30
         release = dict(p.Release)
-        assert release["version"] == "2026.12.12" and release["announce"] == True  # noqa: E712
+        assert release["version"] == "2026.12.12"
+        assert release["announce"]
         assert release["notes"] == ["Teams: direct links", "New wallpaper", "Trap"]
         items = [dict(i) for i in release["items"]]
         assert items[0] == {"title": "Teams: direct links", "description": "", "category": "", "url": ""}
@@ -246,25 +246,32 @@ class TestDaemon(dbusmock.DBusTestCase):
             "url": "https://intranet.example.org/wallpaper",
         }
         assert items[2]["url"] == ""  # outside the allowed prefixes: link dropped, note kept
-        assert p.BootCheck == "ok" and p.Enforced == True  # noqa: E712
+        assert p.BootCheck == "ok"
+        assert p.Enforced
         assert p.UiSettings["reminder-interval"] == 1800
         kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())
-        assert kind == "reboot" and abs(usec / 1e6 - p.RebootAt) <= 1
+        assert kind == "reboot"
+        assert abs(usec / 1e6 - p.RebootAt) <= 1
 
         # reprisectl reads the same state (asynchronous D-Bus client)
         code, out = self.ctl("status", "--json")
         status = json.loads(out)
-        assert code == 0 and status["Pending"] is True and status["RebootAt"] == p.RebootAt
+        assert code == 0
+        assert status["Pending"] is True
+        assert status["RebootAt"] == p.RebootAt
         # Every property of the interface, read in one call (GetAll)
         assert {"ScheduleWindow", "UiSettings", "ExtendedUntil", "GraceGranted"} <= status.keys()
-        assert status["Release"]["version"] == "2026.12.12" and status["Release"]["notes"] == release["notes"]
+        assert status["Release"]["version"] == "2026.12.12"
+        assert status["Release"]["notes"] == release["notes"]
         code, out = self.ctl("history", "--json")
         entries = json.loads(out)
-        assert code == 0 and entries[-1]["notes"] == ["Ancienne"]
+        assert code == 0
+        assert entries[-1]["notes"] == ["Ancienne"]
         assert entries[-1]["items"] == [{"title": "Ancienne", "description": "", "category": "", "url": ""}]
         assert status["Release"]["items"][1]["description"] == "Chosen by the staff."
         code, out = self.ctl("history")
-        assert code == 0 and "• Ancienne" in out, out
+        assert code == 0, out
+        assert "• Ancienne" in out, out
 
         # Scheduling by the user (active local session faked by polkit)
         when = int(time.time() + 75)
@@ -282,7 +289,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert self.ctl("reboot-soon", "--reason", "INC-123456")[0] == 2  # authorization refused
 
         hist = json.loads((self.env["state"] / "history.json").read_text())
-        assert hist["in_progress"]["target"] == G2 and hist["in_progress"]["reason"] == "schedule"
+        assert hist["in_progress"]["target"] == G2
+        assert hist["in_progress"]["reason"] == "schedule"
         assert hist["in_progress"]["confirmed"] is False
 
         # Sleep: the guard cancels the daemon's schedule before sleep; scheduled again on resume
@@ -315,7 +323,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         )
         self.start_daemon()
         p = self.wait_for(lambda: (pr := self.proxy()) and pr.Phase == "suspended" and pr)
-        assert p.BootCheck == "target-boot-failed" and p.RebootAt == 0
+        assert p.BootCheck == "target-boot-failed"
+        assert p.RebootAt == 0
         assert self.scheduled() == ("", 0)
         entries = [dict(e) for e in p.GetHistory()]
         assert entries == [] or all(e["id"] != G2 for e in entries)
@@ -346,7 +355,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         )
         self.start_daemon()
         p = self.wait_for(lambda: (pr := self.proxy()) and pr.Pending and pr)
-        assert p.Enforced == False and p.RebootAt  # noqa: E712
+        assert not p.Enforced
+        assert p.RebootAt
         time.sleep(1)
         assert self.scheduled() == ("", 0)  # observation mode: nothing scheduled in logind
 
@@ -355,7 +365,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         check_error(e, "InvalidReason")
         p.RebootSoon("INC-123456")
         kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())
-        assert kind == "reboot" and abs(usec / 1e6 - (time.time() + 60)) < 10  # effective in observation mode
+        assert kind == "reboot"
+        assert abs(usec / 1e6 - (time.time() + 60)) < 10
         assert self.proxy().Enforced == True  # noqa: E712
         with pytest.raises(dbus.exceptions.DBusException) as e:
             p.RebootSoon("INC-123457")  # once per hour

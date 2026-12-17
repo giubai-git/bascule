@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import gi
@@ -14,17 +16,22 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from ..common import text  # noqa: E402
+from ..common.contract import PHASE_URGENT, Snapshot  # noqa: E402
 from ..common.i18n import _  # noqa: E402
 from . import notify, session  # noqa: E402
 from .client import Client  # noqa: E402
 
 APP_ID = "fr.giubai.Reprise"
-STATE_FILE = os.path.join(GLib.get_user_state_dir(), "reprise", "last-version")
+STATE_FILE = Path(GLib.get_user_state_dir()) / "reprise" / "last-version"
 PRIORITIES = {
     "normal": Gio.NotificationPriority.NORMAL,
     "high": Gio.NotificationPriority.HIGH,
     "urgent": Gio.NotificationPriority.URGENT,
 }
+
+
+# The window and the status icon are imported where they are first used: a session where they
+# are never needed does not load them (kept on purpose, not to be moved to the top).
 
 
 class App(Adw.Application):
@@ -35,7 +42,7 @@ class App(Adw.Application):
         self.tz = session.local_tz()
         self.memory = notify.Memory()
         self.timer = 0
-        self.snapshot: dict[str, Any] = {}
+        self.snapshot = Snapshot()
         self.booted_version = ""
         self.tray: Any = None
         self.tray_timer = 0
@@ -101,7 +108,7 @@ class App(Adw.Application):
     def _on_change(self) -> None:
         assert self.client is not None
         self.tz = session.local_tz()
-        self.snapshot = self.client.snapshot() if self.client.available else {"Pending": False, "Phase": "none"}
+        self.snapshot = self.client.snapshot()
         if self.window is not None:
             self.window.refresh(self.snapshot, self.tz, self.booted_version)
         self._update_tray()
@@ -113,13 +120,13 @@ class App(Adw.Application):
         from .tray import tray_state
 
         self.tray.update(tray_state(self.snapshot, int(time.time()), self.tz))
-        urgent = self.snapshot.get("Phase") == "urgent"
+        urgent = self.snapshot.phase == PHASE_URGENT
         if urgent and not self.tray_timer:
             self.tray_timer = GLib.timeout_add_seconds(60, self._tray_tick)  # "in N min" tooltip
         return False
 
     def _tray_tick(self) -> bool:
-        if self.snapshot.get("Phase") != "urgent":
+        if self.snapshot.phase != PHASE_URGENT:
             self.tray_timer = 0
             return False
         self._update_tray()
@@ -168,20 +175,16 @@ class App(Adw.Application):
             if self.window is not None:
                 self.window.refresh(self.snapshot, self.tz, self.booted_version)
         try:
-            with open(STATE_FILE) as f:
-                last: str | None = f.read().strip()
+            last: str | None = STATE_FILE.read_text().strip()
         except OSError:
             last = None
         notice, record = notify.up_to_date(entries, last)
         if notice is not None:
             self._send(notice)
         if record is not None:
-            try:
-                os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
-                with open(STATE_FILE, "w") as f:
-                    f.write(record + "\n")
-            except OSError:
-                pass
+            with contextlib.suppress(OSError):
+                STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                STATE_FILE.write_text(record + "\n")
 
     # ------------------------------------------------------------ actions
 
@@ -208,20 +211,19 @@ class App(Adw.Application):
 
     def _schedule(self, *_args: Any) -> None:
         self.present()
-        window = tuple(self.snapshot.get("ScheduleWindow", (0, 0)))
-        if window == (0, 0):
+        if not self.snapshot.can_schedule:
             return  # scheduling impossible: the window is enough
         from .window import ScheduleDialog
 
-        _start, end = tuple(self.snapshot.get("ActiveHours", (8, 18)))
-        ScheduleDialog(self, window, end if end else 18).present(self.window)
+        _start, end = self.snapshot.active_hours
+        ScheduleDialog(self, self.snapshot.schedule_window, end if end else 18).present(self.window)
 
     def _cancel(self, *_args: Any) -> None:
         if self.client:
             self.client.cancel_schedule(lambda err: self.window_toast(err) if err else None)
 
     def _details(self, *_args: Any) -> None:
-        self.open_url(str((self.snapshot.get("Release") or {}).get("detailsUrl", "")))
+        self.open_url(self.snapshot.release.details_url)
 
     def open_url(self, url: str) -> None:
         if url.startswith("https://"):  # already validated by the daemon (allowed prefixes)

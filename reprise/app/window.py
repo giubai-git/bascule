@@ -14,6 +14,7 @@ from gi.repository import Adw, Gtk  # noqa: E402
 
 from ..common import notes as whats_new  # noqa: E402
 from ..common import text  # noqa: E402
+from ..common.contract import PHASE_NORMAL, PHASE_SUSPENDED, TARGET_BOOT_FAILED, Snapshot  # noqa: E402
 from ..common.i18n import _  # noqa: E402
 from .tray import ICON_SOON, ICON_URGENT, state_icon  # noqa: E402
 
@@ -28,13 +29,8 @@ def _label(markup_free: str, css: str = "", wrap: bool = True) -> Gtk.Label:
     return lbl
 
 
-def _product(s: dict[str, Any]) -> str:
-    """Product name shown before versions (daemon setting ui.product-name)."""
-    return str(s.get("UiSettings", {}).get("product-name", ""))
-
-
 class MainWindow(Adw.ApplicationWindow):
-    def __init__(self, app: App):
+    def __init__(self, app: App):  # noqa: PLR0915 (widget tree built in one place, in display order)
         super().__init__(application=app, title=text.app_title(), default_width=640, default_height=640)
         self.app = app
         self.toasts = Adw.ToastOverlay()
@@ -63,7 +59,7 @@ class MainWindow(Adw.ApplicationWindow):
         head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         # Decorative: the title next to it says the same (hidden from screen readers)
         self.icon = Gtk.Image(
-            icon_name=state_icon({}, 0),
+            icon_name=state_icon(Snapshot(), 0),
             pixel_size=64,
             accessible_role=Gtk.AccessibleRole.PRESENTATION,
         )
@@ -121,46 +117,43 @@ class MainWindow(Adw.ApplicationWindow):
 
     # ------------------------------------------------------------ state
 
-    def refresh(self, s: dict[str, Any], tz: dt.tzinfo, booted_version: str) -> None:
+    def refresh(self, s: Snapshot, tz: dt.tzinfo, booted_version: str) -> None:
         now = int(time.time())
-        rel = s.get("Release", {}) or {}
-        phase, pending = s.get("Phase", "none"), bool(s.get("Pending"))
-        reboot_at, scheduled = int(s.get("RebootAt", 0)), int(s.get("Scheduled", 0))
-        window = tuple(s.get("ScheduleWindow", (0, 0)))
+        rel = s.release
 
         # Not in the urgent phase (no time left) nor suspended (booting into the target failed)
-        self.hint.set_visible(pending and phase == "normal")
+        self.hint.set_visible(s.pending and s.phase == PHASE_NORMAL)
         # Same icon as the status icon: arrow and badge of the state; dimmed, except when the
         # restart is close (dot, triangle), so that it stands out
         icon = state_icon(s, now)
         self.icon.set_from_icon_name(icon)
         self.icon.set_css_classes([] if icon in (ICON_SOON, ICON_URGENT) else ["dim-label"])
-        if not pending:
+        if not s.pending:
             self.title.set_label(text.title_up_to_date())
-            self.description.set_label(text.product_version(_product(s), booted_version) if booted_version else "")
+            self.description.set_label(text.product_version(s.product_name, booted_version) if booted_version else "")
             self.buttons.set_visible(False)
-        elif phase == "suspended":
+        elif s.phase == PHASE_SUSPENDED:
             self.title.set_label(text.title_suspended())
             self.description.set_label(text.text_suspended())
             self.buttons.set_visible(True)
-            self.restart.set_visible(s.get("BootCheck") != "target-boot-failed")
+            self.restart.set_visible(s.boot_check != TARGET_BOOT_FAILED)
             self.schedule.set_visible(False)
             self.cancel.set_visible(False)
         else:
-            self.title.set_label(text.title_security() if rel.get("security") else text.title_pending())
-            first = text.text_installed(str(rel.get("version", "")), bool(rel.get("announce")), _product(s))
+            self.title.set_label(text.title_security() if rel.security else text.title_pending())
+            first = text.text_installed(rel.version, rel.announce, s.product_name)
             second = (
-                text.text_deadline(reboot_at, now, tz, bool(s.get("Enforced", True)), bool(scheduled))
-                if reboot_at
+                text.text_deadline(s.reboot_at, now, tz, s.enforced, bool(s.scheduled))
+                if s.reboot_at
                 else text.text_restart_to_finish()
             )
             self.description.set_label(f"{first}\n{second}")
             self.buttons.set_visible(True)
             self.restart.set_visible(True)
-            self.schedule.set_visible(window != (0, 0))
-            self.cancel.set_visible(bool(scheduled))
+            self.schedule.set_visible(s.can_schedule)
+            self.cancel.set_visible(bool(s.scheduled))
 
-        shown = whats_new.items(rel) if pending and phase != "suspended" else []
+        shown = list(rel.notes) if s.pending and s.phase != PHASE_SUSPENDED else []
         for group in self._note_groups:
             self.notes.remove(group)
         self._note_groups = []
@@ -172,10 +165,8 @@ class MainWindow(Adw.ApplicationWindow):
             self.notes.append(group)
             self._note_groups.append(group)
         self.notes.set_visible(bool(groups))
-        self.details.set_visible(bool(rel.get("detailsUrl")))
-
-        start, end = tuple(s.get("ActiveHours", (0, 0)))
-        self.hours_value.set_label(text.active_hours(start, end))
+        self.details.set_visible(bool(rel.details_url))
+        self.hours_value.set_label(text.active_hours(*s.active_hours))
 
     def note_row(self, note: whats_new.Note) -> Adw.ActionRow:
         """Title, description under it, "Learn more" button of the note."""
@@ -214,7 +205,7 @@ class MainWindow(Adw.ApplicationWindow):
         for e in entries:
             date = text.date_time(int(e.get("time", 0)), tz)
             row = Adw.ExpanderRow(
-                title=text.product_version(_product(self.app.snapshot), str(e.get("version") or "—")),
+                title=text.product_version(self.app.snapshot.product_name, str(e.get("version") or "—")),
                 subtitle=f"{date} · {text.history_reason(str(e.get('reason')))}",
                 use_markup=False,
             )

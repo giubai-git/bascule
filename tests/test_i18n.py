@@ -49,15 +49,20 @@ def test_french_texts(localedir: str) -> None:
     assert text.when(LATER, NOW, TZ) == "vendredi 18 décembre à 18:00"
     assert text.when(NOW + 3600, NOW, TZ) == "aujourd'hui à 17:00"
     # Non-breaking space between the number and the unit (French typography)
-    assert text.duration(3 * 86400) == "3\u00a0jours" and text.duration(60) == "1\u00a0minute"
-    assert text.whats_new_count(1) == "1 nouveauté" and text.whats_new_count(3) == "3 nouveautés"
+    assert text.duration(3 * 86400) == "3\u00a0jours"
+    assert text.duration(60) == "1\u00a0minute"
+    assert text.whats_new_count(1) == "1 nouveauté"
+    assert text.whats_new_count(3) == "3 nouveautés"
     assert text.active_hours(8, 18) == "8 h – 18 h"
     n, _ = notify.up_to_date([{"version": "v2", "notes": ["A", "B", "C"]}], "v1")
-    assert n is not None and n.body == "3 nouveautés : A · B …" and n.title == "Votre poste est à jour"
+    assert n is not None
+    assert n.body == "3 nouveautés : A · B …"
+    assert n.title == "Votre poste est à jour"
     assert text.daemon_error("OutOfWindow", "x") == "Heure en dehors de la plage autorisée."
 
 
 def test_english_texts() -> None:
     assert text.when(LATER, NOW, TZ) == "Friday, December 18 at 18:00"
-    assert text.duration(3600) == "1 hour" and text.duration(5 * 3600) == "5 hours"
+    assert text.duration(3600) == "1 hour"
+    assert text.duration(5 * 3600) == "5 hours"
     assert text.daemon_error("Unknown", "raw message") == "raw message"

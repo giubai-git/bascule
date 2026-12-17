@@ -10,17 +10,17 @@ import contextlib
 import datetime as dt
 import os
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, NamedTuple
 
 from gi.repository import Gio, GLib
 
 from ..common import text
+from ..common.contract import CLOSE, PHASE_NONE, PHASE_SUSPENDED, PHASE_URGENT, TARGET_BOOT_FAILED, Snapshot
 from ..common.i18n import _
 
 WATCHER = "org.kde.StatusNotifierWatcher"
 ITEM_PATH = "/StatusNotifierItem"
 MENU_PATH = "/MenuBar"
-CLOSE = 24 * 3600
 
 # State icons (data/): restart arrow, and a badge whose shape, not only its color, tells the
 # state (star, check, clock, dot, triangle, pause), colored by the theme palette
@@ -114,61 +114,74 @@ MENU_XML = """
 """
 
 
+class MenuItem(NamedTuple):
+    id: int
+    label: str  # "-": separator
+    action: str = ""
+    enabled: bool = False
+
+
+SEPARATOR = MenuItem(2, "-")
+
+
 @dataclass(frozen=True)
 class TrayState:
     status: str  # Passive | Active | NeedsAttention
     icon: str
     tooltip: str
-    items: tuple[tuple[int, str, str, bool], ...]  # (id, label, action, enabled); label "-": separator
+    items: tuple[MenuItem, ...]
 
 
-def state_icon(s: dict[str, Any], now: int) -> str:
+def _nothing_pending(s: Snapshot) -> bool:
+    return not s.pending or s.phase == PHASE_NONE
+
+
+def state_icon(s: Snapshot, now: int) -> str:
     """Icon of the update state, for the status icon and the window (pure, testable)."""
-    pending, phase = bool(s.get("Pending")), str(s.get("Phase", "none"))
-    if not pending or phase == "none":
+    if _nothing_pending(s):
         return ICON_UP_TO_DATE
-    reboot_at = int(s.get("RebootAt", 0))
-    if phase == "suspended":
+    if s.phase == PHASE_SUSPENDED:
         return ICON_PAUSED
-    if phase == "urgent" and reboot_at:
+    if s.phase == PHASE_URGENT and s.reboot_at:
         return ICON_URGENT
-    if s.get("GraceGranted") or (reboot_at and reboot_at - now < CLOSE):
+    if s.grace_granted or (s.reboot_at and s.reboot_at - now < CLOSE):
         return ICON_SOON
-    if s.get("Scheduled"):
+    if s.scheduled:
         return ICON_SCHEDULED
     return ICON_NORMAL
 
 
-def tray_state(s: dict[str, Any], now: int, tz: dt.tzinfo) -> TrayState:
+def _tooltip(s: Snapshot, icon: str, now: int, tz: dt.tzinfo) -> str:
+    if not s.enforced and s.reboot_at:
+        return text.tooltip_recommended(s.reboot_at, now, tz)
+    if icon == ICON_URGENT:
+        return text.tooltip_urgent(s.reboot_at - now)
+    if s.grace_granted:
+        return text.tooltip_grace(s.reboot_at, tz)
+    if s.reboot_at:
+        return text.tooltip_deadline(s.reboot_at, now, tz, bool(s.scheduled))
+    return text.title_pending()
+
+
+def tray_state(s: Snapshot, now: int, tz: dt.tzinfo) -> TrayState:
     """Icon state from the daemon properties (pure, testable)."""
-    pending, phase = bool(s.get("Pending")), str(s.get("Phase", "none"))
-    if not pending or phase == "none":
+    if _nothing_pending(s):
         return TrayState("Passive", ICON_NORMAL, "", ())
-    reboot_at, scheduled = int(s.get("RebootAt", 0)), int(s.get("Scheduled", 0))
-    window = tuple(s.get("ScheduleWindow", (0, 0)))
-    open_item = (5, _("Open Updates"), "app.show", True)
-    if phase == "suspended":
+    restart = MenuItem(3, _("Restart now"), "app.restart", True)
+    open_item = MenuItem(5, _("Open Updates"), "app.show", True)
+    if s.phase == PHASE_SUSPENDED:
         paused = _("Update suspended")
-        items: list[tuple[int, str, str, bool]] = [(1, paused, "", False), (2, "-", "", False)]
-        if s.get("BootCheck") != "target-boot-failed":
-            items.append((3, _("Restart now"), "app.restart", True))
-        items.append(open_item)
-        return TrayState("Active", ICON_PAUSED, paused, tuple(items))
+        items = [MenuItem(1, paused), SEPARATOR]
+        if s.boot_check != TARGET_BOOT_FAILED:
+            items.append(restart)
+        return TrayState("Active", ICON_PAUSED, paused, (*items, open_item))
     icon = state_icon(s, now)
     status = "NeedsAttention" if icon in (ICON_URGENT, ICON_SOON) else "Active"
-    if icon == ICON_URGENT:
-        tip = text.tooltip_urgent(reboot_at - now)
-    elif s.get("GraceGranted"):
-        tip = text.tooltip_grace(reboot_at, tz)
-    else:
-        tip = text.tooltip_deadline(reboot_at, now, tz, bool(scheduled)) if reboot_at else text.title_pending()
-    if not s.get("Enforced", True) and reboot_at:
-        tip = text.tooltip_recommended(reboot_at, now, tz)
-    items = [(1, tip, "", False), (2, "-", "", False), (3, _("Restart now"), "app.restart", True)]
-    if window != (0, 0):
-        items.append((4, _("Schedule…"), "app.schedule", True))
-    items.append(open_item)
-    return TrayState(status, icon, tip, tuple(items))
+    tip = _tooltip(s, icon, now, tz)
+    items = [MenuItem(1, tip), SEPARATOR, restart]
+    if s.can_schedule:
+        items.append(MenuItem(4, _("Schedule…"), "app.schedule", True))
+    return TrayState(status, icon, tip, (*items, open_item))
 
 
 class Tray:
@@ -261,18 +274,17 @@ class Tray:
             "IconThemePath": GLib.Variant("as", [self.theme_path] if self.theme_path else []),
         }.get(prop)
 
-    def _item_props(self, item: tuple[int, str, str, bool]) -> dict[str, GLib.Variant]:
-        _id, label, _action, enabled = item
-        if label == "-":
+    def _item_props(self, item: MenuItem) -> dict[str, GLib.Variant]:
+        if item.label == "-":
             return {"type": GLib.Variant("s", "separator")}
         return {
-            "label": GLib.Variant("s", label.replace("_", "__")),
-            "enabled": GLib.Variant("b", enabled),
+            "label": GLib.Variant("s", item.label.replace("_", "__")),
+            "enabled": GLib.Variant("b", item.enabled),
             "visible": GLib.Variant("b", True),
         }
 
     def _layout(self) -> GLib.Variant:
-        children = [GLib.Variant("(ia{sv}av)", (i[0], self._item_props(i), [])) for i in self.state.items]
+        children = [GLib.Variant("(ia{sv}av)", (i.id, self._item_props(i), [])) for i in self.state.items]
         return GLib.Variant(
             "(u(ia{sv}av))", (self.revision, (0, {"children-display": GLib.Variant("s", "submenu")}, children))
         )
@@ -291,11 +303,11 @@ class Tray:
             invocation.return_value(self._layout())
         elif method == "GetGroupProperties":
             ids, _names = params.unpack()
-            found = [(i[0], self._item_props(i)) for i in self.state.items if not ids or i[0] in ids]
+            found = [(i.id, self._item_props(i)) for i in self.state.items if not ids or i.id in ids]
             invocation.return_value(GLib.Variant("(a(ia{sv}))", (found,)))
         elif method == "GetProperty":
             item_id, name = params.unpack()
-            props = next((self._item_props(i) for i in self.state.items if i[0] == item_id), {})
+            props = next((self._item_props(i) for i in self.state.items if i.id == item_id), {})
             invocation.return_value(GLib.Variant("(v)", (props.get(name, GLib.Variant("s", "")),)))
         elif method == "Event":
             item_id, event, _data, _ts = params.unpack()
@@ -316,7 +328,7 @@ class Tray:
     def _clicked(self, item_id: int, event: str) -> None:
         if event != "clicked":
             return
-        action = next((i[2] for i in self.state.items if i[0] == item_id and i[3]), "")
+        action = next((i.action for i in self.state.items if i.id == item_id and i.enabled), "")
         if action:
             self._later(action)
 
