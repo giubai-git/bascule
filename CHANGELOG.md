@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Added
+
+- Journal event `support-refused` (notice): an extension or a restart asked by the support and refused by the daemon (caller outside the support group, reason not a ticket number, nothing pending, date out of range, already extended, more than once per hour) is logged with the UID, the action and the error name; a refused reason is never recorded. In both catalogs.
+- Check `limits` (flake checks, CI): the bounds of the numeric settings in the module and in the daemon stay in step (the daemon accepts every value the module can write).
+
 ### Changed
 
 - State icons redrawn as one set, shared by the status icon and the window: the restart arrow stays whole, and a badge tells the state by its shape and by its color (yellow eight-pointed star: restart needed; green clock: scheduled; orange dot: less than 24 h; red triangle with "!", now whole: urgent; pause: suspended; green check: up to date). The window no longer uses generic Adwaita icons; new icons `fr.giubai.Reprise-scheduled-symbolic` and `fr.giubai.Reprise-uptodate-symbolic`.

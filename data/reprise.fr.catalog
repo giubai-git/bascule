@@ -48,6 +48,12 @@ Defined-By: Reprise
 
 Événement « schedule-refused ».
 
+-- 8ee85eec8dea4dfa88da16dccf629c51 fr
+Subject: Reprise : Action du support refusée
+Defined-By: Reprise
+
+Événement « support-refused ». Une dérogation (reprisectl extend) ou un redémarrage demandé par le support (reprisectl reboot-soon) a été refusé. REPRISE_UID : qui a demandé ; REPRISE_ACTION : extend ou reboot-soon ; REPRISE_REASON : l'erreur (NotAuthorized : appelant hors du groupe du support ; InvalidReason : motif qui n'est pas un numéro de ticket, non enregistré ; NothingPending, OutOfWindow, AlreadyExtended, TooManyRequests). Des refus NotAuthorized répétés venant d'un compte hors du groupe du support méritent un examen.
+
 -- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a38 fr
 Subject: Reprise : Redémarrage programmé auprès de logind
 Defined-By: Reprise

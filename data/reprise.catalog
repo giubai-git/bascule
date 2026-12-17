@@ -49,6 +49,12 @@ Defined-By: Reprise
 
 Event "schedule-refused".
 
+-- 8ee85eec8dea4dfa88da16dccf629c51
+Subject: Reprise: Support action refused
+Defined-By: Reprise
+
+Event "support-refused". An extension (reprisectl extend) or a restart requested by the support (reprisectl reboot-soon) was refused. REPRISE_UID: who asked; REPRISE_ACTION: extend or reboot-soon; REPRISE_REASON: the error (NotAuthorized: caller outside the support group; InvalidReason: reason not given as a ticket number, which is not recorded; NothingPending, OutOfWindow, AlreadyExtended, TooManyRequests). Repeated NotAuthorized refusals from an account outside the support group deserve a look.
+
 -- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a38
 Subject: Reprise: Restart scheduled with logind
 Defined-By: Reprise

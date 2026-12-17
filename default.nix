@@ -16,6 +16,8 @@ rec {
   };
   testsFor = pkgs: {
     nixos = import ./nix/tests/nixos.nix { inherit pkgs; };
+    # Bounds of the settings: module and daemon in step (no virtual machine)
+    limits = import ./nix/tests/limits.nix { inherit pkgs; };
   };
 
   overlays.default = final: _prev: packagesFor final;
