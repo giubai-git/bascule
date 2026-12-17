@@ -824,8 +824,15 @@ impl<S: SysApi> Daemon<S> {
         Ok(())
     }
 
-    async fn manage(&mut self, sender: &str, reason: &str) -> Result<(u32, String), ReprError> {
-        let uid = self.caller(sender).await?;
+    /// Refused support action (event support-refused): action and error name only, never the
+    /// reason given (it may be free text when it is refused).
+    fn support_refused(uid: u32, action: &str, e: ReprError) -> ReprError {
+        journal!(Event::SupportRefused, uid = uid, action = action, reason = e.kind());
+        e
+    }
+
+    /// Support group (polkit) and reason given as a ticket number.
+    async fn support_checks(&self, sender: &str, reason: &str) -> Result<(), ReprError> {
         if !self.sys.authorized(sender, ACTION_MANAGE).await {
             return Err(ReprError::NotAuthorized("Action reserved for the support group.".into()));
         }
@@ -833,11 +840,18 @@ impl<S: SysApi> Daemon<S> {
         if !REASON_RE.is_match(reason) {
             return Err(ReprError::InvalidReason("Expected reason: ticket number (e.g. INC-123456).".into()));
         }
-        Ok((uid, reason.to_owned()))
+        Ok(())
     }
 
+    /// Extension of the deadline (support); a refusal is logged with the caller's UID.
     pub async fn extend(&mut self, sender: &str, until_real: u64, reason: &str) -> Result<(), ReprError> {
-        let (uid, reason) = self.manage(sender, reason).await?;
+        let uid = self.caller(sender).await?;
+        let result = self.extend_as(uid, sender, until_real, reason).await;
+        result.map_err(|e| Self::support_refused(uid, "extend", e))
+    }
+
+    async fn extend_as(&mut self, uid: u32, sender: &str, until_real: u64, reason: &str) -> Result<(), ReprError> {
+        self.support_checks(sender, reason).await?;
         let r = self.result;
         if !r.pending || r.security_deadline == 0 {
             return Err(ReprError::NothingPending("No current deadline.".into()));
@@ -859,8 +873,15 @@ impl<S: SysApi> Daemon<S> {
         Ok(())
     }
 
+    /// Restart within the notice delay (support); a refusal is logged with the caller's UID.
     pub async fn reboot_soon(&mut self, sender: &str, reason: &str) -> Result<(), ReprError> {
-        let (uid, reason) = self.manage(sender, reason).await?;
+        let uid = self.caller(sender).await?;
+        let result = self.reboot_soon_as(uid, sender, reason).await;
+        result.map_err(|e| Self::support_refused(uid, "reboot-soon", e))
+    }
+
+    async fn reboot_soon_as(&mut self, uid: u32, sender: &str, reason: &str) -> Result<(), ReprError> {
+        self.support_checks(sender, reason).await?;
         let now = self.now();
         if !self.result.pending {
             return Err(ReprError::NothingPending("No pending update.".into()));

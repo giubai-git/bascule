@@ -386,3 +386,13 @@ class TestDaemon(dbusmock.DBusTestCase):
         with pytest.raises(dbus.exceptions.DBusException) as e:
             p.RebootSoon("INC-123457")  # once per hour
         check_error(e, "TooManyRequests")
+
+        # Refusals of the support logged (support-refused), without the refused free-text reason
+        self.daemon.terminate()
+        self.daemon.wait(5)
+        journal = self.daemon.stdout.read()
+        self.daemon = None
+        refused = [line for line in journal.splitlines() if line.startswith("[support-refused]")]
+        assert any("action=reboot-soon" in r and "reason=InvalidReason" in r for r in refused), journal
+        assert any("reason=TooManyRequests" in r for r in refused), journal
+        assert "John Doe" not in journal
