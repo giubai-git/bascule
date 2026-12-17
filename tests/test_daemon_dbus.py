@@ -255,6 +255,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         code, out = self.ctl("status", "--json")
         status = json.loads(out)
         assert code == 0 and status["Pending"] is True and status["RebootAt"] == p.RebootAt
+        # Every property of the interface, read in one call (GetAll)
+        assert {"ScheduleWindow", "UiSettings", "ExtendedUntil", "GraceGranted"} <= status.keys()
         assert status["Release"]["version"] == "2026.12.12" and status["Release"]["notes"] == release["notes"]
         code, out = self.ctl("history", "--json")
         entries = json.loads(out)

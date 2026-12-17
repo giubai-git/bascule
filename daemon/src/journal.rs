@@ -12,135 +12,67 @@ use regex::Regex;
 
 pub const CATALOG: &str = include_str!("../../data/reprise.catalog");
 
-/// Every event emitted by the daemon; a test checks that each one is in the catalog.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Event {
-    Config,
-    ConfigInvalid,
-    Pending,
-    DetectFailed,
-    InvalidTarget,
-    Scheduled,
-    ScheduleCancelled,
-    ScheduleRefused,
-    Reboot,
-    Applied,
-    WouldReboot,
-    BootCheckFailed,
-    Extended,
-    RebootSoon,
-    BootedOlderGeneration,
-    TargetBootFailed,
-    TargetBootFailedRepeat,
-    InvalidUrl,
-    ClockJump,
-    ClockSync,
-    ClockUnsynced,
-    TzFallback,
-    StateReset,
-    ScheduleBlocked,
-    InhibitorPostponed,
-    ScheduleOverridden,
-    Grace,
-    WakeArmed,
-    NightRefused,
-    GidShared,
-    StateWriteFailed,
+/// Declares the events from a single list: variant, name (catalog), syslog priority.
+macro_rules! events {
+    ($($variant:ident => $name:literal, $priority:literal;)*) => {
+        /// Every event emitted by the daemon; a test checks that each one is in the catalog.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Event {
+            $($variant,)*
+        }
+
+        impl Event {
+            pub const ALL: &[Event] = &[$(Event::$variant),*];
+
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Event::$variant => $name,)*
+                }
+            }
+
+            /// syslog priority: failures visible with `journalctl -p warning` (and to a log collection).
+            pub fn priority(self) -> u8 {
+                match self {
+                    $(Event::$variant => $priority,)*
+                }
+            }
+        }
+    };
 }
 
-impl Event {
-    pub const ALL: [Event; 31] = [
-        Event::Config,
-        Event::ConfigInvalid,
-        Event::Pending,
-        Event::DetectFailed,
-        Event::InvalidTarget,
-        Event::Scheduled,
-        Event::ScheduleCancelled,
-        Event::ScheduleRefused,
-        Event::Reboot,
-        Event::Applied,
-        Event::WouldReboot,
-        Event::BootCheckFailed,
-        Event::Extended,
-        Event::RebootSoon,
-        Event::BootedOlderGeneration,
-        Event::TargetBootFailed,
-        Event::TargetBootFailedRepeat,
-        Event::InvalidUrl,
-        Event::ClockJump,
-        Event::ClockSync,
-        Event::ClockUnsynced,
-        Event::TzFallback,
-        Event::StateReset,
-        Event::ScheduleBlocked,
-        Event::InhibitorPostponed,
-        Event::ScheduleOverridden,
-        Event::Grace,
-        Event::WakeArmed,
-        Event::NightRefused,
-        Event::GidShared,
-        Event::StateWriteFailed,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Event::Config => "config",
-            Event::ConfigInvalid => "config-invalid",
-            Event::Pending => "pending",
-            Event::DetectFailed => "detect-failed",
-            Event::InvalidTarget => "invalid-target",
-            Event::Scheduled => "scheduled",
-            Event::ScheduleCancelled => "schedule-cancelled",
-            Event::ScheduleRefused => "schedule-refused",
-            Event::Reboot => "reboot",
-            Event::Applied => "applied",
-            Event::WouldReboot => "would-reboot",
-            Event::BootCheckFailed => "boot-check-failed",
-            Event::Extended => "extended",
-            Event::RebootSoon => "reboot-soon",
-            Event::BootedOlderGeneration => "booted-older-generation",
-            Event::TargetBootFailed => "target-boot-failed",
-            Event::TargetBootFailedRepeat => "target-boot-failed-repeat",
-            Event::InvalidUrl => "invalid-url",
-            Event::ClockJump => "clock-jump",
-            Event::ClockSync => "clock-sync",
-            Event::ClockUnsynced => "clock-unsynced",
-            Event::TzFallback => "tz-fallback",
-            Event::StateReset => "state-reset",
-            Event::ScheduleBlocked => "schedule-blocked",
-            Event::InhibitorPostponed => "inhibitor-postponed",
-            Event::ScheduleOverridden => "schedule-overridden",
-            Event::Grace => "grace",
-            Event::WakeArmed => "wake-armed",
-            Event::NightRefused => "night-refused",
-            Event::GidShared => "gid-shared",
-            Event::StateWriteFailed => "state-write-failed",
-        }
-    }
-
-    /// syslog priority: failures visible with `journalctl -p warning` (and to a log collection).
-    pub fn priority(self) -> u8 {
-        use Event::*;
-        match self {
-            TargetBootFailed | BootCheckFailed | GidShared | StateWriteFailed => 3,
-            DetectFailed
-            | InvalidTarget
-            | StateReset
-            | ConfigInvalid
-            | InvalidUrl
-            | ScheduleBlocked
-            | NightRefused
-            | ClockJump
-            | ClockUnsynced
-            | TzFallback
-            | ScheduleOverridden
-            | InhibitorPostponed
-            | TargetBootFailedRepeat => 4,
-            Reboot | Applied | Extended | RebootSoon | Grace => 5,
-            _ => 6,
-        }
-    }
+// Priorities: 3 error, 4 warning, 5 notice, 6 info.
+events! {
+    Config => "config", 6;
+    ConfigInvalid => "config-invalid", 4;
+    Pending => "pending", 6;
+    DetectFailed => "detect-failed", 4;
+    InvalidTarget => "invalid-target", 4;
+    Scheduled => "scheduled", 6;
+    ScheduleCancelled => "schedule-cancelled", 6;
+    ScheduleRefused => "schedule-refused", 6;
+    Reboot => "reboot", 5;
+    Applied => "applied", 5;
+    WouldReboot => "would-reboot", 6;
+    BootCheckFailed => "boot-check-failed", 3;
+    Extended => "extended", 5;
+    RebootSoon => "reboot-soon", 5;
+    BootedOlderGeneration => "booted-older-generation", 6;
+    TargetBootFailed => "target-boot-failed", 3;
+    TargetBootFailedRepeat => "target-boot-failed-repeat", 4;
+    InvalidUrl => "invalid-url", 4;
+    ClockJump => "clock-jump", 4;
+    ClockSync => "clock-sync", 6;
+    ClockUnsynced => "clock-unsynced", 4;
+    TzFallback => "tz-fallback", 4;
+    StateReset => "state-reset", 4;
+    ScheduleBlocked => "schedule-blocked", 4;
+    InhibitorPostponed => "inhibitor-postponed", 4;
+    ScheduleOverridden => "schedule-overridden", 4;
+    Grace => "grace", 5;
+    WakeArmed => "wake-armed", 6;
+    NightRefused => "night-refused", 4;
+    GidShared => "gid-shared", 3;
+    StateWriteFailed => "state-write-failed", 3;
 }
 
 /// (identifier, subject) per event name, read from the catalog.
@@ -229,7 +161,7 @@ mod tests {
         for (id, _) in ENTRIES.values() {
             assert!(french.contains(&format!("\n-- {id} fr\n")), "{id} missing from the French catalog");
         }
-        for e in Event::ALL {
+        for &e in Event::ALL {
             assert!(ENTRIES.contains_key(e.name()), "{} missing from the catalog", e.name());
         }
         let ids: std::collections::HashSet<_> = ENTRIES.values().map(|v| &v.0).collect();

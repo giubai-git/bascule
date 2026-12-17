@@ -4,6 +4,7 @@
 //! methods forward the request to it and wait for its answer. Times are exposed and
 //! received as real time (seconds since the epoch).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use tokio::sync::{mpsc, oneshot, watch};
 use zbus::interface;
@@ -16,6 +17,7 @@ use crate::state::HistoryEntry;
 
 pub const BUS_NAME: &str = "fr.giubai.Reprise1";
 pub const OBJECT_PATH: &str = "/fr/giubai/Reprise1";
+pub const INTERFACE: &str = "fr.giubai.Reprise1";
 
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "fr.giubai.Reprise1.Error")]
@@ -40,65 +42,136 @@ impl ReprError {
     }
 }
 
-/// Published properties (real times).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct View {
-    pub pending: bool,
-    pub phase: String,
-    pub grace_granted: bool,
-    pub pending_since: u64,
-    pub reboot_at: u64,
-    pub deadline: u64,
-    pub scheduled: u64,
-    pub active_hours: (u8, u8),
-    pub schedule_window: (u64, u64),
-    /// `None`: empty dictionary (nothing pending).
-    pub release: Option<Synthesis>,
-    pub enforced: bool,
-    pub boot_check: String,
-    pub extended_until: u64,
-    pub reminder_interval: u64,
-    pub product_name: String,
+/// Declares the published properties from a single list: field of the view, type, value when
+/// nothing is pending, D-Bus name. Generates the view, its comparison, the values sent in
+/// `PropertiesChanged` and the D-Bus accessors; `Release` and `UiSettings` (dictionaries) are
+/// written by hand below the list.
+macro_rules! properties {
+    ($($field:ident: $ty:ty = $default:expr => $name:literal),* $(,)?) => {
+        /// Published properties (real times).
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub struct View {
+            $(pub $field: $ty,)*
+            /// `None`: empty dictionary (nothing pending).
+            pub release: Option<Synthesis>,
+            pub reminder_interval: u64,
+            pub product_name: String,
+        }
+
+        impl Default for View {
+            /// Nothing pending.
+            fn default() -> Self {
+                View { $($field: $default,)* release: None, reminder_interval: 0, product_name: String::new() }
+            }
+        }
+
+        impl View {
+            /// Names of the properties that differ.
+            pub fn changed(&self, other: &View) -> Vec<&'static str> {
+                let mut out = Vec::new();
+                $(if self.$field != other.$field {
+                    out.push($name);
+                })*
+                if self.release != other.release {
+                    out.push("Release");
+                }
+                if (self.reminder_interval, &self.product_name) != (other.reminder_interval, &other.product_name) {
+                    out.push("UiSettings");
+                }
+                out
+            }
+
+            /// Value of a property, as sent in `PropertiesChanged`.
+            fn value(&self, name: &str) -> Option<Variant<'static>> {
+                match name {
+                    $($name => Some(Variant::from(self.$field.clone())),)*
+                    "Release" => Some(Variant::from(self.release_dict())),
+                    "UiSettings" => Some(Variant::from(self.ui_dict())),
+                    _ => None,
+                }
+            }
+        }
+
+        #[interface(name = "fr.giubai.Reprise1")]
+        impl Iface {
+            // --- state
+            $(
+                #[zbus(property, name = $name)]
+                fn $field(&self) -> $ty {
+                    self.get().$field
+                }
+            )*
+            #[zbus(property, name = "Release")]
+            fn release(&self) -> HashMap<String, OwnedVariant> {
+                self.get().release_dict()
+            }
+            #[zbus(property, name = "UiSettings")]
+            fn ui_settings(&self) -> HashMap<String, OwnedVariant> {
+                self.get().ui_dict()
+            }
+
+            // --- actions
+            async fn schedule(&self, #[zbus(header)] hdr: Header<'_>, when: u64) -> Result<(), ReprError> {
+                self.ask(&hdr, Action::Schedule(when)).await
+            }
+
+            async fn cancel_schedule(&self, #[zbus(header)] hdr: Header<'_>) -> Result<(), ReprError> {
+                self.ask(&hdr, Action::CancelSchedule).await
+            }
+
+            fn get_history(&self) -> Vec<HashMap<String, OwnedVariant>> {
+                history_dicts(&self.history.borrow())
+            }
+
+            async fn extend(&self, #[zbus(header)] hdr: Header<'_>, until: u64, reason: String) -> Result<(), ReprError> {
+                self.ask(&hdr, Action::Extend(until, reason)).await
+            }
+
+            async fn reboot_soon(&self, #[zbus(header)] hdr: Header<'_>, reason: String) -> Result<(), ReprError> {
+                self.ask(&hdr, Action::RebootSoon(reason)).await
+            }
+        }
+    };
 }
 
-impl Default for View {
-    /// Nothing pending.
-    fn default() -> Self {
-        View {
-            pending: false,
-            phase: "none".into(),
-            grace_granted: false,
-            pending_since: 0,
-            reboot_at: 0,
-            deadline: 0,
-            scheduled: 0,
-            active_hours: (0, 0),
-            schedule_window: (0, 0),
-            release: None,
-            enforced: true,
-            boot_check: "unknown".into(),
-            extended_until: 0,
-            reminder_interval: 0,
-            product_name: String::new(),
-        }
-    }
+// The order is the one of the introspection file (data/fr.giubai.Reprise1.xml).
+properties! {
+    pending: bool = false => "Pending",
+    phase: String = "none".into() => "Phase",
+    grace_granted: bool = false => "GraceGranted",
+    pending_since: u64 = 0 => "PendingSince",
+    reboot_at: u64 = 0 => "RebootAt",
+    deadline: u64 = 0 => "Deadline",
+    scheduled: u64 = 0 => "Scheduled",
+    active_hours: (u8, u8) = (0, 0) => "ActiveHours",
+    schedule_window: (u64, u64) = (0, 0) => "ScheduleWindow",
+    enforced: bool = true => "Enforced",
+    boot_check: String = "unknown".into() => "BootCheck",
+    extended_until: u64 = 0 => "ExtendedUntil",
 }
 
 impl View {
-    /// Names of the properties that differ.
-    pub fn changed(&self, other: &View) -> Vec<&'static str> {
-        let mut out = Vec::new();
-        macro_rules! cmp {
-            ($($field:ident => $name:literal),*) => { $(if self.$field != other.$field { out.push($name); })* };
+    /// `Release` property: empty dictionary when nothing is pending.
+    fn release_dict(&self) -> HashMap<String, OwnedVariant> {
+        match &self.release {
+            None => HashMap::new(),
+            Some(r) => dict(vec![
+                ("version", Variant::from(r.version.as_str())),
+                ("announce", Variant::from(r.announce)),
+                ("notes", Variant::from(release::titles(&r.notes))),
+                ("items", Variant::from(items(&r.notes))),
+                ("detailsUrl", Variant::from(r.details_url.as_str())),
+                ("security", Variant::from(r.security)),
+            ]),
         }
-        cmp!(pending => "Pending", phase => "Phase", grace_granted => "GraceGranted", pending_since => "PendingSince",
-             reboot_at => "RebootAt", deadline => "Deadline", scheduled => "Scheduled", active_hours => "ActiveHours",
-             schedule_window => "ScheduleWindow", release => "Release", enforced => "Enforced",
-             boot_check => "BootCheck", extended_until => "ExtendedUntil");
-        if (self.reminder_interval, &self.product_name) != (other.reminder_interval, &other.product_name) {
-            out.push("UiSettings");
-        }
-        out
+    }
+
+    /// `UiSettings` property: settings forwarded to the application.
+    fn ui_dict(&self) -> HashMap<String, OwnedVariant> {
+        dict(vec![
+            ("reminder-interval", Variant::from(self.reminder_interval)),
+            ("product-name", Variant::from(self.product_name.as_str())),
+        ])
     }
 }
 
@@ -152,102 +225,6 @@ impl Iface {
     }
 }
 
-#[interface(name = "fr.giubai.Reprise1")]
-impl Iface {
-    // --- state
-    #[zbus(property, name = "Pending")]
-    fn pending(&self) -> bool {
-        self.get().pending
-    }
-    #[zbus(property, name = "Phase")]
-    fn phase(&self) -> String {
-        self.get().phase
-    }
-    #[zbus(property, name = "GraceGranted")]
-    fn grace_granted(&self) -> bool {
-        self.get().grace_granted
-    }
-    #[zbus(property, name = "PendingSince")]
-    fn pending_since(&self) -> u64 {
-        self.get().pending_since
-    }
-    #[zbus(property, name = "RebootAt")]
-    fn reboot_at(&self) -> u64 {
-        self.get().reboot_at
-    }
-    #[zbus(property, name = "Deadline")]
-    fn deadline(&self) -> u64 {
-        self.get().deadline
-    }
-    #[zbus(property, name = "Scheduled")]
-    fn scheduled(&self) -> u64 {
-        self.get().scheduled
-    }
-    #[zbus(property, name = "ActiveHours")]
-    fn active_hours(&self) -> (u8, u8) {
-        self.get().active_hours
-    }
-    #[zbus(property, name = "ScheduleWindow")]
-    fn schedule_window(&self) -> (u64, u64) {
-        self.get().schedule_window
-    }
-    #[zbus(property, name = "Release")]
-    fn release(&self) -> HashMap<String, OwnedVariant> {
-        match self.get().release {
-            None => HashMap::new(),
-            Some(r) => dict(vec![
-                ("version", Variant::from(r.version)),
-                ("announce", Variant::from(r.announce)),
-                ("notes", Variant::from(release::titles(&r.notes))),
-                ("items", Variant::from(items(&r.notes))),
-                ("detailsUrl", Variant::from(r.details_url)),
-                ("security", Variant::from(r.security)),
-            ]),
-        }
-    }
-    #[zbus(property, name = "Enforced")]
-    fn enforced(&self) -> bool {
-        self.get().enforced
-    }
-    #[zbus(property, name = "BootCheck")]
-    fn boot_check(&self) -> String {
-        self.get().boot_check
-    }
-    #[zbus(property, name = "ExtendedUntil")]
-    fn extended_until(&self) -> u64 {
-        self.get().extended_until
-    }
-    #[zbus(property, name = "UiSettings")]
-    fn ui_settings(&self) -> HashMap<String, OwnedVariant> {
-        let v = self.get();
-        dict(vec![
-            ("reminder-interval", Variant::from(v.reminder_interval)),
-            ("product-name", Variant::from(v.product_name)),
-        ])
-    }
-
-    // --- actions
-    async fn schedule(&self, #[zbus(header)] hdr: Header<'_>, when: u64) -> Result<(), ReprError> {
-        self.ask(&hdr, Action::Schedule(when)).await.map(|_| ())
-    }
-
-    async fn cancel_schedule(&self, #[zbus(header)] hdr: Header<'_>) -> Result<(), ReprError> {
-        self.ask(&hdr, Action::CancelSchedule).await.map(|_| ())
-    }
-
-    fn get_history(&self) -> Vec<HashMap<String, OwnedVariant>> {
-        history_dicts(&self.history.borrow())
-    }
-
-    async fn extend(&self, #[zbus(header)] hdr: Header<'_>, until: u64, reason: String) -> Result<(), ReprError> {
-        self.ask(&hdr, Action::Extend(until, reason)).await.map(|_| ())
-    }
-
-    async fn reboot_soon(&self, #[zbus(header)] hdr: Header<'_>, reason: String) -> Result<(), ReprError> {
-        self.ask(&hdr, Action::RebootSoon(reason)).await.map(|_| ())
-    }
-}
-
 /// Notes as `a{sv}` dictionaries: title, description, category, url (empty when absent).
 pub fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
     notes
@@ -280,28 +257,11 @@ pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVaria
         .collect()
 }
 
-/// Emits `PropertiesChanged` for the named properties.
-pub async fn emit_changed(iface: &Iface, emitter: &SignalEmitter<'_>, names: &[&str]) -> zbus::Result<()> {
-    for name in names {
-        match *name {
-            "Pending" => iface.pending_changed(emitter).await?,
-            "Phase" => iface.phase_changed(emitter).await?,
-            "GraceGranted" => iface.grace_granted_changed(emitter).await?,
-            "PendingSince" => iface.pending_since_changed(emitter).await?,
-            "RebootAt" => iface.reboot_at_changed(emitter).await?,
-            "Deadline" => iface.deadline_changed(emitter).await?,
-            "Scheduled" => iface.scheduled_changed(emitter).await?,
-            "ActiveHours" => iface.active_hours_changed(emitter).await?,
-            "ScheduleWindow" => iface.schedule_window_changed(emitter).await?,
-            "Release" => iface.release_changed(emitter).await?,
-            "Enforced" => iface.enforced_changed(emitter).await?,
-            "BootCheck" => iface.boot_check_changed(emitter).await?,
-            "ExtendedUntil" => iface.extended_until_changed(emitter).await?,
-            "UiSettings" => iface.ui_settings_changed(emitter).await?,
-            _ => {}
-        }
-    }
-    Ok(())
+/// Emits a single `PropertiesChanged` signal with the values of the named properties.
+pub async fn emit_changed(view: &View, emitter: &SignalEmitter<'_>, names: &[&str]) -> zbus::Result<()> {
+    let changed: HashMap<&str, Variant<'_>> = names.iter().filter_map(|&n| Some((n, view.value(n)?))).collect();
+    let iface = zbus::names::InterfaceName::from_static_str_unchecked(INTERFACE);
+    zbus::fdo::Properties::properties_changed(emitter, iface, changed, Cow::Borrowed(&[])).await
 }
 
 /// Snapshot of the published interface: `data/fr.giubai.Reprise1.xml`, contract with the
@@ -320,6 +280,34 @@ pub fn introspection_xml(iface: &Iface) -> String {
 #[cfg(test)]
 mod introspection {
     use super::*;
+
+    #[test]
+    fn every_changed_property_has_a_value() {
+        let before = View::default();
+        let after = View {
+            pending: true,
+            phase: "normal".into(),
+            grace_granted: true,
+            pending_since: 1,
+            reboot_at: 2,
+            deadline: 3,
+            scheduled: 4,
+            active_hours: (8, 18),
+            schedule_window: (5, 6),
+            release: Some(Synthesis::default()),
+            enforced: false,
+            boot_check: "ok".into(),
+            extended_until: 7,
+            reminder_interval: 8,
+            product_name: "MonOS".into(),
+        };
+        let changed = after.changed(&before);
+        assert_eq!(changed.len(), 14, "{changed:?}");
+        for name in changed {
+            assert!(after.value(name).is_some(), "{name}");
+        }
+        assert_eq!(after.value("Unknown"), None);
+    }
 
     #[test]
     fn snapshot() {

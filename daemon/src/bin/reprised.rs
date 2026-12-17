@@ -21,11 +21,7 @@ type Bootctl = Pin<Box<dyn Future<Output = Result<String, String>>>>;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> zbus::Result<()> {
-    let conn = if system::session_bus_for_tests() {
-        zbus::Connection::session().await?
-    } else {
-        zbus::Connection::system().await?
-    };
+    let conn = system::connect().await?;
     let sys = ZbusSys::new(conn.clone()).await?;
     let login = sys.login.clone();
     let mut daemon = Daemon::new(sys);
@@ -103,7 +99,7 @@ async fn main() -> zbus::Result<()> {
                         modified
                     });
                     if !changed.is_empty() {
-                        let _ = iface::emit_changed(&*iface_ref.get().await, iface_ref.signal_emitter(), &changed).await;
+                        let _ = iface::emit_changed(&daemon.view, iface_ref.signal_emitter(), &changed).await;
                     }
                 }
                 _ = async { wakeup.as_mut().expect("wake-up").await }, if wakeup.is_some() => {
