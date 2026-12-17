@@ -14,7 +14,7 @@ from gi.repository import Adw, Gtk  # noqa: E402
 
 from ..common import notes as whats_new  # noqa: E402
 from ..common import text  # noqa: E402
-from ..common.contract import PHASE_NORMAL, PHASE_SUSPENDED, TARGET_BOOT_FAILED, Snapshot  # noqa: E402
+from ..common.contract import BootCheck, Phase, Snapshot  # noqa: E402
 from ..common.i18n import _  # noqa: E402
 from .tray import ICON_SOON, ICON_URGENT, state_icon  # noqa: E402
 
@@ -125,7 +125,7 @@ class MainWindow(Adw.ApplicationWindow):
         rel = s.release
 
         # Not in the urgent phase (no time left) nor suspended (booting into the target failed)
-        self.hint.set_visible(s.pending and s.phase == PHASE_NORMAL)
+        self.hint.set_visible(s.pending and s.phase == Phase.NORMAL)
         # Same icon as the status icon: arrow and badge of the state; dimmed, except when the
         # restart is close (dot, triangle), so that it stands out
         icon = state_icon(s, now)
@@ -135,11 +135,11 @@ class MainWindow(Adw.ApplicationWindow):
             self.title.set_label(text.title_up_to_date())
             self.description.set_label(text.product_version(s.product_name, booted_version) if booted_version else "")
             self.buttons.set_visible(False)
-        elif s.phase == PHASE_SUSPENDED:
+        elif s.phase == Phase.SUSPENDED:
             self.title.set_label(text.title_suspended())
             self.description.set_label(text.text_suspended())
             self.buttons.set_visible(True)
-            self.restart.set_visible(s.boot_check != TARGET_BOOT_FAILED)
+            self.restart.set_visible(s.boot_check != BootCheck.TARGET_BOOT_FAILED)
             self.schedule.set_visible(False)
             self.cancel.set_visible(False)
         else:
@@ -156,7 +156,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.schedule.set_visible(s.can_schedule)
             self.cancel.set_visible(bool(s.scheduled))
 
-        shown = list(rel.notes) if s.pending and s.phase != PHASE_SUSPENDED else []
+        shown = list(rel.notes) if s.pending and s.phase != Phase.SUSPENDED else []
         for group in self._note_groups:
             self.notes.remove(group)
         self._note_groups = []

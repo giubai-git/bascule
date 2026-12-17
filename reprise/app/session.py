@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import functools
+import logging
 import os
 import zoneinfo
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from gi.repository import Gio, GLib
 
-LOGIN1 = "org.freedesktop.login1"
+log = logging.getLogger(__name__)
+
+LOGIN1: Final = "org.freedesktop.login1"
 
 
 def _property(bus: Gio.DBusConnection, path: str, iface: str, name: str) -> Any:  # noqa: ANN401 (D-Bus value: its type depends on the property)
@@ -47,7 +51,8 @@ def graphical_session_class() -> str:
         if not path or path == "/":
             return ""
         return str(_property(bus, path, "org.freedesktop.login1.Session", "Class"))
-    except GLib.Error:
+    except GLib.Error as e:
+        log.warning("session class unknown (logind): %s", e.message)
         return ""
 
 
@@ -56,5 +61,12 @@ def local_tz() -> zoneinfo.ZoneInfo:
     try:
         with Path("/etc/localtime").open("rb") as f:
             return zoneinfo.ZoneInfo.from_file(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError) as e:
+        _report_tz_fallback(str(e))
         return zoneinfo.ZoneInfo("UTC")
+
+
+@functools.cache
+def _report_tz_fallback(reason: str) -> None:
+    """Reports the fallback to UTC once per reason (the time zone is read on every change)."""
+    log.warning("/etc/localtime unreadable, times shown in UTC: %s", reason)

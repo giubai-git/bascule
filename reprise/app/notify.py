@@ -9,17 +9,26 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass, field
-from typing import Any
+from enum import StrEnum
+from typing import Any, Final
 
 from ..common import text
-from ..common.contract import CLOSE, PHASE_SUSPENDED, PHASE_URGENT, TARGET_BOOT_FAILED, Snapshot
+from ..common.contract import CLOSE, BootCheck, Phase, Snapshot
 from ..common.i18n import _
 
-EARLY_INTERVAL = 4 * 3600  # reminders before the last 24 h
-LAST_MINUTE = 60
+EARLY_INTERVAL: Final = 4 * 3600  # reminders before the last 24 h
+LAST_MINUTE: Final = 60
 
-IDS = ("reboot-reminder", "reboot-scheduled", "reboot-grace", "reboot-urgent", "reboot-suspended", "up-to-date")
-REBOOT_IDS = IDS[:4]  # reminders of a pending update (suspension and up-to-date apart)
+IDS: Final = ("reboot-reminder", "reboot-scheduled", "reboot-grace", "reboot-urgent", "reboot-suspended", "up-to-date")
+REBOOT_IDS: Final = IDS[:4]  # reminders of a pending update (suspension and up-to-date apart)
+
+
+class Priority(StrEnum):
+    """Priority of a notification."""
+
+    NORMAL = "normal"
+    HIGH = "high"
+    URGENT = "urgent"
 
 
 @dataclass(frozen=True)
@@ -29,7 +38,7 @@ class Notice:
     id: str
     title: str
     body: str
-    priority: str  # "normal" | "high" | "urgent"
+    priority: Priority
     buttons: tuple[tuple[str, str], ...] = ()
 
 
@@ -75,7 +84,7 @@ def _urgent(s: Snapshot, seconds: int) -> Notice:
         "reboot-urgent",
         _title(s),
         text.text_urgent(seconds),
-        "urgent",
+        Priority.URGENT,
         ((_("Restart now"), "app.restart"),),
     )
 
@@ -94,14 +103,14 @@ def plan(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo) -> Plan:
 
 def _plan_pending(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan) -> None:
     """Decisions in order: suspension (alone), schedule, then urgent phase or reminders."""
-    if s.phase == PHASE_SUSPENDED:
+    if s.phase == Phase.SUSPENDED:
         _suspended(s, mem, p)
         return
     mem.suspended_sent = False
     new_update = not mem.known_pending or (mem.known_version is not None and s.release.version != mem.known_version)
     _schedule(s, mem, now, tz, p)
     # Urgent phase: never in observation mode
-    if s.enforced and s.phase == PHASE_URGENT and s.reboot_at:
+    if s.enforced and s.phase == Phase.URGENT and s.reboot_at:
         _urgent_phase(s, mem, now, tz, p)
     else:
         _reminders(s, mem, now, tz, p, new_update)
@@ -110,8 +119,8 @@ def _plan_pending(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan) ->
 def _suspended(s: Snapshot, mem: Memory, p: Plan) -> None:
     """Reminders withdrawn; a single notification when booting into the target failed."""
     p.withdraw += REBOOT_IDS
-    if s.boot_check == TARGET_BOOT_FAILED and not mem.suspended_sent:
-        p.send.append(Notice("reboot-suspended", text.title_suspended(), text.text_boot_failed(), "normal"))
+    if s.boot_check == BootCheck.TARGET_BOOT_FAILED and not mem.suspended_sent:
+        p.send.append(Notice("reboot-suspended", text.title_suspended(), text.text_boot_failed(), Priority.NORMAL))
     mem.suspended_sent = True
 
 
@@ -121,7 +130,7 @@ def _schedule(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan) -> Non
         mem.scheduled_for = s.scheduled
         body = text.text_scheduled(s.scheduled, now, tz)
         p.send.append(
-            Notice("reboot-scheduled", text.title_pending(), body, "normal", ((_("Change"), "app.schedule"),))
+            Notice("reboot-scheduled", text.title_pending(), body, Priority.NORMAL, ((_("Change"), "app.schedule"),))
         )
     if not s.scheduled:
         mem.scheduled_for = 0
@@ -131,7 +140,9 @@ def _urgent_phase(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan) ->
     """Urgent notification once per time, again in the last minute; a later time: postponed."""
     reboot_at = s.reboot_at
     if mem.urgent_for and reboot_at > mem.urgent_for + 60:
-        p.send.append(Notice("reboot-urgent", text.title_pending(), text.text_postponed(reboot_at, tz), "normal"))
+        p.send.append(
+            Notice("reboot-urgent", text.title_pending(), text.text_postponed(reboot_at, tz), Priority.NORMAL)
+        )
         mem.urgent_for = reboot_at
     elif mem.urgent_for != reboot_at:
         mem.urgent_for = reboot_at
@@ -147,7 +158,7 @@ def _reminders(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo, p: Plan, new_u
     """Every 4 h, then every reminder-interval in the last 24 h and during the grace period."""
     if new_update and s.scheduled and mem.known_pending:
         body = text.text_new_update_scheduled(s.scheduled, now, tz)
-        p.send.append(Notice("reboot-reminder", _title(s), body, "normal", ((_("Show"), "app.show"),)))
+        p.send.append(Notice("reboot-reminder", _title(s), body, Priority.NORMAL, ((_("Show"), "app.show"),)))
         mem.last_reminder = now
         return
     interval = _interval(s, now)
@@ -169,9 +180,11 @@ def _reminder(s: Snapshot, now: int, tz: dt.tzinfo) -> Notice:
     hint = text.text_shutdown_hint_short()
     if s.grace_granted:
         body = f"{text.text_grace(s.reboot_at, now, tz)}\n{hint}"
-        return Notice("reboot-grace", text.title_overdue(), body, "high", _buttons(s))
+        return Notice("reboot-grace", text.title_overdue(), body, Priority.HIGH, _buttons(s))
     main = text.text_deadline(s.reboot_at, now, tz, s.enforced, False) if s.reboot_at else text.text_restart_to_finish()
-    return Notice("reboot-reminder", _title(s), f"{main}\n{hint}", "high", (*_buttons(s), (_("Later"), "app.later")))
+    return Notice(
+        "reboot-reminder", _title(s), f"{main}\n{hint}", Priority.HIGH, (*_buttons(s), (_("Later"), "app.later"))
+    )
 
 
 def up_to_date(entries: list[dict[str, Any]], last_announced: str | None) -> tuple[Notice | None, str | None]:
@@ -194,4 +207,6 @@ def up_to_date(entries: list[dict[str, Any]], last_announced: str | None) -> tup
     body = _("{count}: {notes}").format(
         count=text.whats_new_count(len(notes)), notes=" · ".join(notes[:2]) + (" …" if len(notes) > 2 else "")
     )
-    return Notice("up-to-date", text.title_up_to_date(), body, "normal", ((_("Show what's new"), "app.show"),)), version
+    return Notice(
+        "up-to-date", text.title_up_to_date(), body, Priority.NORMAL, ((_("Show what's new"), "app.show"),)
+    ), version

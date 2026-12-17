@@ -6,20 +6,24 @@ the daemon (the daemon's "introspection" test): a rename on either side fails th
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from enum import StrEnum
+from typing import Any, Final, TypeVar
 
 from . import notes
 from .notes import Note
 
-NAME = "fr.giubai.Reprise1"
-PATH = "/fr/giubai/Reprise1"
-IFACE = "fr.giubai.Reprise1"
-ERROR_PREFIX = IFACE + ".Error."
+log = logging.getLogger(__name__)
+
+NAME: Final = "fr.giubai.Reprise1"
+PATH: Final = "/fr/giubai/Reprise1"
+IFACE: Final = "fr.giubai.Reprise1"
+ERROR_PREFIX: Final = IFACE + ".Error."
 
 # Property -> D-Bus type
-PROPERTIES = {
+PROPERTIES: Final = {
     "Pending": "b",
     "Phase": "s",
     "GraceGranted": "b",
@@ -36,17 +40,40 @@ PROPERTIES = {
 }
 
 # Method -> (input types, output types)
-METHODS = {"Schedule": ("t", ""), "CancelSchedule": ("", ""), "GetHistory": ("", "aa{sv}")}
+METHODS: Final = {"Schedule": ("t", ""), "CancelSchedule": ("", ""), "GetHistory": ("", "aa{sv}")}
 
 # Restart less than this away: frequent reminders, "soon" icon (seconds)
-CLOSE = 24 * 3600
+CLOSE: Final = 24 * 3600
 
-# Values of the Phase and BootCheck properties used by the application
-PHASE_NONE = "none"
-PHASE_NORMAL = "normal"
-PHASE_URGENT = "urgent"
-PHASE_SUSPENDED = "suspended"
-TARGET_BOOT_FAILED = "target-boot-failed"
+
+class Phase(StrEnum):
+    """Value of the `Phase` property."""
+
+    NONE = "none"
+    NORMAL = "normal"
+    URGENT = "urgent"
+    SUSPENDED = "suspended"
+
+
+class BootCheck(StrEnum):
+    """Value of the `BootCheck` property."""
+
+    UNKNOWN = "unknown"
+    OK = "ok"
+    FAILED = "failed"
+    TARGET_BOOT_FAILED = "target-boot-failed"
+
+
+E = TypeVar("E", bound=StrEnum)
+
+
+def _member(kind: type[E], value: object, default: E) -> E:
+    """Member of `kind` named by `value`; `default` for a value unknown to this version."""
+    try:
+        return kind(str(value))
+    except ValueError:
+        log.warning("unknown %s value %r from the daemon, read as %r", kind.__name__, value, default.value)
+        return default
 
 
 @dataclass(frozen=True)
@@ -69,7 +96,7 @@ class Snapshot:
     """
 
     pending: bool = False
-    phase: str = PHASE_NONE
+    phase: Phase = Phase.NONE
     grace_granted: bool = False
     reboot_at: int = 0
     scheduled: int = 0
@@ -77,7 +104,7 @@ class Snapshot:
     schedule_window: tuple[int, int] = (0, 0)
     release: Release = field(default_factory=Release)
     enforced: bool = True
-    boot_check: str = "unknown"
+    boot_check: BootCheck = BootCheck.UNKNOWN
     reminder_interval: int = 3600
     product_name: str = ""
 
@@ -96,7 +123,8 @@ class Snapshot:
         low, high = props.get("ScheduleWindow", d.schedule_window)
         return cls(
             pending=bool(props.get("Pending", d.pending)),
-            phase=str(props.get("Phase", d.phase)),
+            # A phase added by a newer daemon still means a pending restart
+            phase=_member(Phase, props.get("Phase", d.phase), Phase.NORMAL),
             grace_granted=bool(props.get("GraceGranted", d.grace_granted)),
             reboot_at=int(props.get("RebootAt", d.reboot_at)),
             scheduled=int(props.get("Scheduled", d.scheduled)),
@@ -110,7 +138,7 @@ class Snapshot:
                 security=bool(rel.get("security", False)),
             ),
             enforced=bool(props.get("Enforced", d.enforced)),
-            boot_check=str(props.get("BootCheck", d.boot_check)),
+            boot_check=_member(BootCheck, props.get("BootCheck", d.boot_check), BootCheck.UNKNOWN),
             reminder_interval=int(ui.get("reminder-interval") or d.reminder_interval),
             product_name=str(ui.get("product-name", d.product_name)),
         )

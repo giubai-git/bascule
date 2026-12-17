@@ -28,7 +28,8 @@ target-version = "py311"
 [tool.ruff.lint]
 # PTH: pathlib; PT: pytest style; C90, PLR0912, PLR0915: functions kept short and simple
 # D: docstrings (PEP 257); ANN: annotations everywhere (mypy strict checks them)
-select = ["E", "F", "W", "B", "UP", "S", "I", "SIM", "RUF", "C4", "PTH", "PT", "C90", "PLR0912", "PLR0915", "D", "ANN"]
+# LOG, G: logging through module loggers, arguments passed to the logger (no f-strings)
+select = ["E", "F", "W", "B", "UP", "S", "I", "SIM", "RUF", "C4", "PTH", "PT", "C90", "PLR0912", "PLR0915", "D", "ANN", "LOG", "G"]
 # E501: line length handled by "ruff format" (long strings allowed)
 # D401: summaries say what a function gives ("Local time zone…"), as in the Rust documentation;
 # D105, D107: a constructor or a special method is documented by its class;

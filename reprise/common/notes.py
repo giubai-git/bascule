@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 # Same values and order as the daemon (release.rs, CATEGORIES)
-CATEGORIES = ("new", "improvement", "fix", "security", "removed")
+CATEGORIES: Final = ("new", "improvement", "fix", "security", "removed")
 
 Note = dict[str, str]
 

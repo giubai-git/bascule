@@ -9,8 +9,9 @@ from __future__ import annotations
 import gettext
 import os
 from pathlib import Path
+from typing import Final
 
-DOMAIN = "reprise"
+DOMAIN: Final = "reprise"
 
 
 def _localedir() -> str | None:
