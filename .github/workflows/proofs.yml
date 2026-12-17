@@ -50,5 +50,6 @@ jobs:
       # would not build). Exclusions, each with its reason: .cargo/mutants.toml
       - name: cargo mutants
         run: |
-          nix develop -c sh -c 'cd daemon && cargo mutants --in-place --no-shuffle --timeout 300 -f src/policy.rs -f src/time.rs -o "$RUNNER_TEMP"' || {
+          nix develop -c cargo mutants --dir daemon --in-place --no-shuffle --timeout 300 \
+            -f src/policy.rs -f src/time.rs -o "$RUNNER_TEMP" || {
             echo "Mutants not caught by a test:"; cat "$RUNNER_TEMP/mutants.out/missed.txt"; exit 1; }
