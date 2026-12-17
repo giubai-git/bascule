@@ -1,0 +1,6 @@
+#!/bin/sh
+# Shared by the hooks: runs the hook again inside `nix develop` (tools at the versions of the
+# CI) when it was started outside, if Nix is there. Sourced, not executed.
+if [ -z "${IN_NIX_SHELL:-}" ] && command -v nix >/dev/null 2>&1; then
+    exec nix develop --quiet -c "$0" "$@"
+fi

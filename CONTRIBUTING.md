@@ -21,6 +21,22 @@ nix flake update                             # once a month: new nixpkgs (flake.
 (cd daemon && cargo about generate --locked about.hbs -o ../THIRD-PARTY-LICENSES)   # after any Cargo.lock change
 ```
 
+### Git hooks
+
+Enable them once per clone: `git config core.hooksPath .githooks` (`nix develop` reminds you until it is done). They run inside `nix develop` when started outside it, so with the tools of the CI.
+
+| Hook | When | What |
+|---|---|---|
+| `pre-commit` | each commit, seconds | format and lints of the staged files only: `cargo fmt`, Ruff, `nixfmt`, `statix`, `deadnix`, `actionlint` and `zizmor` for `.github/`, `shellcheck` for the hooks; refuses leftovers of local tools (`mutants.out`, coverage data, `daemon/target`) |
+| `commit-msg` | each commit | summary of 72 characters at most, no final period, blank line before the body (the CI applies the same rule to the title of a pull request, which becomes the squash commit) |
+| `pre-push` | each push, about two minutes | Clippy, Rust tests and documentation, mypy, application tests |
+
+`--no-verify` skips them once; the CI runs the same checks anyway.
+
+### Changes
+
+One subject per pull request, on a branch from an up-to-date `main`; merged by squash, so the title of the pull request is the commit that stays. A change of behavior comes with its tests; the pull request template lists what else to update.
+
 The `REPRISE_*` test variables (session bus, paths, journal on standard output) are ignored when the daemon runs under systemd; only `REPRISE_BOOTCTL` is read in production.
 
 ## Rules of writing
@@ -55,8 +71,10 @@ It needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons with SVG s
 
 ## Publishing
 
-Repository settings (public repository): ruleset on `main` (pull request required, required checks: the jobs of the CI, no force push, no deletion), ruleset on `v*` tags (no update, no deletion), private vulnerability reporting, secret scanning with push protection, Dependabot alerts.
+Repository settings (public repository): ruleset on `main` (pull request required, merge by squash only, linear history, required checks: the jobs of the CI, signed commits, no force push, no deletion), ruleset on `v*` tags (no update, no deletion), private vulnerability reporting, secret scanning with push protection, Dependabot alerts.
 
-Releases: update `CHANGELOG.md` and the version in `daemon/Cargo.toml`, then create a signed annotated tag (`git tag -s vX.Y.Z`, key declared on GitHub). Systems that pin Reprise with npins pin the commit hash.
+Signed commits: every commit of `main` is a squash commit made by GitHub when a pull request is merged, signed by GitHub (shown "Verified"); commits of a branch need no signature. Tags are signed by the maintainer.
+
+Releases: update `CHANGELOG.md` and the version in `daemon/Cargo.toml`, then create a signed annotated tag (`git tag -s vX.Y.Z`, key declared on GitHub, SSH or GPG: `git config gpg.format ssh` and `user.signingkey` for an SSH key). Systems that pin Reprise with npins pin the commit hash.
 
 Commits written with an assistant carry a `Co-authored-by` trailer.

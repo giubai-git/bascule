@@ -68,11 +68,31 @@ jobs:
           git diff --exit-code THIRD-PARTY-LICENSES
       - name: Python (ruff, mypy)
         run: nix develop -c sh -c 'ruff check . && ruff format --check . && mypy'
+      - name: Git hooks (shellcheck)
+        run: nix develop -c shellcheck -x .githooks/*
       # Format, then lints: statix (forms to avoid, statix.toml) and deadnix (unused code)
       - name: Nix (format, statix, deadnix)
         run: |
           git ls-files -z '*.nix' | xargs -0 nix develop -c nixfmt --check
           nix develop -c sh -c 'statix check . && deadnix --fail .'
+
+  # The title of the pull request becomes the summary of its squash commit: same rule as the
+  # commit-msg hook (72 characters at most, no final period). Not a required check.
+  title:
+    name: Pull request title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Form of the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
+          sh .githooks/commit-msg "$RUNNER_TEMP/title"
 
   build-arm:
     name: Build and tests (aarch64-linux)

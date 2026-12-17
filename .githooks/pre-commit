@@ -1,0 +1,59 @@
+#!/bin/sh
+# Before each commit, a few seconds: format and lints of the staged files only.
+# Enabled by `git config core.hooksPath .githooks`; skipped once with `git commit --no-verify`.
+set -eu
+# shellcheck source=.githooks/run-in-dev-shell
+. "$(dirname "$0")/run-in-dev-shell"
+
+staged() {
+    git diff --cached --name-only --diff-filter=ACMR -z -- "$@" | tr '\0' '\n'
+}
+failed=0
+check() {
+    echo "pre-commit: $1"
+    shift
+    "$@" || failed=1
+}
+
+if [ -n "$(staged 'daemon/*.rs')" ]; then
+    check "cargo fmt" sh -c 'cd daemon && cargo fmt --check'
+fi
+
+py=$(staged '*.py')
+if [ -n "$py" ]; then
+    # shellcheck disable=SC2086 # one file name per word (no space in the names of this repository)
+    check "ruff" ruff check $py
+    # shellcheck disable=SC2086
+    check "ruff format" ruff format --check $py
+fi
+
+nix_files=$(staged '*.nix')
+if [ -n "$nix_files" ]; then
+    # shellcheck disable=SC2086
+    check "nixfmt" nixfmt --check $nix_files
+    check "statix" statix check .
+    # shellcheck disable=SC2086
+    check "deadnix" deadnix --fail $nix_files
+fi
+
+if [ -n "$(staged '.github/*')" ]; then
+    check "actionlint" actionlint
+    check "zizmor" zizmor --offline --quiet .github
+fi
+
+if [ -n "$(staged '.githooks/*')" ]; then
+    check "shellcheck" shellcheck -x .githooks/*
+fi
+
+# Leftovers of local tools that must not be committed
+leftovers=$(staged '*mutants.out*' '*.profraw' 'daemon/target/*')
+if [ -n "$leftovers" ]; then
+    echo "pre-commit: files of a local tool staged:"
+    echo "$leftovers"
+    failed=1
+fi
+
+if [ "$failed" -ne 0 ]; then
+    echo "pre-commit: fix the above, or commit with --no-verify (the CI runs the same checks)."
+    exit 1
+fi
