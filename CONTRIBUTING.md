@@ -1,6 +1,6 @@
 # Contributing to Reprise
 
-Contributions are welcome through pull requests on `main`. The CI must pass; fill in the checklist of the pull request template.
+Contributions are welcome through pull requests on `main`. The CI must pass; fill in the checklist of the pull request template. Start with [`ARCHITECTURE.md`](ARCHITECTURE.md) (tour of the code), then the part of the [specification](docs/specification.md) you change.
 
 ## Development
 
@@ -25,7 +25,7 @@ The `REPRISE_*` test variables (session bus, paths, journal on standard output) 
 
 The CI enforces them; a deliberate exception is written next to the code, with its reason.
 
-- **Rust** ([Rust API Guidelines](https://rust-lang.github.io/api-guidelines/)): Clippy with the `pedantic` lints, conversions that may lose a sign or digits refused, no `unsafe`; every public item documented (`missing_docs`), with `# Errors` and `# Panics` sections where they apply; `cargo doc` without warnings. Times are `RefTime` (reference time, every decision) or `RealTime` (wall-clock time: logind, D-Bus, history), never a bare `i64`; durations stay `i64` seconds. A closed set of values is an `enum`, turned into text only at the boundary (files, journal, D-Bus). Errors are types too (`SysError`, `CommandError`, `LoadProblem`…), implementing `std::error::Error`; their text is written only in the journal or a D-Bus answer. Only what the binaries and the integration tests use is `pub`; everything else is `pub(crate)` or narrower (lint `unreachable_pub`), and items kept only for tests are `#[cfg(test)]`. A module that mixes several subjects is split into submodules, one per subject (as `daemon/`).
+- **Rust** ([Rust API Guidelines](https://rust-lang.github.io/api-guidelines/)): Clippy with the `pedantic` lints, conversions that may lose a sign or digits refused, no `unsafe`; every public item documented (`missing_docs`), with `# Errors` and `# Panics` sections where they apply; `cargo doc` without warnings. Times are `RefTime` (reference time, every decision) or `RealTime` (wall-clock time: logind, D-Bus, history), never a bare `i64`; durations stay `i64` seconds. A closed set of values is an `enum`, turned into text only at the boundary (files, journal, D-Bus). Errors are types too (`SysError`, `CommandError`, `LoadProblem`…), implementing `std::error::Error`; their text is written only in the journal or a D-Bus answer. Only what the binaries and the integration tests use is `pub`; everything else is `pub(crate)` or narrower (lint `unreachable_pub`), and items kept only for tests are `#[cfg(test)]`. A module that mixes several subjects is split into submodules, one per subject (as `daemon/`). A public pure function whose use is not obvious carries a runnable example (`cargo test` runs them).
 - **Python** (PEP 8, PEP 257): Ruff with the docstring (`D`) and annotation (`ANN`) rules, `pathlib`, pytest style, complexity at most 12 per function; mypy in strict mode on the application, the tests and the screenshot script. Docstring summaries say what a function gives (as in the Rust documentation); tests are named after what they check. A closed set of values is a `StrEnum` (`Phase`, `BootCheck`, `Priority`), module constants are `Final`; errors that are handled are logged through a module logger (`logging.getLogger(__name__)`, rules `LOG` and `G`), never swallowed silently; shared test setup is a pytest fixture in `tests/conftest.py` (`now`, `tz`, `snapshot`).
 - **Nix** (nixpkgs conventions): `nixfmt`, `statix` (forms to avoid; `repeated_keys` left out, see `statix.toml`) and `deadnix` (unused code).
 
@@ -37,7 +37,7 @@ Layout: `daemon/` (daemon and `reprisectl`, Rust), `reprise/` (application, Pyth
 - `.desktop` files, AppStream metadata and polkit messages: English with French entries (`[fr]`, `xml:lang="fr"`).
 - Journal catalog: `data/reprise.catalog` (English) and `data/reprise.fr.catalog` (French).
 
-To add a language: copy `po/reprise.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. After a change of the texts: `xgettext` (command in `docs/specification.md`, §4.7), then `msgmerge -U po/fr.po po/reprise.pot`. `tests/test_i18n.py` fails if a text has no French translation.
+To add a language: copy `po/reprise.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/reprise.pot`. `tests/test_i18n.py` fails if a text has no French translation.
 
 ## Screenshots
 

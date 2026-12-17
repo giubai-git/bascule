@@ -10,4 +10,4 @@
 - [ ] Texts changed: `po/reprise.pot` regenerated and `po/fr.po` translated (specification §4.7)
 - [ ] Window or texts changed visibly: screenshots regenerated (`CONTRIBUTING.md`, Screenshots)
 - [ ] Journal event added: both catalogs (`data/reprise.catalog`, `data/reprise.fr.catalog`)
-- [ ] `CHANGELOG.md` (section Unreleased) and specification updated
+- [ ] `CHANGELOG.md` (section Unreleased), the specification (`docs/specification/`) and, if the structure changed, `ARCHITECTURE.md` updated

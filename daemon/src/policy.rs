@@ -37,6 +37,16 @@ pub(crate) fn whole_seconds(x: f64) -> i64 {
 }
 
 /// Reference time: real time at the anchor + time elapsed on `CLOCK_BOOTTIME`.
+///
+/// ```
+/// use reprise::policy::{Anchor, reference_now};
+/// use reprise::time::{RealTime, RefTime};
+///
+/// // Anchored at 12:00:00 when the computer had been up 100 s; 60 s later on CLOCK_BOOTTIME:
+/// let anchor = Anchor { real: RealTime::from_secs(1_797_000_000), boottime: 100.0, is_final: true };
+/// assert_eq!(reference_now(anchor, 160.5), RefTime::from_secs(1_797_000_060));
+/// // Whatever the wall clock says in the meantime: only the elapsed time counts
+/// ```
 #[must_use]
 pub fn reference_now(anchor: Anchor, boottime: f64) -> RefTime {
     RefTime::from_secs(anchor.real.secs() + whole_seconds((boottime - anchor.boottime).max(0.0)))
@@ -106,6 +116,18 @@ fn at_hour(day: Date, hour: i64, tz: &TimeZone) -> RefTime {
 }
 
 /// Pushes `ts` to the end of active hours if it falls within them (start == end: none).
+///
+/// ```
+/// use jiff::tz::TimeZone;
+/// use reprise::policy::outside_active_hours;
+/// use reprise::time::RefTime;
+///
+/// let ten = RefTime::from_secs(1_797_242_400); // 2026-12-14 10:00 UTC
+/// let six_pm = RefTime::from_secs(1_797_271_200); // 2026-12-14 18:00 UTC
+/// assert_eq!(outside_active_hours(ten, &TimeZone::UTC, 8, 18), six_pm);
+/// assert_eq!(outside_active_hours(six_pm, &TimeZone::UTC, 8, 18), six_pm); // 18:00 is outside
+/// assert_eq!(outside_active_hours(ten, &TimeZone::UTC, 0, 0), ten); // no active hours
+/// ```
 #[must_use]
 pub fn outside_active_hours(ts: RefTime, tz: &TimeZone, start: i64, end: i64) -> RefTime {
     if !in_active_hours(ts, tz, start, end) {
@@ -232,6 +254,35 @@ impl Outcome {
 }
 
 /// Steps 1 to 6 of the specification, in order.
+///
+/// ```
+/// use jiff::tz::TimeZone;
+/// use reprise::policy::{Inputs, PendingTarget, Phase, compute_reboot_at};
+/// use reprise::time::RefTime;
+///
+/// let day = 86_400;
+/// let now = RefTime::from_secs(1_797_242_400); // Monday 2026-12-14 10:00 UTC
+/// let inputs = Inputs {
+///     now,
+///     // A generation seen yesterday at 10:00, without a security deadline of its own
+///     pending: vec![PendingTarget { first_seen: now - day, max_deferral: 0 }],
+///     max_deferral: 7 * day,
+///     warning_delay: 900,
+///     max_extension: 14 * day,
+///     active_start: 8,
+///     active_end: 18,
+///     tz: TimeZone::UTC,
+///     scheduled: RefTime::NONE,
+///     extended_until: RefTime::NONE,
+///     grace_until: RefTime::NONE,
+///     urgent_started: false,
+///     suspended: false,
+/// };
+/// let r = compute_reboot_at(&inputs);
+/// // Seen + 7 days = Sunday 10:00, inside active hours: pushed to 18:00 the same day
+/// assert_eq!(r.deadline, now + 6 * day + 8 * 3600);
+/// assert_eq!((r.reboot_at, r.phase), (r.deadline, Phase::Normal));
+/// ```
 #[must_use]
 pub fn compute_reboot_at(i: &Inputs) -> Outcome {
     if i.pending.is_empty() {
@@ -356,6 +407,19 @@ pub fn night_reboot_due(i: &NightInputs) -> (bool, RefTime) {
 
 /// Grace period after a long sleep (§3.8): its end, or none if not granted. `slept` and
 /// `absence_grace` in seconds.
+///
+/// ```
+/// use reprise::policy::grace_until;
+/// use reprise::time::RefTime;
+///
+/// let now = RefTime::from_secs(1_797_000_000);
+/// let (week, hour) = (7 * 86_400, 3_600);
+/// // Back after a week, restart due in 10 min: 4 h of grace
+/// assert_eq!(grace_until(now, week, now + 600, 4 * hour, false), now + 4 * hour);
+/// // Already granted, or restart still far away: none
+/// assert!(grace_until(now, week, now + 600, 4 * hour, true).is_none());
+/// assert!(grace_until(now, week, now + 5 * hour, 4 * hour, false).is_none());
+/// ```
 #[must_use]
 pub fn grace_until(now: RefTime, slept: i64, reboot_at: RefTime, absence_grace: i64, already: bool) -> RefTime {
     if already || absence_grace <= 0 || slept <= LONG_SLEEP || reboot_at.is_none() {
