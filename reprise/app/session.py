@@ -4,8 +4,28 @@ from __future__ import annotations
 
 import os
 import zoneinfo
+from pathlib import Path
+from typing import Any
 
 from gi.repository import Gio, GLib
+
+LOGIN1 = "org.freedesktop.login1"
+
+
+def _property(bus: Gio.DBusConnection, path: str, iface: str, name: str) -> Any:
+    """One logind property (5 s at most)."""
+    reply = bus.call_sync(
+        LOGIN1,
+        path,
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        GLib.Variant("(ss)", (iface, name)),
+        GLib.VariantType("(v)"),
+        Gio.DBusCallFlags.NONE,
+        5000,
+        None,
+    )
+    return reply.unpack()[0]
 
 
 def graphical_session_class() -> str:
@@ -13,7 +33,7 @@ def graphical_session_class() -> str:
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         user = bus.call_sync(
-            "org.freedesktop.login1",
+            LOGIN1,
             "/org/freedesktop/login1",
             "org.freedesktop.login1.Manager",
             "GetUser",
@@ -23,39 +43,17 @@ def graphical_session_class() -> str:
             5000,
             None,
         ).unpack()[0]
-        display = bus.call_sync(
-            "org.freedesktop.login1",
-            user,
-            "org.freedesktop.DBus.Properties",
-            "Get",
-            GLib.Variant("(ss)", ("org.freedesktop.login1.User", "Display")),
-            GLib.VariantType("(v)"),
-            Gio.DBusCallFlags.NONE,
-            5000,
-            None,
-        ).unpack()[0]
-        _sid, path = display
+        _sid, path = _property(bus, user, "org.freedesktop.login1.User", "Display")
         if not path or path == "/":
             return ""
-        cls = bus.call_sync(
-            "org.freedesktop.login1",
-            path,
-            "org.freedesktop.DBus.Properties",
-            "Get",
-            GLib.Variant("(ss)", ("org.freedesktop.login1.Session", "Class")),
-            GLib.VariantType("(v)"),
-            Gio.DBusCallFlags.NONE,
-            5000,
-            None,
-        ).unpack()[0]
-        return str(cls)
+        return str(_property(bus, path, "org.freedesktop.login1.Session", "Class"))
     except GLib.Error:
         return ""
 
 
 def local_tz() -> zoneinfo.ZoneInfo:
     try:
-        with open("/etc/localtime", "rb") as f:
+        with Path("/etc/localtime").open("rb") as f:
             return zoneinfo.ZoneInfo.from_file(f)
     except (OSError, ValueError):
         return zoneinfo.ZoneInfo("UTC")

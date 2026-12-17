@@ -16,7 +16,8 @@ def test_items_and_earlier_daemon():
     got = notes.items(release)
     assert [n["title"] for n in got] == ["A", "B", "C"]
     assert got[1] == {"title": "B", "description": "Text.", "category": "fix", "url": "https://intranet.example.org/b"}
-    assert got[2]["category"] == "" and got[2]["url"] == ""  # unknown category, non-https link: ignored
+    assert got[2]["category"] == ""
+    assert got[2]["url"] == ""
     # Daemon of an earlier version: titles only
     assert notes.items({"notes": ["A", ""]}) == [{"title": "A", "description": "", "category": "", "url": ""}]
     assert notes.items({}) == []

@@ -17,9 +17,10 @@ import os
 import subprocess
 import sys
 import zoneinfo
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
 TZ = zoneinfo.ZoneInfo("Europe/Paris")
 NOW = int(dt.datetime(2026, 12, 14, 10, 12, tzinfo=TZ).timestamp())  # Monday morning
 FRIDAY_18 = int(dt.datetime(2026, 12, 18, 18, 0, tzinfo=TZ).timestamp())
@@ -106,7 +107,7 @@ def fake_daemon(scene: str, lang: str) -> None:
             "items": items(notes),
         }
 
-    with open(os.path.join(ROOT, "data", "fr.giubai.Reprise1.xml")) as f:
+    with (ROOT / "data" / "fr.giubai.Reprise1.xml").open() as f:
         iface = Gio.DBusNodeInfo.new_for_xml(f.read()).interfaces[0]
 
     def call(_c, _s, _p, _i, method, _params, invocation):  # type: ignore[no-untyped-def]
@@ -135,7 +136,7 @@ def application(scene: str, out: str) -> None:
     import time
 
     time.time = lambda: float(NOW)  # fixed date for reproducible texts
-    sys.path.insert(0, ROOT)
+    sys.path.insert(0, str(ROOT))
     import gi
 
     gi.require_version("Gtk", "4.0")
@@ -168,7 +169,7 @@ def application(scene: str, out: str) -> None:
         settings.set_property("gtk-font-name", "Inter 11")
         settings.set_property("gtk-icon-theme-name", "Adwaita")
         # State icons of the application, as installed by the package
-        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(os.path.join(ROOT, "data"))
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(ROOT / "data"))
         from reprise.app.window import MainWindow
 
         win = app.window = MainWindow(app)
@@ -207,8 +208,9 @@ def main() -> None:
             daemon = subprocess.Popen(
                 [sys.executable, __file__, "--daemon", scene, lang], stdout=subprocess.PIPE, text=True
             )
-            assert daemon.stdout is not None and daemon.stdout.readline().strip() == "ready"
-            out = os.path.join(HERE, f"{scene}.{lang}.png")
+            assert daemon.stdout is not None
+            assert daemon.stdout.readline().strip() == "ready"
+            out = HERE / f"{scene}.{lang}.png"
             subprocess.run([sys.executable, __file__, "--app", scene, out], env=env, check=True, timeout=60)
             daemon.terminate()
             daemon.wait()

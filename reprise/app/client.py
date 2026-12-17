@@ -8,7 +8,7 @@ from typing import Any, Callable
 from gi.repository import Gio, GLib
 
 from reprise.common import text
-from reprise.common.contract import ERROR_PREFIX, IFACE, NAME, PATH, PROPERTIES
+from reprise.common.contract import ERROR_PREFIX, IFACE, NAME, PATH, PROPERTIES, Snapshot
 
 
 def _bus_type() -> Gio.BusType:
@@ -29,18 +29,11 @@ class Client:
         v = self.proxy.get_cached_property(name)
         return default if v is None else v.unpack()
 
-    def snapshot(self) -> dict[str, Any]:
-        defaults: dict[str, Any] = {
-            "Pending": False,
-            "Phase": "none",
-            "Release": {},
-            "ActiveHours": (0, 0),
-            "ScheduleWindow": (0, 0),
-            "Enforced": True,
-            "BootCheck": "unknown",
-            "UiSettings": {},
-        }
-        return {n: self.get(n, defaults.get(n, 0)) for n in PROPERTIES}
+    def snapshot(self) -> Snapshot:
+        """Published properties; daemon absent: nothing pending."""
+        if not self.available:
+            return Snapshot()
+        return Snapshot.from_properties({n: self.get(n) for n in PROPERTIES if self.get(n) is not None})
 
     def _call(self, method: str, params: GLib.Variant | None, done: Callable[[str], None]) -> None:
         def finish(proxy: Gio.DBusProxy, res: Gio.AsyncResult) -> None:
