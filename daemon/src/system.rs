@@ -61,6 +61,11 @@ pub fn session_bus_for_tests() -> bool {
     test_env("REPRISE_BUS").is_some_and(|v| v == "session")
 }
 
+/// Connection to the system bus, or to the session bus for tests.
+pub async fn connect() -> zbus::Result<Connection> {
+    if session_bus_for_tests() { Connection::session().await } else { Connection::system().await }
+}
+
 pub fn boot_id() -> String {
     std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map(|s| s.trim().to_owned()).unwrap_or_default()
 }

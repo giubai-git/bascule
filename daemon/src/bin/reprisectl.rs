@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use reprise::{settings, state, system};
+use reprise::{iface, settings, state, system};
 use serde_json::{Value, json};
 use zbus::{OwnedVariant, Variant};
 
@@ -47,6 +47,7 @@ fn french_error(name: &str) -> Option<&'static str> {
     })
 }
 
+/// Methods of the interface; properties are read in one call (`GetAll`), whatever their list.
 #[zbus::proxy(
     interface = "fr.giubai.Reprise1",
     default_service = "fr.giubai.Reprise1",
@@ -56,30 +57,6 @@ trait Reprise {
     fn get_history(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
     fn extend(&self, until: u64, reason: &str) -> zbus::Result<()>;
     fn reboot_soon(&self, reason: &str) -> zbus::Result<()>;
-    #[zbus(property, name = "Pending")]
-    fn pending(&self) -> zbus::Result<bool>;
-    #[zbus(property, name = "Phase")]
-    fn phase(&self) -> zbus::Result<String>;
-    #[zbus(property, name = "PendingSince")]
-    fn pending_since(&self) -> zbus::Result<u64>;
-    #[zbus(property, name = "RebootAt")]
-    fn reboot_at(&self) -> zbus::Result<u64>;
-    #[zbus(property, name = "Deadline")]
-    fn deadline(&self) -> zbus::Result<u64>;
-    #[zbus(property, name = "Scheduled")]
-    fn scheduled(&self) -> zbus::Result<u64>;
-    #[zbus(property, name = "ActiveHours")]
-    fn active_hours(&self) -> zbus::Result<(u8, u8)>;
-    #[zbus(property, name = "Release")]
-    fn release(&self) -> zbus::Result<HashMap<String, OwnedVariant>>;
-    #[zbus(property, name = "Enforced")]
-    fn enforced(&self) -> zbus::Result<bool>;
-    #[zbus(property, name = "BootCheck")]
-    fn boot_check(&self) -> zbus::Result<String>;
-    #[zbus(property, name = "ExtendedUntil")]
-    fn extended_until(&self) -> zbus::Result<u64>;
-    #[zbus(property, name = "GraceGranted")]
-    fn grace_granted(&self) -> zbus::Result<bool>;
 }
 
 #[derive(Parser)]
@@ -183,24 +160,22 @@ fn local(ts: u64) -> String {
 }
 
 async fn proxy() -> zbus::Result<RepriseProxy<'static>> {
-    let conn = if system::session_bus_for_tests() {
-        zbus::Connection::session().await?
-    } else {
-        zbus::Connection::system().await?
-    };
-    RepriseProxy::new(&conn).await
+    RepriseProxy::new(&system::connect().await?).await
+}
+
+/// Every published property, in one call (`--json`: property names as keys).
+async fn properties() -> zbus::Result<Value> {
+    let props = zbus::fdo::PropertiesProxy::builder(&system::connect().await?)
+        .destination(iface::BUS_NAME)
+        .path(iface::OBJECT_PATH)
+        .build()
+        .await?;
+    let all = props.get_all(zbus::names::InterfaceName::from_static_str_unchecked(iface::INTERFACE)).await?;
+    Ok(plain_dict(&all.into_iter().collect()))
 }
 
 async fn status(json_out: bool) -> zbus::Result<u8> {
-    let p = proxy().await?;
-    let (start, end) = p.active_hours().await?;
-    let data = json!({
-        "Pending": p.pending().await?, "Phase": p.phase().await?, "PendingSince": p.pending_since().await?,
-        "RebootAt": p.reboot_at().await?, "Deadline": p.deadline().await?, "Scheduled": p.scheduled().await?,
-        "ActiveHours": [start, end], "Release": plain_dict(&p.release().await?), "Enforced": p.enforced().await?,
-        "BootCheck": p.boot_check().await?, "ExtendedUntil": p.extended_until().await?,
-        "GraceGranted": p.grace_granted().await?,
-    });
+    let data = properties().await?;
     let at = |k: &str| local(data[k].as_u64().unwrap_or(0));
     if json_out {
         println!("{}", serde_json::to_string_pretty(&data).unwrap_or_default());

@@ -7,62 +7,87 @@ use serde_json::{Map, Value, json};
 
 pub const CONFIG_PATH: &str = "/etc/reprise/config.json";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Settings {
-    pub max_deferral: i64,
-    pub warning_delay: i64,
-    pub active_hours_start: i64,
-    pub active_hours_end: i64,
-    pub allow_user_schedule: bool,
-    pub opportunistic_enabled: bool,
-    pub opportunistic_random_delay: i64,
-    pub absence_grace: i64,
-    pub enforce: bool,
-    pub boot_check: bool,
-    pub max_extension: i64,
-    pub wake_desktops: bool,
-    pub kiosk_user: Option<String>,
-    pub allowed_url_prefixes: Vec<String>,
-    // "ui" section, forwarded to the application
-    pub reminder_interval: i64,
-    pub product_name: String,
-    // "system" section, derived from the NixOS configuration
-    pub esp_path: String,
-    /// "lanzaboote" | "systemd-boot"
-    pub boot_loader: String,
-    /// "pcrlock" | "none" (pcrlock: lanzaboote only)
-    pub tpm_check: String,
-    pub pcrlock_dir: String,
-    pub pcrlock_policy: String,
-    pub pcrlock_unit: String,
+const DAY: i64 = 86_400;
+
+/// Declares the settings from a single list per section: field, type, default value, key in
+/// the file, check (closure returning the value if valid). Generates the structure, its
+/// defaults, the reading of one key and the export per section.
+macro_rules! settings {
+    ($($section:literal { $($(#[$doc:meta])* $field:ident: $ty:ty = $default:expr, $key:literal => $check:expr;)* })*) => {
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub struct Settings {
+            $($($(#[$doc])* pub $field: $ty,)*)*
+        }
+
+        impl Default for Settings {
+            fn default() -> Self {
+                Settings { $($($field: $default,)*)* }
+            }
+        }
+
+        /// Applies a validated key; false if the key is unknown or the value refused.
+        fn apply(s: &mut Settings, section: &str, key: &str, v: &Value) -> bool {
+            match (section, key) {
+                $($(($section, $key) => match ($check)(v) {
+                    Some(x) => {
+                        s.$field = x;
+                        true
+                    }
+                    None => false,
+                },)*)*
+                _ => false,
+            }
+        }
+
+        /// Effective settings per section (event `config`, `reprisectl config`).
+        pub fn as_json(s: &Settings) -> Value {
+            let mut out = Map::new();
+            $(
+                let mut section = Map::new();
+                $(section.insert($key.into(), json!(s.$field));)*
+                out.insert($section.into(), Value::Object(section));
+            )*
+            Value::Object(out)
+        }
+    };
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        Settings {
-            max_deferral: 604_800,
-            warning_delay: 900,
-            active_hours_start: 8,
-            active_hours_end: 18,
-            allow_user_schedule: true,
-            opportunistic_enabled: true,
-            opportunistic_random_delay: 1800,
-            absence_grace: 14_400,
-            enforce: true,
-            boot_check: true,
-            max_extension: 1_209_600,
-            wake_desktops: true,
-            kiosk_user: None,
-            allowed_url_prefixes: Vec::new(),
-            reminder_interval: 3600,
-            product_name: String::new(),
-            esp_path: "/boot".into(),
-            boot_loader: "systemd-boot".into(),
-            tpm_check: "none".into(),
-            pcrlock_dir: "/var/lib/pcrlock.d".into(),
-            pcrlock_policy: "/var/lib/systemd/pcrlock.json".into(),
-            pcrlock_unit: "systemd-pcrlock-make-policy.service".into(),
-        }
+settings! {
+    "daemon" {
+        max_deferral: i64 = 604_800, "max-deferral" => |v| int(v, 0, 60 * DAY);
+        warning_delay: i64 = 900, "warning-delay" => |v| int(v, 60, 4 * 3600);
+        active_hours_start: i64 = 8, "active-hours-start" => |v| int(v, 0, 23);
+        active_hours_end: i64 = 18, "active-hours-end" => |v| int(v, 0, 24);
+        allow_user_schedule: bool = true, "allow-user-schedule" => Value::as_bool;
+        opportunistic_enabled: bool = true, "opportunistic-enabled" => Value::as_bool;
+        opportunistic_random_delay: i64 = 1800, "opportunistic-random-delay" => |v| int(v, 0, 4 * 3600);
+        absence_grace: i64 = 14_400, "absence-grace" => |v| int(v, 0, DAY);
+        enforce: bool = true, "enforce" => Value::as_bool;
+        boot_check: bool = true, "boot-check" => Value::as_bool;
+        max_extension: i64 = 1_209_600, "max-extension" => |v| int(v, 0, 60 * DAY);
+        wake_desktops: bool = true, "wake-desktops" => Value::as_bool;
+        kiosk_user: Option<String> = None, "kiosk-user" => kiosk_user;
+        allowed_url_prefixes: Vec<String> = Vec::new(), "allowed-url-prefixes" => url_prefixes;
+    }
+    // Forwarded to the application
+    "ui" {
+        reminder_interval: i64 = 3600, "reminder-interval" => |v| int(v, 300, DAY);
+        product_name: String = String::new(), "product-name" =>
+            |v| text(v, |t| t.chars().count() <= 40 && printable(t)).map(str::to_owned);
+    }
+    // Derived from the NixOS configuration
+    "system" {
+        esp_path: String = "/boot".into(), "esp-path" => path;
+        /// "lanzaboote" | "systemd-boot"
+        boot_loader: String = "systemd-boot".into(), "boot-loader" =>
+            |v| text(v, |t| t == "lanzaboote" || t == "systemd-boot").map(str::to_owned);
+        /// "pcrlock" | "none" (pcrlock: lanzaboote only)
+        tpm_check: String = "none".into(), "tpm-check" =>
+            |v| text(v, |t| t == "pcrlock" || t == "none").map(str::to_owned);
+        pcrlock_dir: String = "/var/lib/pcrlock.d".into(), "pcrlock-dir" => path;
+        pcrlock_policy: String = "/var/lib/systemd/pcrlock.json".into(), "pcrlock-policy" => path;
+        pcrlock_unit: String = "systemd-pcrlock-make-policy.service".into(), "pcrlock-unit" =>
+            |v| text(v, |t| t.ends_with(".service") && !t.contains('/')).map(str::to_owned);
     }
 }
 
@@ -95,64 +120,18 @@ fn printable(s: &str) -> bool {
     !s.chars().any(char::is_control)
 }
 
-/// Applies a validated key; false if the key is unknown or the value refused.
-fn apply(s: &mut Settings, section: &str, key: &str, v: &Value) -> bool {
-    macro_rules! set {
-        ($field:ident, $value:expr) => {
-            match $value {
-                Some(x) => {
-                    s.$field = x;
-                    true
-                }
-                None => false,
-            }
-        };
+/// Kiosk account: `null`, or a user name (letters, digits, `-`, `_`, 32 characters at most).
+fn kiosk_user(v: &Value) -> Option<Option<String>> {
+    let ok = |t: &str| (1..=32).contains(&t.len()) && t.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_');
+    match v {
+        Value::Null => Some(None),
+        _ => text(v, ok).map(|t| Some(t.to_owned())),
     }
-    let day = 86_400;
-    match (section, key) {
-        ("daemon", "max-deferral") => set!(max_deferral, int(v, 0, 60 * day)),
-        ("daemon", "warning-delay") => set!(warning_delay, int(v, 60, 4 * 3600)),
-        ("daemon", "active-hours-start") => set!(active_hours_start, int(v, 0, 23)),
-        ("daemon", "active-hours-end") => set!(active_hours_end, int(v, 0, 24)),
-        ("daemon", "allow-user-schedule") => set!(allow_user_schedule, v.as_bool()),
-        ("daemon", "opportunistic-enabled") => set!(opportunistic_enabled, v.as_bool()),
-        ("daemon", "opportunistic-random-delay") => {
-            set!(opportunistic_random_delay, int(v, 0, 4 * 3600))
-        }
-        ("daemon", "absence-grace") => set!(absence_grace, int(v, 0, day)),
-        ("daemon", "enforce") => set!(enforce, v.as_bool()),
-        ("daemon", "boot-check") => set!(boot_check, v.as_bool()),
-        ("daemon", "max-extension") => set!(max_extension, int(v, 0, 60 * day)),
-        ("daemon", "wake-desktops") => set!(wake_desktops, v.as_bool()),
-        ("daemon", "kiosk-user") => {
-            let ok =
-                |t: &str| (1..=32).contains(&t.len()) && t.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_');
-            match v {
-                Value::Null => set!(kiosk_user, Some(None)),
-                _ => set!(kiosk_user, text(v, ok).map(|t| Some(t.to_owned()))),
-            }
-        }
-        ("daemon", "allowed-url-prefixes") => set!(
-            allowed_url_prefixes,
-            v.as_array()
-                .and_then(|a| { a.iter().map(|x| text(x, url_prefix).map(str::to_owned)).collect::<Option<Vec<_>>>() })
-        ),
-        ("ui", "reminder-interval") => set!(reminder_interval, int(v, 300, day)),
-        ("ui", "product-name") => {
-            set!(product_name, text(v, |t| t.chars().count() <= 40 && printable(t)).map(str::to_owned))
-        }
-        ("system", "esp-path") => set!(esp_path, path(v)),
-        ("system", "boot-loader") => {
-            set!(boot_loader, text(v, |t| t == "lanzaboote" || t == "systemd-boot").map(str::to_owned))
-        }
-        ("system", "tpm-check") => set!(tpm_check, text(v, |t| t == "pcrlock" || t == "none").map(str::to_owned)),
-        ("system", "pcrlock-dir") => set!(pcrlock_dir, path(v)),
-        ("system", "pcrlock-policy") => set!(pcrlock_policy, path(v)),
-        ("system", "pcrlock-unit") => {
-            set!(pcrlock_unit, text(v, |t| t.ends_with(".service") && !t.contains('/')).map(str::to_owned))
-        }
-        _ => false,
-    }
+}
+
+/// Every prefix valid, otherwise the whole list is refused.
+fn url_prefixes(v: &Value) -> Option<Vec<String>> {
+    v.as_array()?.iter().map(|x| text(x, url_prefix).map(str::to_owned)).collect()
 }
 
 /// Effective settings and list of faulty keys (missing or invalid file: defaults).
@@ -189,37 +168,6 @@ pub fn parse(data: Option<&[u8]>) -> (Settings, Vec<String>) {
         s.active_hours_end = 18;
     }
     (s, problems)
-}
-
-/// Effective settings per section (event `config`, `reprisectl config`).
-pub fn as_json(s: &Settings) -> Value {
-    let mut daemon = Map::new();
-    for (k, v) in [
-        ("absence-grace", json!(s.absence_grace)),
-        ("active-hours-end", json!(s.active_hours_end)),
-        ("active-hours-start", json!(s.active_hours_start)),
-        ("allow-user-schedule", json!(s.allow_user_schedule)),
-        ("allowed-url-prefixes", json!(s.allowed_url_prefixes)),
-        ("boot-check", json!(s.boot_check)),
-        ("enforce", json!(s.enforce)),
-        ("kiosk-user", json!(s.kiosk_user)),
-        ("max-deferral", json!(s.max_deferral)),
-        ("max-extension", json!(s.max_extension)),
-        ("opportunistic-enabled", json!(s.opportunistic_enabled)),
-        ("opportunistic-random-delay", json!(s.opportunistic_random_delay)),
-        ("wake-desktops", json!(s.wake_desktops)),
-        ("warning-delay", json!(s.warning_delay)),
-    ] {
-        daemon.insert(k.into(), v);
-    }
-    json!({
-        "daemon": daemon,
-        "ui": { "product-name": s.product_name, "reminder-interval": s.reminder_interval },
-        "system": {
-            "boot-loader": s.boot_loader, "esp-path": s.esp_path, "pcrlock-dir": s.pcrlock_dir,
-            "pcrlock-policy": s.pcrlock_policy, "pcrlock-unit": s.pcrlock_unit, "tpm-check": s.tpm_check,
-        },
-    })
 }
 
 #[cfg(test)]
