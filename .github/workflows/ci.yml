@@ -40,9 +40,38 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       # Syntax, expressions and embedded shell; then security audit (injection, permissions,
-      # unpinned actions, Dependabot cooldown), offline
+      # unpinned actions, Dependabot cooldown) with its online audits: hash of an action that is
+      # no commit of it (impostor), action version with a known vulnerability, stale pin.
+      # Read-only token, for the GitHub API.
       - name: actionlint and zizmor
-        run: nix develop -c sh -c 'actionlint && zizmor --offline .github'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: nix develop -c sh -c 'actionlint && zizmor --format github .github'
+
+  # The same audit, published in the Security tab (code scanning), for main and every week: a
+  # vulnerability found later in a pinned action shows up without a change of the code.
+  # Not required for merging.
+  workflows-sarif:
+    name: Workflow audit (code scanning)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload of the SARIF report only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: zizmor (SARIF)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: nix develop -c zizmor --format sarif --no-exit-codes .github > "$RUNNER_TEMP/zizmor.sarif"
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/zizmor.sarif
+          category: zizmor
 
   build:
     name: Build, tests, checks

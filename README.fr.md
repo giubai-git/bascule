@@ -2,6 +2,8 @@
 
 *[English](README.md) · Français*
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/giubai-git/reprise/badge)](https://scorecard.dev/viewer/?uri=github.com/giubai-git/reprise)
+
 **Reprise redémarre les ordinateurs sous NixOS après une mise à jour, au moment qui convient à leurs utilisateurs.**
 
 Un ordinateur sous NixOS peut installer une mise à jour tout seul, mais la nouvelle version ne prend effet qu'au redémarrage. Sur un parc de postes partagés, peu de gens redémarrent d'eux-mêmes : les mises à jour, correctifs de sécurité compris, peuvent attendre des semaines.
