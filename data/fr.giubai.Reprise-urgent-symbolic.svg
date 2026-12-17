@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <!-- Urgent: whole warning triangle with "!" (error class), inside the 16 px box -->
+  <!-- Urgent: red disc with "!" cut out (error class): the "less than 24 h" dot, turned red and marked -->
   <defs>
     <mask id="arc"><rect width="16" height="16" fill="#fff"/><circle cx="12.3" cy="12.3" r="5.6" fill="#000"/></mask>
-    <mask id="bang"><rect width="16" height="16" fill="#fff"/><path d="M12.2 10.75v2.1" stroke="#000" stroke-width="1.15" stroke-linecap="round"/><circle cx="12.2" cy="14.05" r=".6" fill="#000"/></mask>
+    <mask id="bang"><rect width="16" height="16" fill="#fff"/><path d="M12.3 10.35v2.4" stroke="#000" stroke-width="1.25" stroke-linecap="round"/><circle cx="12.3" cy="14.15" r=".68" fill="#000"/></mask>
   </defs>
   <g mask="url(#arc)">
     <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round"/>
     <path d="M12.3 1.6v2.8H9.5" fill="none" stroke="#222222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <path class="error" d="M12.2 8.45 15.3 15.1H9.1z" fill="#c01c28" stroke="#c01c28" stroke-width=".7" stroke-linejoin="round" mask="url(#bang)"/>
+  <circle class="error" cx="12.3" cy="12.3" r="3.55" fill="#c01c28" mask="url(#bang)"/>
 </svg>

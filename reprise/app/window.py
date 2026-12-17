@@ -127,7 +127,7 @@ class MainWindow(Adw.ApplicationWindow):
         # Not in the urgent phase (no time left) nor suspended (booting into the target failed)
         self.hint.set_visible(s.pending and s.phase == Phase.NORMAL)
         # Same icon as the status icon: arrow and badge of the state; dimmed, except when the
-        # restart is close (dot, triangle), so that it stands out
+        # restart is close (dot, red disc with "!"), so that it stands out
         icon = state_icon(s, now)
         self.icon.set_from_icon_name(icon)
         self.icon.set_css_classes([] if icon in (ICON_SOON, ICON_URGENT) else ["dim-label"])
