@@ -21,7 +21,7 @@ use crate::policy::{self, AnchorChange, Inputs, NightInputs, Outcome, PendingTar
 use crate::release::{self, PendingRelease, Release};
 use crate::settings::{self, Settings};
 use crate::state::{self as st, History, HistoryEntry, InProgress, RebootReason, State};
-use crate::system::{self, SysApi};
+use crate::system::{self, CommandError, SysApi, SysError};
 use crate::time::{RealTime, RefTime};
 
 /// Periodic pass (seconds).
@@ -147,13 +147,13 @@ impl<S: SysApi> Daemon<S> {
         let started = RefTime::from_secs(system::system_boot_time().secs());
         let mut state = st::load_state(&state_dir.join("state.json"), started);
         let mut first_seen_floor = None;
-        if !state.reset_reason.is_empty() {
-            journal!(Event::StateReset, file = "state.json", reason = state.reset_reason);
+        if let Some(reason) = &state.reset_reason {
+            journal!(Event::StateReset, file = "state.json", reason = reason);
             first_seen_floor = Some(started);
         }
         let history = st::load_history(&state_dir.join("history.json"));
-        if !history.reset_reason.is_empty() {
-            journal!(Event::StateReset, file = "history.json", reason = history.reset_reason);
+        if let Some(reason) = &history.reset_reason {
+            journal!(Event::StateReset, file = "history.json", reason = reason);
         }
         let bid = system::boot_id();
         if state.boot.boot_id != bid {
@@ -347,7 +347,7 @@ impl<S: SysApi> Daemon<S> {
 
     /// Detection, bootability check, time computation, then actions.
     /// Returns the next useful instant (reference time; 0: none before the periodic pass).
-    pub async fn pass(&mut self, bootctl: Result<String, String>) -> RefTime {
+    pub async fn pass(&mut self, bootctl: Result<String, CommandError>) -> RefTime {
         self.revise_anchor().await;
         let now = self.now();
         if !self.detect(now, bootctl) {
@@ -371,7 +371,7 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// Target of the default entry and update of the pending targets. False: pass abandoned.
-    fn detect(&mut self, now: RefTime, bootctl: Result<String, String>) -> bool {
+    fn detect(&mut self, now: RefTime, bootctl: Result<String, CommandError>) -> bool {
         let output = match bootctl {
             Ok(o) => o,
             Err(e) => {
@@ -630,7 +630,7 @@ impl<S: SysApi> Daemon<S> {
     ///
     /// The login screen (greeter) does not count; the session of the kiosk account
     /// (`kiosk-user`) does not block if logind reports it idle for 10 min.
-    async fn blocking_sessions(&self) -> Result<bool, String> {
+    async fn blocking_sessions(&self) -> Result<bool, SysError> {
         let real = RealTime::now();
         let kiosk = self.settings.kiosk_user.as_deref();
         Ok(self.sys.sessions().await?.iter().any(|s| {
@@ -800,7 +800,8 @@ impl<S: SysApi> Daemon<S> {
 
     /// UID of the caller, within the rate limit.
     async fn caller(&mut self, sender: &str) -> Result<u32, ReprError> {
-        let uid = self.sys.caller_uid(sender).await.map_err(|e| ReprError::ZBus(zbus::Error::Failure(e)))?;
+        let uid =
+            self.sys.caller_uid(sender).await.map_err(|e| ReprError::ZBus(zbus::Error::Failure(e.to_string())))?;
         self.rate(uid)?;
         Ok(uid)
     }

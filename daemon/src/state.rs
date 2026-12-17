@@ -192,7 +192,7 @@ pub struct State {
     pub boot: BootState,
     /// Set when the state was recreated (event state-reset).
     #[serde(skip)]
-    pub reset_reason: String,
+    pub reset_reason: Option<LoadProblem>,
 }
 
 /// Restart under way, written before asking logind.
@@ -235,7 +235,7 @@ pub struct History {
     /// Restart under way, if any.
     pub in_progress: Option<InProgress>,
     /// Set when the history was recreated (event state-reset).
-    pub reset_reason: String,
+    pub reset_reason: Option<LoadProblem>,
 }
 
 impl History {
@@ -254,6 +254,24 @@ impl History {
 
 // ---------------------------------------------------------------- formats
 
+/// Why a state or history file was not used (a missing file is not a problem).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoadProblem {
+    /// Unreadable, too large, not JSON or with an invalid structure.
+    Unreadable,
+    /// Unknown or newer format (JSON value of `format`); the file is set aside.
+    Format(String),
+}
+
+impl std::fmt::Display for LoadProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LoadProblem::Unreadable => f.write_str("unreadable"),
+            LoadProblem::Format(v) => write!(f, "format {v}"),
+        }
+    }
+}
+
 /// Content of `state.json`.
 #[must_use]
 pub fn state_to_json(state: &State) -> Value {
@@ -262,8 +280,8 @@ pub fn state_to_json(state: &State) -> Value {
     v
 }
 
-fn state_from_json(raw: Value) -> Result<State, String> {
-    serde_json::from_value(raw).map_err(|e| e.to_string())
+fn state_from_json(raw: Value) -> Option<State> {
+    serde_json::from_value(raw).ok()
 }
 
 /// Entries already limited to `MAX_HISTORY` (`append`, `history_from_json`).
@@ -277,21 +295,21 @@ pub fn history_to_json(h: &History) -> Value {
 }
 
 /// Invalid entries ignored one by one; invalid structure refused.
-fn history_from_json(raw: Value) -> Result<History, String> {
+fn history_from_json(raw: Value) -> Option<History> {
     let Value::Object(mut raw) = raw else {
-        return Err("structure".into());
+        return None;
     };
     let entries = match raw.remove("entries") {
         None => Vec::new(),
         Some(Value::Array(list)) => {
             list.into_iter().filter_map(|e| serde_json::from_value::<HistoryEntry>(e).ok()).collect()
         }
-        Some(_) => return Err("structure".into()),
+        Some(_) => return None,
     };
     let in_progress = raw.remove("in_progress").and_then(|ip| serde_json::from_value(ip).ok());
-    let mut h = History { entries, in_progress, reset_reason: String::new() };
+    let mut h = History { entries, in_progress, reset_reason: None };
     h.keep_last();
-    Ok(h)
+    Some(h)
 }
 
 // ---------------------------------------------------------------- files
@@ -337,33 +355,29 @@ fn set_aside(path: &Path) {
     let _ = fs::rename(path, aside);
 }
 
-fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Result<T, String>) -> (Option<T>, String) {
+/// Content of a state file; `Err(None)`: missing file.
+fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Option<T>) -> Result<T, Option<LoadProblem>> {
     let Some(data) = read_bytes(path, MAX_FILE_BYTES) else {
-        return (None, if path.exists() { "unreadable".into() } else { String::new() });
+        return Err(path.exists().then_some(LoadProblem::Unreadable));
     };
-    let Ok(raw) = serde_json::from_slice::<Value>(&data) else {
-        return (None, "unreadable".into());
-    };
+    let raw = serde_json::from_slice::<Value>(&data).map_err(|_| Some(LoadProblem::Unreadable))?;
     let format = raw.get("format").cloned().unwrap_or(Value::Null);
     if format != expected {
         // Unknown or newer format (back to an older generation): never rewritten downwards
         set_aside(path);
-        return (None, format!("format {format}"));
+        return Err(Some(LoadProblem::Format(format.to_string())));
     }
-    match parser(raw) {
-        Ok(v) => (Some(v), String::new()),
-        Err(_) => (None, "unreadable".into()),
-    }
+    parser(raw).ok_or(Some(LoadProblem::Unreadable))
 }
 
 /// State read from `path`; a missing or unreadable file gives a new state.
 pub fn load_state(path: &Path, system_boot_time: RefTime) -> State {
-    let (state, problem) = load(path, STATE_FORMAT, state_from_json);
-    if let Some(s) = state {
-        return s;
-    }
+    let problem = match load(path, STATE_FORMAT, state_from_json) {
+        Ok(s) => return s,
+        Err(problem) => problem,
+    };
     let mut fresh = State::default();
-    if !problem.is_empty() {
+    if problem.is_some() {
         // Cautious bound: targets assumed known since the system started, and a recent
         // suspension assumed (no free postponement).
         fresh.reset_reason = problem;
@@ -374,8 +388,8 @@ pub fn load_state(path: &Path, system_boot_time: RefTime) -> State {
 
 /// History read from `path`; a missing or unreadable file gives an empty history.
 pub fn load_history(path: &Path) -> History {
-    let (history, problem) = load(path, HISTORY_FORMAT, history_from_json);
-    history.unwrap_or(History { reset_reason: problem, ..Default::default() })
+    load(path, HISTORY_FORMAT, history_from_json)
+        .unwrap_or_else(|problem| History { reset_reason: problem, ..Default::default() })
 }
 
 // ---------------------------------------------------------------- rules on targets
@@ -516,16 +530,17 @@ mod tests {
     fn unreadable_state_or_unknown_format() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.json");
-        assert_eq!(load_state(&path, t(42)).reset_reason, ""); // missing: new state without alert
+        assert_eq!(load_state(&path, t(42)).reset_reason, None); // missing: new state without alert
         fs::write(&path, b"{not json").unwrap();
         let s = load_state(&path, t(42));
-        assert_eq!((s.reset_reason.as_str(), s.last_suspension), ("unreadable", t(42)));
+        assert_eq!((s.reset_reason, s.last_suspension), (Some(LoadProblem::Unreadable), t(42)));
         fs::write(&path, br#"{"format": 2, "targets": []}"#).unwrap();
         let s = load_state(&path, t(42));
-        assert_eq!(s.reset_reason, "format 2");
+        assert_eq!(s.reset_reason, Some(LoadProblem::Format("2".into())));
+        assert_eq!(s.reset_reason.unwrap().to_string(), "format 2"); // field of state-reset
         assert!(dir.path().join("state.json.discarded").exists() && !path.exists());
         fs::write(&path, br#"{"format": 1, "targets": [1]}"#).unwrap();
-        assert_eq!(load_state(&path, RefTime::NONE).reset_reason, "unreadable");
+        assert_eq!(load_state(&path, RefTime::NONE).reset_reason, Some(LoadProblem::Unreadable));
     }
 
     #[test]

@@ -26,47 +26,47 @@ struct FakeSys {
 
 // The fake answers at once: each method returns a ready future (no `async` without `.await`).
 impl SysApi for FakeSys {
-    fn caller_uid(&self, _sender: &str) -> impl Future<Output = Result<u32, String>> {
+    fn caller_uid(&self, _sender: &str) -> impl Future<Output = Result<u32, SysError>> {
         ready(Ok(1000))
     }
     fn authorized(&self, _sender: &str, _action: &str) -> impl Future<Output = bool> {
         ready(true)
     }
-    fn scheduled_shutdown(&self) -> impl Future<Output = Result<(String, u64), String>> {
+    fn scheduled_shutdown(&self) -> impl Future<Output = Result<(String, u64), SysError>> {
         ready(Ok(self.scheduled.borrow().clone()))
     }
-    fn schedule_reboot(&self, at: RealTime) -> impl Future<Output = Result<(), String>> {
+    fn schedule_reboot(&self, at: RealTime) -> impl Future<Output = Result<(), SysError>> {
         *self.scheduled.borrow_mut() = ("reboot".into(), at.to_usec());
         ready(Ok(()))
     }
-    fn cancel_scheduled(&self) -> impl Future<Output = Result<bool, String>> {
+    fn cancel_scheduled(&self) -> impl Future<Output = Result<bool, SysError>> {
         self.cancels.set(self.cancels.get() + 1);
         *self.scheduled.borrow_mut() = (String::new(), 0);
         ready(Ok(true))
     }
-    fn reboot_now(&self) -> impl Future<Output = Result<(), String>> {
+    fn reboot_now(&self) -> impl Future<Output = Result<(), SysError>> {
         if self.refuse.get() {
-            return ready(Err("blocking inhibitor".into()));
+            return ready(Err(SysError::Bus(zbus::Error::Failure("blocking inhibitor".into()))));
         }
         self.reboots.set(self.reboots.get() + 1);
         ready(Ok(()))
     }
-    fn inhibit_delay(&self, _what: &str, _why: &str) -> impl Future<Output = Result<OwnedFd, String>> {
-        ready(Err("no logind".into()))
+    fn inhibit_delay(&self, _what: &str, _why: &str) -> impl Future<Output = Result<OwnedFd, SysError>> {
+        ready(Err(SysError::Bus(zbus::Error::Failure("no logind".into()))))
     }
-    fn blocking_shutdown_inhibitors(&self) -> impl Future<Output = Result<Vec<(String, u32)>, String>> {
+    fn blocking_shutdown_inhibitors(&self) -> impl Future<Output = Result<Vec<(String, u32)>, SysError>> {
         ready(Ok(self.inhibitors.borrow().clone()))
     }
-    fn sessions(&self) -> impl Future<Output = Result<Vec<SessionInfo>, String>> {
+    fn sessions(&self) -> impl Future<Output = Result<Vec<SessionInfo>, SysError>> {
         if self.logind_down.get() {
-            return ready(Err("timeout".into()));
+            return ready(Err(SysError::Timeout(system::SESSIONS_TIMEOUT)));
         }
         ready(Ok(self.sessions.borrow().clone()))
     }
     fn chassis(&self) -> impl Future<Output = String> {
         ready(self.chassis.borrow().clone())
     }
-    fn wake_timer(&self, active: bool) -> impl Future<Output = Result<(), String>> {
+    fn wake_timer(&self, active: bool) -> impl Future<Output = Result<(), SysError>> {
         self.wake_calls.borrow_mut().push(active);
         ready(Ok(()))
     }
