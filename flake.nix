@@ -54,10 +54,11 @@
               p.python-dbusmock
             ]))
           ];
-          # Git hooks of the repository (.githooks): a reminder until they are enabled
+          # Git hooks of the repository (.githooks): a reminder until they are enabled. On standard
+          # error: the output of `nix develop -c` (reports, SARIF) must stay what the command wrote.
           shellHook = ''
             if [ -z "$(git config --get core.hooksPath 2>/dev/null)" ]; then
-              echo "Git hooks not enabled: git config core.hooksPath .githooks (CONTRIBUTING.md)"
+              echo "Git hooks not enabled: git config core.hooksPath .githooks (CONTRIBUTING.md)" >&2
             fi
           '';
           # cargo llvm-cov: the LLVM tools of the LLVM that rustc was built with
