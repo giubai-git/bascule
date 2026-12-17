@@ -106,7 +106,7 @@ fn without_ordinary_delay() {
     let now = ts(2026, 12, 14, 10, 0);
     let r = compute_reboot_at(&Inputs { max_deferral: 0, ..inputs(now, vec![pt(now - 100, 0)]) });
     assert_eq!((r.deadline, r.reboot_at, r.phase), (N, N, Phase::Normal));
-    assert_eq!(r.window, (now + 900, now + policy::SCHEDULE_HORIZON));
+    assert_eq!(r.window, (now + 900, now + 7 * 86400)); // horizon: 7 days
 }
 
 #[test]
@@ -160,6 +160,9 @@ fn anchor() {
     assert!(!a.is_final && change == AnchorChange::None);
     let (a, change) = policy::revise_anchor(start, false, real(5000), 3700.0, 10.0);
     assert!(a.is_final && change == AnchorChange::GivenUp && a.real == real(1000));
+    // The hour counts from the start of the daemon, not from the boot
+    let late = Anchor { boottime: 2000.0, ..start };
+    assert_eq!(policy::revise_anchor(late, false, real(5000), 3000.0, 2000.0), (late, AnchorChange::None));
 }
 
 // ---------------------------------------------------------------- properties
@@ -245,6 +248,9 @@ fn grace_period() {
     let now = ts(2026, 12, 16, 9, 0);
     assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 14400, false), now + 14400);
     assert_eq!(policy::grace_until(now, 3 * 86400, now + 5 * 3600, 14400, false), N); // still enough time
+    assert_eq!(policy::grace_until(now, 86400 + 1, now - 3600, 14400, false), now + 14400); // just over a day
+    assert_eq!(policy::grace_until(now, 86400, now - 3600, 14400, false), N); // a day: not a long sleep
+    assert_eq!(policy::grace_until(now, 12 * 3600, now - 3600, 14400, false), N); // a night
     assert_eq!(policy::grace_until(now, 3600, now - 3600, 14400, false), N); // short sleep
     assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 14400, true), N); // already granted
     assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 0, false), N); // disabled

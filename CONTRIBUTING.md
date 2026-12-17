@@ -11,6 +11,8 @@ nix build .#checks.x86_64-linux.nixos        # NixOS test in a virtual machine (
 cd daemon && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo deny check
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items   # documentation, in daemon/
 REPRISE_UPDATE_INTROSPECTION=1 cargo test introspection   # after an intended change of the D-Bus interface
+cargo llvm-cov --lib --tests --summary-only               # coverage by the tests, in daemon/
+cargo mutants --in-place -f src/policy.rs -f src/time.rs  # each mutant must be caught (git stash first)
 ruff check . && ruff format --check . && mypy          # mypy: application, tests, screenshot script
 python -m pytest tests                       # application; D-Bus test of the binary if python-dbusmock is present
 nix fmt                                      # formatting of the Nix files

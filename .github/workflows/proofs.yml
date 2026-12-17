@@ -1,0 +1,54 @@
+name: Proofs
+
+# How well the tests check the daemon: coverage of the code by the tests, and mutation testing of
+# the restart computation (every change of an operator or a constant must make a test fail).
+# Not required for merging; run on changes of the daemon, every week and on demand.
+on:
+  pull_request:
+    paths:
+      - "daemon/**"
+      - ".github/workflows/proofs.yml"
+      - "flake.nix"
+      - "flake.lock"
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proofs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    name: Coverage (cargo llvm-cov)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nix
+      # Library and its tests (the binaries are run by the D-Bus and NixOS tests, not measured here)
+      - name: cargo llvm-cov
+        run: |
+          nix develop -c sh -c 'cd daemon && cargo llvm-cov --locked --lib --tests --ignore-filename-regex "src/bin/" --summary-only' | tee coverage.txt
+          { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  mutants:
+    name: Mutation testing (policy.rs, time.rs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nix
+      # In place: the daemon includes files from data/, outside daemon/ (a copy of daemon/ alone
+      # would not build). Exclusions, each with its reason: .cargo/mutants.toml
+      - name: cargo mutants
+        run: |
+          nix develop -c sh -c 'cd daemon && cargo mutants --in-place --no-shuffle --timeout 300 -f src/policy.rs -f src/time.rs -o "$RUNNER_TEMP"' || {
+            echo "Mutants not caught by a test:"; cat "$RUNNER_TEMP/mutants.out/missed.txt"; exit 1; }

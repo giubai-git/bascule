@@ -111,6 +111,8 @@ bounds check. `default.nix` and `flake.nix` expose them for a pinned or a flake-
 | Computation (tables, properties) | `daemon/tests/policy.rs` | `cargo test` |
 | Daemon with a fake system | `daemon/src/daemon/tests.rs` | `cargo test` |
 | Examples in the documentation | `///` blocks in `policy.rs`, `time.rs` | `cargo test` |
+| Robustness of the readers (generated inputs) | `daemon/src/robustness.rs` | `cargo test` |
+| Coverage, mutation testing of the computation | workflow `Proofs` | `cargo llvm-cov`, `cargo mutants` |
 | Daemon binary on a private bus | `tests/test_daemon_dbus.py` | pytest, NixOS test |
 | Application (pure decisions, contract, translations) | `tests/` | pytest |
 | Whole chain in a virtual machine | `nix/tests/` | `nix build .#checks.x86_64-linux.nixos` |
