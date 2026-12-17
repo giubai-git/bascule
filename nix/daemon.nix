@@ -55,5 +55,6 @@ rustPlatform.buildRustPackage {
     license = lib.licenses.mit;
     mainProgram = "reprisectl";
     platforms = lib.platforms.linux;
+    maintainers = [ (import ./maintainers.nix).giubai-git ];
   };
 }

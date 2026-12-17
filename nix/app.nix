@@ -104,5 +104,6 @@ python3Packages.buildPythonApplication {
     license = lib.licenses.mit;
     mainProgram = "reprise";
     platforms = lib.platforms.linux;
+    maintainers = [ (import ./maintainers.nix).giubai-git ];
   };
 }

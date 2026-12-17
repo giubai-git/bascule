@@ -101,8 +101,10 @@ are tested without GTK and without a bus.
 
 `nix/daemon.nix` and `nix/app.nix` build the two packages; `nix/module.nix` is the NixOS module
 `services.reprise` (§6), which writes `config.json`, the units, the polkit rules and the D-Bus
-policy. `nix/tests/` holds the NixOS test (a virtual machine running the whole chain) and the
-bounds check. `default.nix` and `flake.nix` expose them for a pinned or a flake-based nixpkgs.
+policy; its options follow the nixpkgs conventions (`mkPackageOption`, an `example` for each
+setting, `meta.maintainers` from `nix/maintainers.nix`). `nix/tests/` holds the NixOS test (a
+virtual machine running the whole chain), the bounds check and the check of the option
+documentation. `default.nix` and `flake.nix` expose them for a pinned or a flake-based nixpkgs.
 
 ## Tests
 

@@ -61,7 +61,7 @@ The module generates: `reprise` user and group, `reprised.service` (§3.1), wake
 
 ### 6.1 Settings
 
-**Principle**: the settings are **typed Nix options**; the module writes them into a single file, `/etc/reprise/config.json` (Nix store, read-only, owned by root), read by the daemon at start. dconf is only used to lock the notifications of the application, which is a GNOME setting.
+**Principle**: the settings are **typed Nix options**, written after the nixpkgs conventions (description, `example`, `defaultText`; packages through `lib.mkPackageOption`, overridable with `services.reprise.package` and `services.reprise.ui.package`); the module writes them into a single file, `/etc/reprise/config.json` (Nix store, read-only, owned by root), read by the daemon at start. dconf is only used to lock the notifications of the application, which is a GNOME setting.
 
 ```
 options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
