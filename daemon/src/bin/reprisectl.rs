@@ -111,7 +111,7 @@ fn parse_date(value: &str) -> Result<u64, String> {
         .or_else(|| jiff::civil::Date::strptime("%Y-%m-%d", value).ok().map(|d| d.at(0, 0, 0, 0)));
     civil
         .and_then(|c| tz.to_ambiguous_zoned_datetime(c).compatible().ok())
-        .map(|z| z.timestamp().as_second().max(0) as u64)
+        .map(|z| system::non_negative(z.timestamp().as_second()))
         .ok_or_else(|| tr("expected date: YYYY-MM-DD [HH:MM]", "date attendue : AAAA-MM-JJ [HH:MM]").to_owned())
 }
 
@@ -153,7 +153,10 @@ fn local(ts: u64) -> String {
     if ts == 0 {
         return "—".into();
     }
-    let t = jiff::Timestamp::from_second(ts as i64).unwrap_or(jiff::Timestamp::UNIX_EPOCH);
+    let t = i64::try_from(ts)
+        .ok()
+        .and_then(|s| jiff::Timestamp::from_second(s).ok())
+        .unwrap_or(jiff::Timestamp::UNIX_EPOCH);
     t.to_zoned_datetime(system::read_local_tz().unwrap_or(jiff::tz::TimeZone::UTC))
         .strftime(tr("%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M"))
         .to_string()

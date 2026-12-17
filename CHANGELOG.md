@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - The daemon sends one `PropertiesChanged` signal per change, with every changed property, instead of one signal per property.
 - `reprisectl status --json` reads every property in one call (`GetAll`): `ScheduleWindow` and `UiSettings` now appear too.
 - Code: events of the journal, D-Bus properties and settings are each declared once in the daemon (a single list generates the rest); no change to the D-Bus interface, the files or the settings.
+- Code: closed types instead of free text in the daemon (restart reason, check state, boot loader, TPM check, anchor revision), shorter signatures, numeric conversions checked (Clippy lints `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss`); files and settings unchanged.
 
 ## [0.2.1] — 2026-12-14
 

@@ -12,15 +12,15 @@ use std::time::Instant;
 
 use regex::Regex;
 
-use crate::checks::{self, BootCheck};
+use crate::checks::{self, BootCheck, CheckState};
 use crate::detect::{self, BootTarget};
 use crate::guard::{self, NIGHT_REQUEST_VALIDITY, Shared};
 use crate::iface::{ReprError, View};
 use crate::journal::Event;
-use crate::policy::{self, Inputs, NightInputs, Outcome, PendingTarget, Phase};
+use crate::policy::{self, AnchorChange, Inputs, NightInputs, Outcome, PendingTarget, Phase};
 use crate::release::{self, PendingRelease, Release};
 use crate::settings::{self, Settings};
-use crate::state::{self as st, History, HistoryEntry, InProgress, State};
+use crate::state::{self as st, History, HistoryEntry, InProgress, RebootReason, State};
 use crate::system::{self, SysApi};
 
 pub const PASS_INTERVAL: i64 = 300;
@@ -60,16 +60,12 @@ fn random_below(n: i64) -> i64 {
             h.finish()
         }
     };
-    (seed % (n.max(0) as u64 + 1)) as i64
+    i64::try_from(seed % system::non_negative(n).saturating_add(1)).unwrap_or(0)
 }
 
 /// Real time received over D-Bus -> reference time; `None` if out of range (no wrap-around).
 fn reference_from_real(real: u64, offset: i64) -> Option<i64> {
     i64::try_from(real).ok()?.checked_add(offset)
-}
-
-fn to_u64(v: i64) -> u64 {
-    v.max(0) as u64
 }
 
 pub struct Daemon<S: SysApi> {
@@ -180,17 +176,16 @@ impl<S: SysApi> Daemon<S> {
         s.in_progress.store(self.history.in_progress.as_ref().map_or(0, |ip| ip.time), Relaxed);
     }
 
-    /// Reference time at a given CLOCK_BOOTTIME reading (time of a logind signal).
-    fn reference_at(&self, boottime: f64) -> i64 {
-        let b = &self.state.boot;
-        policy::reference_now(b.anchor_real, b.anchor_boottime, boottime)
-    }
-
     // ------------------------------------------------------------ clock
 
+    /// Reference time at a given CLOCK_BOOTTIME reading (time of a logind signal).
+    fn reference_at(&self, boottime: f64) -> i64 {
+        let a = self.state.boot.anchor();
+        policy::reference_now(a.real, a.boottime, boottime)
+    }
+
     pub fn now(&self) -> i64 {
-        let b = &self.state.boot;
-        policy::reference_now(b.anchor_real, b.anchor_boottime, system::boottime())
+        self.reference_at(system::boottime())
     }
 
     /// Offset between the reference time and the real time, rounded from both clocks read with
@@ -199,7 +194,7 @@ impl<S: SysApi> Daemon<S> {
     pub fn offset(&self) -> i64 {
         let b = &self.state.boot;
         let reference = b.anchor_real as f64 + (system::boottime() - b.anchor_boottime).max(0.0);
-        (reference - system::real_now_precise()).round() as i64
+        policy::whole_seconds((reference - system::real_now_precise()).round())
     }
 
     pub fn to_real(&self, reference: i64) -> i64 {
@@ -207,26 +202,18 @@ impl<S: SysApi> Daemon<S> {
     }
 
     async fn revise_anchor(&mut self) {
-        let is_final = self.state.boot.anchor_final;
-        let synced = is_final || self.sys.ntp_synchronized().await;
-        let b = &mut self.state.boot;
-        let d = policy::revise_anchor(
-            b.anchor_real,
-            b.anchor_boottime,
-            b.anchor_final,
-            synced,
-            system::real_now(),
-            system::boottime(),
-            self.boottime_at_start,
-        );
-        (b.anchor_real, b.anchor_boottime, b.anchor_final) = (d.anchor_real, d.anchor_boottime, d.is_final);
-        match d.event {
-            "clock-sync" => journal!(Event::ClockSync, offset = d.offset),
-            "clock-unsynced" => journal!(Event::ClockUnsynced),
-            _ if b.anchor_final && self.offset().abs() > policy::CLOCK_JUMP => {
+        let anchor = self.state.boot.anchor();
+        let synced = anchor.is_final || self.sys.ntp_synchronized().await;
+        let (anchor, change) =
+            policy::revise_anchor(anchor, synced, system::real_now(), system::boottime(), self.boottime_at_start);
+        self.state.boot.set_anchor(anchor);
+        match change {
+            AnchorChange::Synced(offset) => journal!(Event::ClockSync, offset = offset),
+            AnchorChange::GivenUp => journal!(Event::ClockUnsynced),
+            AnchorChange::None if anchor.is_final && self.offset().abs() > policy::CLOCK_JUMP => {
                 journal!(Event::ClockJump, offset = self.offset())
             }
-            _ => {}
+            AnchorChange::None => {}
         }
     }
 
@@ -258,7 +245,7 @@ impl<S: SysApi> Daemon<S> {
         {
             ip.confirmed = true;
         }
-        let mut reason = "user".to_owned();
+        let mut reason = RebootReason::User.as_str().to_owned();
         let failed = ip.as_ref().is_some_and(|ip| ip.confirmed && ip.target != self.booted);
         if let Some(ip) = &ip {
             if failed {
@@ -377,16 +364,7 @@ impl<S: SysApi> Daemon<S> {
         }
         self.target_release = self.read_release(&system);
         let boot_id = self.state.boot.boot_id.clone();
-        st::note_target(
-            &mut self.state,
-            &system,
-            now,
-            &boot_id,
-            &self.target_release.version,
-            &self.target_release.notes,
-            self.target_release.max_deferral,
-            self.first_seen_floor,
-        );
+        st::note_target(&mut self.state, &system, now, &boot_id, &self.target_release.pending(), self.first_seen_floor);
         if st::clamp_future(&mut self.state, now) {
             journal!(Event::ClockJump, reason = "future detection date brought back to now");
         }
@@ -419,20 +397,10 @@ impl<S: SysApi> Daemon<S> {
             && self.gid_others.is_empty()
             && let Some(t) = &self.target
         {
-            let unit_result = if checks::needs_unit_result(&s.boot_loader, &s.tpm_check) {
-                self.sys.unit_result(&s.pcrlock_unit).await
-            } else {
-                String::new()
-            };
-            self.check = checks::boot_check(
-                t,
-                &s.esp_path,
-                &s.boot_loader,
-                &s.tpm_check,
-                &s.pcrlock_dir,
-                &s.pcrlock_policy,
-                &unit_result,
-            );
+            // D-Bus call only when the result is used
+            let unit_result =
+                if s.pcrlock_check() { self.sys.unit_result(&s.pcrlock_unit).await } else { String::new() };
+            self.check = checks::boot_check(t, s, &unit_result);
             let b = &mut self.state.boot;
             if !self.check.ok && b.check_logged != self.check.reason {
                 b.check_logged = self.check.reason.clone();
@@ -468,7 +436,7 @@ impl<S: SysApi> Daemon<S> {
     async fn compute(&mut self, now: i64, pending: &[PendingTarget], suspended: bool) -> (Outcome, i64) {
         // Floor: full until the urgent phase has started for this deadline
         let mut r = policy::compute_reboot_at(&self.inputs(now, pending, suspended, false));
-        let key = if r.deadline != 0 { r.deadline } else { r.scheduled };
+        let key = r.key();
         if key != 0 && self.state.boot.urgent_for == key {
             r = policy::compute_reboot_at(&self.inputs(now, pending, suspended, true));
         }
@@ -526,7 +494,7 @@ impl<S: SysApi> Daemon<S> {
         if self.shared.sleeping.load(Relaxed) {
             return; // going to sleep: the schedule was cancelled by the guard, nothing is scheduled
         }
-        let key = if r.deadline != 0 { r.deadline } else { r.scheduled };
+        let key = r.key();
         let desired = if reboot_at != 0 && self.enforced() { self.to_real(reboot_at) } else { 0 };
         let (kind, usec) = match self.sys.scheduled_shutdown().await {
             Ok(v) => v,
@@ -535,7 +503,7 @@ impl<S: SysApi> Daemon<S> {
                 return;
             }
         };
-        let current = if kind.is_empty() { 0 } else { (usec / 1_000_000) as i64 };
+        let current = if kind.is_empty() { 0 } else { system::usec_to_secs(usec) };
         let b = &mut self.state.boot;
         let ours = b.programmed_real != 0 && kind == "reboot" && (current - b.programmed_real).abs() <= 1;
         if b.programmed_real != 0 && !ours {
@@ -562,57 +530,55 @@ impl<S: SysApi> Daemon<S> {
             return;
         }
         let reason = if b.soon_at != 0 {
-            "reboot-soon"
+            RebootReason::RebootSoon
         } else if r.scheduled != 0 {
-            "schedule"
+            RebootReason::Schedule
         } else {
-            "deadline"
+            RebootReason::Deadline
         };
         self.begin_reboot(now, reason, desired, Event::ScheduleBlocked).await;
     }
 
     /// Durable reason in the history, then request to logind. False: refused (retried at the next pass).
-    async fn begin_reboot(&mut self, now: i64, reason: &str, at_real: i64, refused: Event) -> bool {
+    async fn begin_reboot(&mut self, now: i64, reason: RebootReason, at_real: i64, refused: Event) -> bool {
         if self.shared.sleeping.load(Relaxed) {
             return false; // going to sleep: retried after resume
         }
         let target = self.target.as_ref().map(|t| t.system.clone()).unwrap_or_default();
         self.history.in_progress =
-            Some(InProgress { target, reason: reason.to_owned(), time: at_real, confirmed: false });
+            Some(InProgress { target, reason: reason.as_str().to_owned(), time: at_real, confirmed: false });
         self.save(true);
-        // The guard waits for the end of the request before acting on sleep
-        self.shared.scheduling.store(true, Relaxed);
-        let result = if reason == "opportunistic" {
-            self.sys.reboot_now().await
-        } else {
-            self.sys.schedule_reboot(at_real).await
-        };
-        if let Err(e) = result {
-            self.shared.scheduling.store(false, Relaxed);
-            journal!(refused, error = e);
-            return false;
+        // The guard waits for the end of the request before acting on sleep (flag cleared on
+        // every way out of this block)
+        {
+            let _busy = guard::Scheduling::start(&self.shared);
+            let night = reason == RebootReason::Opportunistic;
+            let result = if night { self.sys.reboot_now().await } else { self.sys.schedule_reboot(at_real).await };
+            if let Err(e) = result {
+                journal!(refused, error = e);
+                return false;
+            }
+            if night {
+                self.state.boot.night_requested_real = at_real;
+            } else {
+                self.state.boot.programmed_real = at_real;
+            }
+            self.sync_shared();
         }
-        if reason == "opportunistic" {
-            self.state.boot.night_requested_real = at_real;
-        } else {
-            self.state.boot.programmed_real = at_real;
-        }
-        self.sync_shared();
-        self.shared.scheduling.store(false, Relaxed);
         let oldest = self.state.targets.iter().map(|t| t.first_seen).min().unwrap_or(now);
-        journal!(Event::Reboot, reason = reason, at = at_real, since = now - oldest);
+        journal!(Event::Reboot, reason = reason.as_str(), at = at_real, since = now - oldest);
         true
     }
 
     /// Observation mode: "would have restarted", once per mark.
-    fn would_reboot(&mut self, mark: String, reason: &str, at_real: i64) {
+    fn would_reboot(&mut self, mark: String, reason: RebootReason, at_real: i64) {
         let b = &mut self.state.boot;
         if !b.would_reboot.contains(&mark) {
             b.would_reboot.push(mark);
             let excess = b.would_reboot.len().saturating_sub(MAX_WOULD_REBOOT);
             b.would_reboot.drain(..excess);
             let check = if self.check.reason.is_empty() { "ok".to_owned() } else { self.check.reason.clone() };
-            journal!(Event::WouldReboot, reason = reason, at = at_real, boot_check = check);
+            journal!(Event::WouldReboot, reason = reason.as_str(), at = at_real, boot_check = check);
         }
     }
 
@@ -620,9 +586,9 @@ impl<S: SysApi> Daemon<S> {
         if self.enforced() || reboot_at == 0 || now < reboot_at {
             return;
         }
-        let reason = if self.result.scheduled != 0 { "schedule" } else { "deadline" };
+        let reason = if self.result.scheduled != 0 { RebootReason::Schedule } else { RebootReason::Deadline };
         let at = self.to_real(reboot_at);
-        self.would_reboot(format!("{reason}@{reboot_at}"), reason, at);
+        self.would_reboot(format!("{}@{reboot_at}", reason.as_str()), reason, at);
     }
 
     // ------------------------------------------------------------ night restart
@@ -680,9 +646,9 @@ impl<S: SysApi> Daemon<S> {
         let real = system::real_now();
         if !s.enforce {
             let mark = format!("opportunistic@{}", b.night_for);
-            self.would_reboot(mark, "opportunistic", real);
+            self.would_reboot(mark, RebootReason::Opportunistic, real);
         } else if !(b.night_requested_real != 0 && real - b.night_requested_real < NIGHT_REQUEST_VALIDITY)
-            && !self.begin_reboot(now, "opportunistic", real, Event::NightRefused).await
+            && !self.begin_reboot(now, RebootReason::Opportunistic, real, Event::NightRefused).await
         {
             self.history.in_progress = None; // nothing is scheduled: no confirmation possible
         }
@@ -733,9 +699,13 @@ impl<S: SysApi> Daemon<S> {
     fn empty_view(&self) -> View {
         let s = &self.settings;
         View {
-            active_hours: (s.active_hours_start as u8, s.active_hours_end as u8),
+            // Hours checked between 0 and 24 by the settings
+            active_hours: (
+                u8::try_from(s.active_hours_start).unwrap_or(0),
+                u8::try_from(s.active_hours_end).unwrap_or(0),
+            ),
             enforced: s.enforce,
-            reminder_interval: to_u64(s.reminder_interval),
+            reminder_interval: system::non_negative(s.reminder_interval),
             product_name: s.product_name.clone(),
             ..View::default()
         }
@@ -744,15 +714,15 @@ impl<S: SysApi> Daemon<S> {
     fn publish(&mut self, r: &Outcome, reboot_at: i64) {
         let pending_rel: Vec<PendingRelease> = self.state.targets.iter().map(st::Target::release).collect();
         let boot_check = if !r.pending {
-            "unknown"
+            CheckState::Unknown
         } else if !self.state.suspended_target.is_empty() && r.phase == Phase::Suspended {
-            "target-boot-failed"
+            CheckState::TargetBootFailed
         } else if !self.check.ok {
-            "failed"
+            CheckState::Failed
         } else {
-            "ok"
+            CheckState::Ok
         };
-        let real = |v: i64| to_u64(self.to_real(v));
+        let real = |v: i64| system::non_negative(self.to_real(v));
         let window = if self.settings.allow_user_schedule { (real(r.window.0), real(r.window.1)) } else { (0, 0) };
         self.view = View {
             pending: r.pending,
@@ -767,7 +737,7 @@ impl<S: SysApi> Daemon<S> {
                 .pending
                 .then(|| release::synthesis(&pending_rel, &self.target_release, &self.booted_release.version)),
             enforced: self.enforced(),
-            boot_check: boot_check.into(),
+            boot_check: boot_check.as_str().into(),
             extended_until: real(self.state.boot.extended_until),
             ..self.empty_view()
         };
@@ -795,10 +765,16 @@ impl<S: SysApi> Daemon<S> {
         e
     }
 
-    /// Schedule and Cancel: rate, setting, polkit, no other open session.
-    async fn common_checks(&mut self, sender: &str) -> Result<u32, ReprError> {
+    /// UID of the caller, within the rate limit.
+    async fn caller(&mut self, sender: &str) -> Result<u32, ReprError> {
         let uid = self.sys.caller_uid(sender).await.map_err(|e| ReprError::ZBus(zbus::Error::Failure(e)))?;
         self.rate(uid)?;
+        Ok(uid)
+    }
+
+    /// Schedule and Cancel: rate, setting, polkit, no other open session.
+    async fn common_checks(&mut self, sender: &str) -> Result<u32, ReprError> {
+        let uid = self.caller(sender).await?;
         if !self.settings.allow_user_schedule {
             return Err(Self::refuse(uid, ReprError::Disabled("Scheduling is disabled on this computer.".into())));
         }
@@ -849,8 +825,7 @@ impl<S: SysApi> Daemon<S> {
     }
 
     async fn manage(&mut self, sender: &str, reason: &str) -> Result<(u32, String), ReprError> {
-        let uid = self.sys.caller_uid(sender).await.map_err(|e| ReprError::ZBus(zbus::Error::Failure(e)))?;
-        self.rate(uid)?;
+        let uid = self.caller(sender).await?;
         if !self.sys.authorized(sender, ACTION_MANAGE).await {
             return Err(ReprError::NotAuthorized("Action reserved for the support group.".into()));
         }

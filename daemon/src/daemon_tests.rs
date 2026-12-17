@@ -34,7 +34,7 @@ impl SysApi for FakeSys {
         Ok(self.scheduled.borrow().clone())
     }
     async fn schedule_reboot(&self, real_ts: i64) -> Result<(), String> {
-        *self.scheduled.borrow_mut() = ("reboot".into(), real_ts as u64 * 1_000_000);
+        *self.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(real_ts));
         Ok(())
     }
     async fn cancel_scheduled(&self) -> Result<bool, String> {
@@ -89,7 +89,8 @@ fn daemon(extra: serde_json::Value) -> (tempfile::TempDir, Daemon<FakeSys>, i64)
     let mut d = Daemon::open(sys, config.to_str().unwrap(), dir.path().to_path_buf());
     let now = d.now();
     let bid = d.state.boot.boot_id.clone();
-    st::note_target(&mut d.state, GEN, now - 7200, &bid, "v2", &[release::Note::short("n")], 0, None);
+    let rel = PendingRelease { version: "v2".into(), notes: vec![release::Note::short("n")], max_deferral: 0 };
+    st::note_target(&mut d.state, GEN, now - 7200, &bid, &rel, None);
     (dir, d, now)
 }
 
@@ -239,7 +240,7 @@ async fn scheduling_and_support() {
     assert!(matches!(d.extend(":1.1", u64::MAX, "INC-1234").await, Err(ReprError::OutOfWindow(_))));
     d.calls.clear(); // per-UID limit (10 calls a minute): tested in rate_limit_per_uid
     // Extension: one per deadline, forward only
-    let until = d.to_real(r.deadline) as u64 + 3600;
+    let until = system::non_negative(d.to_real(r.deadline)) + 3600;
     d.extend(":1.1", until, "INC-1234").await.unwrap();
     assert!(matches!(d.extend(":1.1", until + 3600, "INC-1234").await, Err(ReprError::AlreadyExtended(_))));
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", false, 0, "other")];
@@ -260,7 +261,8 @@ async fn rollback_then_new_update_keeps_its_own_deadline() {
     st::clear_targets(&mut d.state);
     let bid = d.state.boot.boot_id.clone();
     let g3 = "/nix/store/44444444444444444444444444444444-nixos-system-y";
-    st::note_target(&mut d.state, g3, now, &bid, "v3", &[], 0, None);
+    let rel = PendingRelease { version: "v3".into(), notes: vec![], max_deferral: 0 };
+    st::note_target(&mut d.state, g3, now, &bid, &rel, None);
     let (_r, at) = d.compute(now + 1000, &pending(&d), false).await;
     assert!(at >= now + 604_800, "G3 restarted {} s after its detection", at - now);
 }
@@ -329,12 +331,12 @@ async fn reconcile_schedules_then_respects_the_administrator() {
     let r = deadline_outcome(now);
     d.reconcile(now, r.reboot_at, &r).await;
     let at = d.to_real(r.reboot_at);
-    assert_eq!(d.sys.scheduled.borrow().clone(), ("reboot".to_owned(), at as u64 * 1_000_000));
+    assert_eq!(d.sys.scheduled.borrow().clone(), ("reboot".to_owned(), system::secs_to_usec(at)));
     assert_eq!(d.state.boot.programmed_real, at);
     assert_eq!(d.shared.reboot_real.load(Relaxed), at); // known to the guard at once
     assert_eq!(d.history.in_progress.as_ref().unwrap().reason, "deadline");
     // An administrator replaces the schedule: respected for this deadline, never overwritten
-    *d.sys.scheduled.borrow_mut() = ("poweroff".into(), (at as u64 + 7200) * 1_000_000);
+    *d.sys.scheduled.borrow_mut() = ("poweroff".into(), system::secs_to_usec(at + 7200));
     d.reconcile(now, r.reboot_at, &r).await;
     assert_eq!((d.state.boot.programmed_real, d.state.boot.overridden_for), (0, r.deadline));
     assert_eq!(d.sys.scheduled.borrow().0, "poweroff");
@@ -393,14 +395,14 @@ async fn guard_cancels_only_the_daemon_schedule_before_sleep() {
     let mut g = guard(dir.path());
     let at = system::real_now() + 3600;
     g.shared.reboot_real.store(at, Relaxed);
-    *g.sys.scheduled.borrow_mut() = ("reboot".into(), at as u64 * 1_000_000);
+    *g.sys.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(at));
     g.on_sleep(true).await;
     assert_eq!(g.sys.cancels.get(), 1);
     assert!(g.shared.sleeping.load(Relaxed));
     g.on_sleep(false).await;
     assert!(!g.shared.sleeping.load(Relaxed));
     // Schedule of an administrator: left alone
-    *g.sys.scheduled.borrow_mut() = ("poweroff".into(), at as u64 * 1_000_000);
+    *g.sys.scheduled.borrow_mut() = ("poweroff".into(), system::secs_to_usec(at));
     g.on_sleep(true).await;
     assert_eq!(g.sys.cancels.get(), 1);
 }
@@ -410,7 +412,7 @@ async fn guard_waits_for_a_request_under_way() {
     let dir = tempfile::tempdir().unwrap();
     let mut g = guard(dir.path());
     let at = system::real_now() + 3600;
-    *g.sys.scheduled.borrow_mut() = ("reboot".into(), at as u64 * 1_000_000);
+    *g.sys.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(at));
     let shared = g.shared.clone();
     shared.scheduling.store(true, Relaxed);
     // The loop finishes its request to logind while the guard handles the sleep signal
@@ -431,7 +433,7 @@ async fn guard_is_not_held_up_by_a_long_pass() {
     let mut g = guard(dir.path());
     let at = system::real_now() + 3600;
     g.shared.reboot_real.store(at, Relaxed);
-    *g.sys.scheduled.borrow_mut() = ("reboot".into(), at as u64 * 1_000_000);
+    *g.sys.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(at));
     // Pass waiting on a slow service (8 s) next to the guard, as in reprised
     let pass = tokio::time::sleep(std::time::Duration::from_secs(8));
     let started = Instant::now();
@@ -493,4 +495,14 @@ async fn sleep_forgets_the_cancelled_schedule() {
     assert_eq!(d.state.boot.programmed_real, 0);
     assert_eq!(d.shared.reboot_real.load(Relaxed), 0);
     assert!((d.state.boot.sleep_started - now).abs() <= 2);
+}
+
+#[test]
+fn scheduling_flag_cleared_on_every_way_out() {
+    let shared = Shared::default();
+    {
+        let _busy = guard::Scheduling::start(&shared);
+        assert!(shared.scheduling.load(Relaxed));
+    }
+    assert!(!shared.scheduling.load(Relaxed));
 }
