@@ -17,21 +17,21 @@ use zbus::{OwnedObjectPath, Variant};
 use crate::time::RealTime;
 
 /// Timeout of every outgoing D-Bus call.
-pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Reading of all sessions (three calls per session): bounded as a whole, so that a slow logind
 /// cannot hold the loop beyond the logind delay for sleep and shutdown signals.
-pub const SESSIONS_TIMEOUT: Duration = Duration::from_secs(4);
+pub(crate) const SESSIONS_TIMEOUT: Duration = Duration::from_secs(4);
 /// Timeout of `bootctl`.
-pub const SUBPROCESS_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const SUBPROCESS_TIMEOUT: Duration = Duration::from_secs(30);
 /// Largest output read from `bootctl`.
-pub const MAX_OUTPUT: u64 = 1024 * 1024;
+pub(crate) const MAX_OUTPUT: u64 = 1024 * 1024;
 /// Static timer that wakes desktops up for the night restart.
-pub const WAKE_TIMER: &str = "reprise-wake.timer";
+pub(crate) const WAKE_TIMER: &str = "reprise-wake.timer";
 
 /// logind inhibitor: (what, who, why, mode, UID, PID).
-pub type Inhibitor = (String, String, String, String, u32, u32);
+pub(crate) type Inhibitor = (String, String, String, String, u32, u32);
 /// logind session: (identifier, UID, user, seat, path).
-pub type SessionEntry = (String, u32, String, String, OwnedObjectPath);
+pub(crate) type SessionEntry = (String, u32, String, String, OwnedObjectPath);
 
 // ---------------------------------------------------------------- errors
 
@@ -77,7 +77,7 @@ pub enum CommandError {
     Read(std::io::Error),
     /// No answer within this delay (the process is killed).
     Timeout(Duration),
-    /// Output beyond [`MAX_OUTPUT`].
+    /// Output beyond 1 MiB (`MAX_OUTPUT`).
     OutputTooLong,
     /// Exit code other than 0 (`None`: ended by a signal).
     Exit(Option<i32>),
@@ -134,7 +134,7 @@ impl std::error::Error for TzError {
 
 /// Real time (seconds since the epoch).
 #[must_use]
-pub fn real_now() -> i64 {
+pub(crate) fn real_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
@@ -142,13 +142,13 @@ pub fn real_now() -> i64 {
 
 /// logind time (microseconds since the epoch) -> seconds.
 #[must_use]
-pub fn usec_to_secs(usec: u64) -> i64 {
+pub(crate) fn usec_to_secs(usec: u64) -> i64 {
     i64::try_from(usec / 1_000_000).unwrap_or(i64::MAX)
 }
 
 /// Seconds -> logind time (microseconds); a negative time gives 0.
 #[must_use]
-pub fn secs_to_usec(secs: i64) -> u64 {
+pub(crate) fn secs_to_usec(secs: i64) -> u64 {
     non_negative(secs).saturating_mul(1_000_000)
 }
 
@@ -160,7 +160,7 @@ pub fn non_negative(v: i64) -> u64 {
 
 /// Real time with its fraction of a second.
 #[must_use]
-pub fn real_now_precise() -> f64 {
+pub(crate) fn real_now_precise() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
 
@@ -175,7 +175,7 @@ pub fn boottime() -> f64 {
 /// any date of the next 285 million years.
 #[must_use]
 #[allow(clippy::cast_precision_loss)]
-pub fn seconds_f64(s: i64) -> f64 {
+pub(crate) fn seconds_f64(s: i64) -> f64 {
     s as f64
 }
 
@@ -193,7 +193,7 @@ fn test_value(under_systemd: bool, value: Option<String>) -> Option<String> {
 
 /// Connection bus: system, or session for tests (`REPRISE_BUS=session`).
 #[must_use]
-pub fn session_bus_for_tests() -> bool {
+pub(crate) fn session_bus_for_tests() -> bool {
     test_env("REPRISE_BUS").is_some_and(|v| v == "session")
 }
 
@@ -208,13 +208,13 @@ pub async fn connect() -> zbus::Result<Connection> {
 
 /// Identifier of the current boot.
 #[must_use]
-pub fn boot_id() -> String {
+pub(crate) fn boot_id() -> String {
     std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map(|s| s.trim().to_owned()).unwrap_or_default()
 }
 
 /// Real time when the computer started.
 #[must_use]
-pub fn system_boot_time() -> RealTime {
+pub(crate) fn system_boot_time() -> RealTime {
     RealTime::now() - crate::policy::whole_seconds(boottime())
 }
 
@@ -230,7 +230,7 @@ pub fn read_local_tz() -> Result<jiff::tz::TimeZone, TzError> {
 
 /// Local time zone read from `/etc/localtime`; fallback to UTC reported once per daemon start
 /// (`tz-fallback`), otherwise active hours would drift without a trace.
-pub fn local_tz() -> jiff::tz::TimeZone {
+pub(crate) fn local_tz() -> jiff::tz::TimeZone {
     use std::sync::atomic::{AtomicBool, Ordering};
     static REPORTED: AtomicBool = AtomicBool::new(false);
     match read_local_tz() {
@@ -292,15 +292,15 @@ pub async fn run_command(argv: &[String]) -> Result<String, CommandError> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionInfo {
     /// Owner of the session.
-    pub uid: u32,
+    pub(crate) uid: u32,
     /// logind class (`user`, `greeter`…).
-    pub class: String,
+    pub(crate) class: String,
     /// Idle hint of the session.
-    pub idle: bool,
+    pub(crate) idle: bool,
     /// Seconds (`CLOCK_REALTIME`); 0 if unknown.
-    pub idle_since: RealTime,
+    pub(crate) idle_since: RealTime,
     /// Name of the owner.
-    pub user: String,
+    pub(crate) user: String,
 }
 
 /// Interactive session (local, SSH, remote desktop): every "user" class of logind, among them
@@ -309,7 +309,7 @@ pub struct SessionInfo {
 /// ("user-incomplete", systemd-homed). Not interactive: "greeter", "lock-screen",
 /// "background", "background-light", "manager", "manager-early".
 #[must_use]
-pub fn interactive(class: &str) -> bool {
+pub(crate) fn interactive(class: &str) -> bool {
     class == "user" || class.starts_with("user-")
 }
 
@@ -440,7 +440,7 @@ trait SystemdService {
 /// Blocking shutdown inhibitors held by system accounts, root included (fwupd and `PackageKit`
 /// run as root): (who, UID).
 #[must_use]
-pub fn system_shutdown_blockers(list: Vec<Inhibitor>) -> Vec<(String, u32)> {
+pub(crate) fn system_shutdown_blockers(list: Vec<Inhibitor>) -> Vec<(String, u32)> {
     list.into_iter()
         .filter(|(what, _, _, mode, uid, _)| mode == "block" && what.split(':').any(|w| w == "shutdown") && *uid < 1000)
         .map(|(_, who, _, _, uid, _)| (who, uid))
@@ -459,7 +459,7 @@ async fn call<T, E: Into<zbus::Error>>(fut: impl Future<Output = Result<T, E>>) 
 /// without property cache (values read when needed, no signal subscription).
 pub struct ZbusSys {
     /// Connection to the bus.
-    pub conn: Connection,
+    pub(crate) conn: Connection,
     /// logind manager (its signals are also received by the loop).
     pub login: LoginManagerProxy<'static>,
     dbus: zbus::fdo::DBusProxy<'static>,

@@ -18,42 +18,42 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Format of `state.json`.
-pub const STATE_FORMAT: i64 = 1;
+pub(crate) const STATE_FORMAT: i64 = 1;
 /// Format of `history.json`.
-pub const HISTORY_FORMAT: i64 = 1;
+pub(crate) const HISTORY_FORMAT: i64 = 1;
 /// Pending generations kept, at most (beyond: merged).
-pub const MAX_TARGETS: usize = 5;
+pub(crate) const MAX_TARGETS: usize = 5;
 /// History entries kept.
-pub const MAX_HISTORY: usize = 20;
+pub(crate) const MAX_HISTORY: usize = 20;
 /// A detection date further in the future is brought back to now (seconds).
-pub const FUTURE_TOLERANCE: i64 = 3600;
+pub(crate) const FUTURE_TOLERANCE: i64 = 3600;
 /// One target-boot-failed suspension per period (seconds).
-pub const SUSPENSION_PERIOD: i64 = 30 * 86400;
+pub(crate) const SUSPENSION_PERIOD: i64 = 30 * 86400;
 /// Smallest security deadline after a merge (seconds).
-pub const MIN_DEFERRAL_AFTER_MERGE: i64 = 1;
+pub(crate) const MIN_DEFERRAL_AFTER_MERGE: i64 = 1;
 /// Larger state files are refused.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// Directory of the state.
-pub const STATE_DIR: &str = "/var/lib/reprise";
+pub(crate) const STATE_DIR: &str = "/var/lib/reprise";
 
 /// Pending generation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Target {
+pub(crate) struct Target {
     /// Path of the system in the store.
-    pub id: String,
+    pub(crate) id: String,
     /// First detection (real time).
-    pub first_seen: RefTime,
+    pub(crate) first_seen: RefTime,
     /// Detection order.
-    pub seq: i64,
+    pub(crate) seq: i64,
     /// Boot during which it was detected.
-    pub boot_id: String,
+    pub(crate) boot_id: String,
     /// Version of its release file.
-    pub version: String,
+    pub(crate) version: String,
     /// Notes of its release file.
-    pub notes: Vec<Note>,
+    pub(crate) notes: Vec<Note>,
     /// Its security deadline (0: none).
-    pub max_deferral: i64,
+    pub(crate) max_deferral: i64,
 }
 
 /// Booleans kept as they are: each one is an independent mark persisted in `state.json`, not a
@@ -61,69 +61,69 @@ pub struct Target {
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct BootState {
+pub(crate) struct BootState {
     /// Boot this section belongs to (emptied when it changes).
-    pub boot_id: String,
+    pub(crate) boot_id: String,
     /// Real time at the anchor.
-    pub anchor_real: RealTime,
+    pub(crate) anchor_real: RealTime,
     /// `CLOCK_BOOTTIME` at the anchor.
-    pub anchor_boottime: f64,
+    pub(crate) anchor_boottime: f64,
     /// Anchor revised at synchronization (or given up after 1 h).
-    pub anchor_final: bool,
+    pub(crate) anchor_final: bool,
     /// User schedule (reference time).
-    pub scheduled: RefTime,
+    pub(crate) scheduled: RefTime,
     /// Extension granted by the support (reference time; 0: none).
-    pub extended_until: RefTime,
+    pub(crate) extended_until: RefTime,
     /// Deadline the extension applies to.
-    pub extended_deadline: RefTime,
+    pub(crate) extended_deadline: RefTime,
     /// End of the grace period (reference time; 0: none).
-    pub grace_until: RefTime,
+    pub(crate) grace_until: RefTime,
     /// Grace period already granted in this boot.
-    pub grace_used: bool,
+    pub(crate) grace_used: bool,
     /// Deadline for which the urgent phase has started.
-    pub urgent_for: RefTime,
+    pub(crate) urgent_for: RefTime,
     /// "reason@time" already logged (observation mode).
-    pub would_reboot: Vec<String>,
+    pub(crate) would_reboot: Vec<String>,
     /// Last reboot-soon (limit of once per hour).
-    pub reboot_soon_at: RefTime,
+    pub(crate) reboot_soon_at: RefTime,
     /// Time of the restart requested by reboot-soon.
-    pub soon_at: RefTime,
+    pub(crate) soon_at: RefTime,
     /// Real time scheduled by the daemon with logind.
-    pub programmed_real: RealTime,
+    pub(crate) programmed_real: RealTime,
     /// Deadline for which an administrator took over.
-    pub overridden_for: RefTime,
+    pub(crate) overridden_for: RefTime,
     /// Postponements for a system account inhibitor.
-    pub postponed_count: i64,
+    pub(crate) postponed_count: i64,
     /// Postponed restart time (reference time; 0: none).
-    pub postponed_to: RefTime,
+    pub(crate) postponed_to: RefTime,
     /// booted-older-generation already logged.
-    pub older_logged: bool,
+    pub(crate) older_logged: bool,
     /// Last failed check reason logged.
-    pub check_logged: String,
+    pub(crate) check_logged: String,
     /// Last target logged (event pending).
-    pub pending_logged: String,
+    pub(crate) pending_logged: String,
     /// No blocking session since (0: a session blocks).
-    pub calm_since: RefTime,
+    pub(crate) calm_since: RefTime,
     /// Random delay drawn for the current pending update (`None`: to draw).
-    pub night_offset: Option<i64>,
+    pub(crate) night_offset: Option<i64>,
     /// Pending update concerned (seq of the oldest generation).
-    pub night_for: i64,
+    pub(crate) night_for: i64,
     /// Real time of the `RebootWithFlags` request.
-    pub night_requested_real: RealTime,
+    pub(crate) night_requested_real: RealTime,
     /// Reference time when going to sleep.
-    pub sleep_started: RefTime,
+    pub(crate) sleep_started: RefTime,
     /// Reference time when resuming from sleep.
-    pub resumed_at: RefTime,
+    pub(crate) resumed_at: RefTime,
     /// Last computed `RebootAt` (grace period).
-    pub last_reboot_at: RefTime,
+    pub(crate) last_reboot_at: RefTime,
     /// Desktop wake-up timer started.
-    pub wake_active: bool,
+    pub(crate) wake_active: bool,
 }
 
 impl Target {
     /// Release information kept at detection.
     #[must_use]
-    pub fn release(&self) -> PendingRelease {
+    pub(crate) fn release(&self) -> PendingRelease {
         PendingRelease { version: self.version.clone(), notes: self.notes.clone(), max_deferral: self.max_deferral }
     }
 }
@@ -131,25 +131,25 @@ impl Target {
 impl BootState {
     /// Section of a new boot, anchored on these clocks.
     #[must_use]
-    pub fn new(boot_id: String, anchor_real: RealTime, anchor_boottime: f64) -> Self {
+    pub(crate) fn new(boot_id: String, anchor_real: RealTime, anchor_boottime: f64) -> Self {
         BootState { boot_id, anchor_real, anchor_boottime, ..Default::default() }
     }
 
     /// Anchor of the reference time.
     #[must_use]
-    pub fn anchor(&self) -> policy::Anchor {
+    pub(crate) fn anchor(&self) -> policy::Anchor {
         policy::Anchor { real: self.anchor_real, boottime: self.anchor_boottime, is_final: self.anchor_final }
     }
 
     /// Stores a revised anchor.
-    pub fn set_anchor(&mut self, a: policy::Anchor) {
+    pub(crate) fn set_anchor(&mut self, a: policy::Anchor) {
         (self.anchor_real, self.anchor_boottime, self.anchor_final) = (a.real, a.boottime, a.is_final);
     }
 }
 
 /// Why the computer restarts (history entries and events; same text on disk as before).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RebootReason {
+pub(crate) enum RebootReason {
     /// Restart not decided by the daemon.
     User,
     /// Deadline reached.
@@ -165,7 +165,7 @@ pub enum RebootReason {
 impl RebootReason {
     /// Text written in the history and the events.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             RebootReason::User => "user",
             RebootReason::Deadline => "deadline",
@@ -179,52 +179,52 @@ impl RebootReason {
 /// Persistent state of the daemon (`state.json`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct State {
+pub(crate) struct State {
     /// Pending generations, oldest first.
-    pub targets: Vec<Target>,
+    pub(crate) targets: Vec<Target>,
     /// Next detection order.
-    pub next_seq: i64,
+    pub(crate) next_seq: i64,
     /// Time of the last target-boot-failed suspension (0: none).
-    pub last_suspension: RefTime,
+    pub(crate) last_suspension: RefTime,
     /// Generation whose boot failed (empty: none).
-    pub suspended_target: String,
+    pub(crate) suspended_target: String,
     /// Section of the current boot.
-    pub boot: BootState,
+    pub(crate) boot: BootState,
     /// Set when the state was recreated (event state-reset).
     #[serde(skip)]
-    pub reset_reason: Option<LoadProblem>,
+    pub(crate) reset_reason: Option<LoadProblem>,
 }
 
 /// Restart under way, written before asking logind.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct InProgress {
+pub(crate) struct InProgress {
     /// Generation expected at the next boot.
-    pub target: String,
+    pub(crate) target: String,
     /// Why (see `RebootReason`).
-    pub reason: String,
+    pub(crate) reason: String,
     /// Real time of the restart.
-    pub time: RealTime,
+    pub(crate) time: RealTime,
     /// The shutdown was the daemon's (confirmed at shutdown).
     #[serde(default)]
-    pub confirmed: bool,
+    pub(crate) confirmed: bool,
 }
 
 /// Booted generation: real time, identifier, version, announced notes, reason.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryEntry {
     /// Start of the computer (real time).
-    pub time: RealTime,
+    pub(crate) time: RealTime,
     /// Booted generation.
-    pub id: String,
+    pub(crate) id: String,
     /// Its version.
     #[serde(default)]
-    pub version: String,
+    pub(crate) version: String,
     /// Notes announced for it.
     #[serde(default)]
-    pub notes: Vec<Note>,
+    pub(crate) notes: Vec<Note>,
     /// Why it was booted (see `RebootReason`).
     #[serde(default)]
-    pub reason: String,
+    pub(crate) reason: String,
 }
 
 /// History of the booted generations and restart under way.
@@ -233,14 +233,14 @@ pub struct History {
     /// Entries, oldest first.
     pub entries: Vec<HistoryEntry>,
     /// Restart under way, if any.
-    pub in_progress: Option<InProgress>,
+    pub(crate) in_progress: Option<InProgress>,
     /// Set when the history was recreated (event state-reset).
-    pub reset_reason: Option<LoadProblem>,
+    pub(crate) reset_reason: Option<LoadProblem>,
 }
 
 impl History {
     /// Adds an entry, keeping the most recent ones.
-    pub fn append(&mut self, entry: HistoryEntry) {
+    pub(crate) fn append(&mut self, entry: HistoryEntry) {
         self.entries.push(entry);
         self.keep_last();
     }
@@ -256,7 +256,7 @@ impl History {
 
 /// Why a state or history file was not used (a missing file is not a problem).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LoadProblem {
+pub(crate) enum LoadProblem {
     /// Unreadable, too large, not JSON or with an invalid structure.
     Unreadable,
     /// Unknown or newer format (JSON value of `format`); the file is set aside.
@@ -274,7 +274,7 @@ impl std::fmt::Display for LoadProblem {
 
 /// Content of `state.json`.
 #[must_use]
-pub fn state_to_json(state: &State) -> Value {
+pub(crate) fn state_to_json(state: &State) -> Value {
     let mut v = serde_json::to_value(state).unwrap_or(Value::Null);
     v["format"] = STATE_FORMAT.into();
     v
@@ -286,7 +286,7 @@ fn state_from_json(raw: Value) -> Option<State> {
 
 /// Entries already limited to `MAX_HISTORY` (`append`, `history_from_json`).
 #[must_use]
-pub fn history_to_json(h: &History) -> Value {
+pub(crate) fn history_to_json(h: &History) -> Value {
     serde_json::json!({
         "format": HISTORY_FORMAT,
         "entries": h.entries,
@@ -323,7 +323,7 @@ pub fn read_bytes(path: impl AsRef<Path>, limit: u64) -> Option<Vec<u8>> {
 
 /// File content (indented JSON).
 #[must_use]
-pub fn encode(content: &Value) -> Vec<u8> {
+pub(crate) fn encode(content: &Value) -> Vec<u8> {
     serde_json::to_vec_pretty(content).unwrap_or_default()
 }
 
@@ -332,7 +332,7 @@ pub fn encode(content: &Value) -> Vec<u8> {
 /// # Errors
 ///
 /// Input or output error; the temporary file is removed.
-pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     let tmp = dir.join(format!(".tmp-{}", std::process::id()));
     let result = (|| {
@@ -371,7 +371,7 @@ fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Option<T>) -> Result
 }
 
 /// State read from `path`; a missing or unreadable file gives a new state.
-pub fn load_state(path: &Path, system_boot_time: RefTime) -> State {
+pub(crate) fn load_state(path: &Path, system_boot_time: RefTime) -> State {
     let problem = match load(path, STATE_FORMAT, state_from_json) {
         Ok(s) => return s,
         Err(problem) => problem,
@@ -387,7 +387,7 @@ pub fn load_state(path: &Path, system_boot_time: RefTime) -> State {
 }
 
 /// History read from `path`; a missing or unreadable file gives an empty history.
-pub fn load_history(path: &Path) -> History {
+pub(crate) fn load_history(path: &Path) -> History {
     load(path, HISTORY_FORMAT, history_from_json)
         .unwrap_or_else(|problem| History { reset_reason: problem, ..Default::default() })
 }
@@ -395,7 +395,7 @@ pub fn load_history(path: &Path) -> History {
 // ---------------------------------------------------------------- rules on targets
 
 /// Brings any future detection date back to now. True if a date changed.
-pub fn clamp_future(state: &mut State, now: RefTime) -> bool {
+pub(crate) fn clamp_future(state: &mut State, now: RefTime) -> bool {
     let mut changed = false;
     for t in state.targets.iter_mut().filter(|t| t.first_seen > now + FUTURE_TOLERANCE) {
         t.first_seen = now;
@@ -405,7 +405,7 @@ pub fn clamp_future(state: &mut State, now: RefTime) -> bool {
 }
 
 /// When booting X: X and the entries detected before X are removed.
-pub fn on_boot(state: &mut State, booted_id: &str) {
+pub(crate) fn on_boot(state: &mut State, booted_id: &str) {
     if let Some(seq) = state.targets.iter().find(|t| t.id == booted_id).map(|t| t.seq) {
         state.targets.retain(|t| t.seq > seq);
     }
@@ -419,7 +419,7 @@ pub fn on_boot(state: &mut State, booted_id: &str) {
 /// # Panics
 ///
 /// Never: `MAX_TARGETS` is above 0.
-pub fn note_target(
+pub(crate) fn note_target(
     state: &mut State,
     target_id: &str,
     now: RefTime,
@@ -465,7 +465,7 @@ pub fn note_target(
 /// a rollback by an administrator): the targets and everything tied to the pending update are
 /// dropped, so that a later update starts from its own deadline. Kept: clock anchor, logind
 /// schedule and wake-up timer (reconciled by the pass), reboot-soon hourly limit, logged marks.
-pub fn clear_targets(state: &mut State) {
+pub(crate) fn clear_targets(state: &mut State) {
     state.targets.clear();
     state.suspended_target.clear();
     let b = &mut state.boot;
@@ -477,7 +477,7 @@ pub fn clear_targets(state: &mut State) {
 
 /// One target-boot-failed suspension per computer and per 30-day period.
 #[must_use]
-pub fn may_suspend(state: &State, now: RefTime) -> bool {
+pub(crate) fn may_suspend(state: &State, now: RefTime) -> bool {
     state.last_suspension.is_none() || now - state.last_suspension >= SUSPENSION_PERIOD
 }
 

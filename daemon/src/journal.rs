@@ -11,31 +11,32 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// English catalog of the events, built into the binary.
-pub const CATALOG: &str = include_str!("../../data/reprise.catalog");
+pub(crate) const CATALOG: &str = include_str!("../../data/reprise.catalog");
 
 /// Declares the events from a single list: variant, name (catalog), syslog priority.
 macro_rules! events {
     ($($variant:ident => $name:literal, $priority:literal;)*) => {
         /// Every event emitted by the daemon; a test checks that each one is in the catalog.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        pub enum Event {
+        pub(crate) enum Event {
             $(#[doc = concat!("Event `", $name, "` (catalog).")]
             $variant,)*
         }
 
         impl Event {
-            /// Every event, in the order of the list.
-            pub const ALL: &[Event] = &[$(Event::$variant),*];
+            /// Every event, in the order of the list (catalog tests).
+            #[cfg(test)]
+            pub(crate) const ALL: &[Event] = &[$(Event::$variant),*];
 
             /// Name of the event (`REPRISE_EVENT`, catalog).
-            pub fn name(self) -> &'static str {
+            pub(crate) fn name(self) -> &'static str {
                 match self {
                     $(Event::$variant => $name,)*
                 }
             }
 
             /// syslog priority: failures visible with `journalctl -p warning` (and to a log collection).
-            pub fn priority(self) -> u8 {
+            pub(crate) fn priority(self) -> u8 {
                 match self {
                     $(Event::$variant => $priority,)*
                 }
@@ -81,14 +82,14 @@ events! {
 }
 
 /// (identifier, subject) per event name, read from the catalog.
-pub static ENTRIES: LazyLock<HashMap<String, (String, String)>> = LazyLock::new(|| {
+pub(crate) static ENTRIES: LazyLock<HashMap<String, (String, String)>> = LazyLock::new(|| {
     let re =
         Regex::new(r#"(?ms)^-- ([0-9a-f]{32})\nSubject: Reprise: ([^\n]+)\n.*?Event "([a-z-]+)""#).expect("pattern");
     re.captures_iter(CATALOG).map(|c| (c[3].to_owned(), (c[1].to_owned(), c[2].to_owned()))).collect()
 });
 
 /// Longest value of a field (the effective settings of one section fit).
-pub const MAX_FIELD_CHARS: usize = 1000;
+pub(crate) const MAX_FIELD_CHARS: usize = 1000;
 
 /// Value of a field on one line, without misleading characters (controls, bidirectional,
 /// invisible), `MAX_FIELD_CHARS` characters at most.
@@ -118,7 +119,7 @@ fn encode(event: Event, fields: &[(&str, String)]) -> Vec<u8> {
 }
 
 /// Writes an event; `REPRISE_JOURNAL=stdout` (tests) or journal unavailable: standard output.
-pub fn send(event: Event, fields: &[(&str, String)]) {
+pub(crate) fn send(event: Event, fields: &[(&str, String)]) {
     let stdout = crate::system::test_env("REPRISE_JOURNAL").is_some_and(|v| v == "stdout");
     if !stdout {
         let sent =

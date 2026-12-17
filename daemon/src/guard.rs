@@ -22,17 +22,17 @@ use crate::system::SysApi;
 use crate::time::RealTime;
 
 /// Why of the sleep inhibitor (`systemd-inhibit --list`).
-pub const SLEEP_WHY: &str = "Cancel the scheduled restart before sleep";
+pub(crate) const SLEEP_WHY: &str = "Cancel the scheduled restart before sleep";
 /// Why of the shutdown inhibitor.
-pub const SHUTDOWN_WHY: &str = "Confirm the restart decided by the daemon";
+pub(crate) const SHUTDOWN_WHY: &str = "Confirm the restart decided by the daemon";
 /// A shutdown later than this after the scheduled time is not the daemon's.
-pub const CONFIRM_LATE: i64 = 300;
+pub(crate) const CONFIRM_LATE: i64 = 300;
 /// A night request is considered in progress for this long.
-pub const NIGHT_REQUEST_VALIDITY: i64 = 300;
+pub(crate) const NIGHT_REQUEST_VALIDITY: i64 = 300;
 /// Longest wait for a request to logind under way, before acting on sleep.
-pub const SCHEDULING_WAIT: Duration = Duration::from_secs(2);
+pub(crate) const SCHEDULING_WAIT: Duration = Duration::from_secs(2);
 /// Confirmation file, next to the state.
-pub const CONFIRMED_FILE: &str = "shutdown-confirmed";
+pub(crate) const CONFIRMED_FILE: &str = "shutdown-confirmed";
 
 /// What the loop and this task share (same thread: atomics without contention). The real times
 /// are read and written through typed methods.
@@ -45,44 +45,44 @@ pub struct Shared {
     /// Time of the "in progress" history entry (0: none).
     in_progress: AtomicI64,
     /// A request to logind is under way (set by the loop around the call).
-    pub scheduling: AtomicBool,
+    pub(crate) scheduling: AtomicBool,
     /// Between `PrepareForSleep(true)` and `(false)`: the loop schedules nothing.
-    pub sleeping: AtomicBool,
+    pub(crate) sleeping: AtomicBool,
 }
 
 impl Shared {
     /// Restart scheduled by the daemon with logind (none: none).
-    pub fn reboot(&self) -> RealTime {
+    pub(crate) fn reboot(&self) -> RealTime {
         RealTime::from_secs(self.reboot_real.load(Relaxed))
     }
 
     /// Records the restart scheduled by the daemon with logind.
-    pub fn set_reboot(&self, at: RealTime) {
+    pub(crate) fn set_reboot(&self, at: RealTime) {
         self.reboot_real.store(at.secs(), Relaxed);
     }
 
     /// Night restart request (none: none).
-    pub fn night(&self) -> RealTime {
+    pub(crate) fn night(&self) -> RealTime {
         RealTime::from_secs(self.night_real.load(Relaxed))
     }
 
     /// Records the night restart request.
-    pub fn set_night(&self, at: RealTime) {
+    pub(crate) fn set_night(&self, at: RealTime) {
         self.night_real.store(at.secs(), Relaxed);
     }
 
     /// Time of the "in progress" history entry (none: none).
-    pub fn in_progress(&self) -> RealTime {
+    pub(crate) fn in_progress(&self) -> RealTime {
         RealTime::from_secs(self.in_progress.load(Relaxed))
     }
 
     /// Records the time of the "in progress" history entry.
-    pub fn set_in_progress(&self, at: RealTime) {
+    pub(crate) fn set_in_progress(&self, at: RealTime) {
         self.in_progress.store(at.secs(), Relaxed);
     }
 
     /// Is a shutdown starting at `real` the daemon's?
-    pub fn shutdown_is_ours(&self, real: RealTime) -> bool {
+    pub(crate) fn shutdown_is_ours(&self, real: RealTime) -> bool {
         let (reboot, night) = (self.reboot(), self.night());
         (reboot.is_some() && (reboot - 60..=reboot + CONFIRM_LATE).contains(&real))
             || (night.is_some() && real - night < NIGHT_REQUEST_VALIDITY)
@@ -91,11 +91,11 @@ impl Shared {
 
 /// A request to logind is under way while this value lives: the guard waits for its result
 /// before acting on sleep. The flag is cleared on every way out (error, early return).
-pub struct Scheduling<'a>(&'a AtomicBool);
+pub(crate) struct Scheduling<'a>(&'a AtomicBool);
 
 impl<'a> Scheduling<'a> {
     /// Marks a request to logind under way until the value is dropped.
-    pub fn start(shared: &'a Shared) -> Self {
+    pub(crate) fn start(shared: &'a Shared) -> Self {
         shared.scheduling.store(true, Relaxed);
         Scheduling(&shared.scheduling)
     }
@@ -110,11 +110,11 @@ impl Drop for Scheduling<'_> {
 /// Task that holds the delay inhibitors and acts on sleep and shutdown.
 pub struct Guard<S: SysApi> {
     /// Access to the system (its own D-Bus proxies).
-    pub sys: S,
+    pub(crate) sys: S,
     /// What the loop and the guard share.
-    pub shared: std::sync::Arc<Shared>,
+    pub(crate) shared: std::sync::Arc<Shared>,
     /// `shutdown-confirmed` file.
-    pub confirmed_path: PathBuf,
+    pub(crate) confirmed_path: PathBuf,
     fd_sleep: Option<OwnedFd>,
     fd_shutdown: Option<OwnedFd>,
 }
@@ -132,11 +132,6 @@ impl<S: SysApi> Guard<S> {
             Err(e) => journal!(Event::ScheduleBlocked, error = format!("delay inhibitor unavailable: {e}")),
         }
         self.fd_shutdown = self.sys.inhibit_delay("shutdown", SHUTDOWN_WHY).await.ok();
-    }
-
-    /// Inhibitors held: (sleep, shutdown).
-    pub fn holds_inhibitors(&self) -> (bool, bool) {
-        (self.fd_sleep.is_some(), self.fd_shutdown.is_some())
     }
 
     /// `PrepareForSleep`: cancel before sleep (only the daemon's own schedule), then release the
@@ -187,7 +182,7 @@ impl<S: SysApi> Guard<S> {
 
 /// Time of the confirmed "in progress" entry, read (and removed) at start.
 #[must_use]
-pub fn take_confirmation(path: &std::path::Path) -> Option<RealTime> {
+pub(crate) fn take_confirmation(path: &std::path::Path) -> Option<RealTime> {
     let data = st::read_bytes(path, 1024);
     let _ = std::fs::remove_file(path);
     serde_json::from_slice::<serde_json::Value>(&data?).ok()?.get("time")?.as_i64().map(RealTime::from_secs)

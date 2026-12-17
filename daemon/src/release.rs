@@ -12,23 +12,23 @@ use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 /// Notes kept per generation, at most.
-pub const MAX_NOTES: usize = 10;
+pub(crate) const MAX_NOTES: usize = 10;
 /// Title of a note (the whole note in the short form).
-pub const MAX_NOTE_BYTES: usize = 300;
+pub(crate) const MAX_NOTE_BYTES: usize = 300;
 /// Description of a note, at most.
-pub const MAX_DESCRIPTION_BYTES: usize = 1000;
+pub(crate) const MAX_DESCRIPTION_BYTES: usize = 1000;
 /// Categories of a note, in the order of the window; any other value is ignored.
-pub const CATEGORIES: [&str; 5] = ["new", "improvement", "fix", "security", "removed"];
+pub(crate) const CATEGORIES: [&str; 5] = ["new", "improvement", "fix", "security", "removed"];
 /// Length of a version, at most.
-pub const MAX_VERSION_LEN: usize = 32;
+pub(crate) const MAX_VERSION_LEN: usize = 32;
 /// Length of a link, at most.
-pub const MAX_URL_LEN: usize = 512;
+pub(crate) const MAX_URL_LEN: usize = 512;
 /// Larger release files are ignored.
-pub const MAX_FILE_BYTES: u64 = 64 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 64 * 1024;
 /// Release file, relative to the generation.
-pub const RELEASE_FILE: &str = "etc/reprise/release.json";
+pub(crate) const RELEASE_FILE: &str = "etc/reprise/release.json";
 /// Smaller security deadlines are ignored.
-pub const MIN_MAX_DEFERRAL: i64 = 3600;
+pub(crate) const MIN_MAX_DEFERRAL: i64 = 3600;
 
 /// One entry of what's new: a title, and optionally a description, a category and a link.
 ///
@@ -36,21 +36,22 @@ pub const MIN_MAX_DEFERRAL: i64 = 3600;
 /// versions), otherwise as an object.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "NoteRepr", into = "NoteRepr")]
-pub struct Note {
+pub(crate) struct Note {
     /// Title (plain text).
-    pub title: String,
+    pub(crate) title: String,
     /// Explanation under the title (may be empty).
-    pub description: String,
+    pub(crate) description: String,
     /// Category among `CATEGORIES` (may be empty).
-    pub category: String,
+    pub(crate) category: String,
     /// "Learn more" link, already checked (may be empty).
-    pub url: String,
+    pub(crate) url: String,
 }
 
 impl Note {
     /// Note with a title only.
+    #[cfg(test)]
     #[must_use]
-    pub fn short(title: &str) -> Self {
+    pub(crate) fn short(title: &str) -> Self {
         Note { title: title.to_owned(), ..Default::default() }
     }
 }
@@ -90,7 +91,7 @@ impl From<Note> for NoteRepr {
 }
 
 /// Adds a note unless one with the same title is already there.
-pub fn push_unique(list: &mut Vec<Note>, note: &Note) {
+pub(crate) fn push_unique(list: &mut Vec<Note>, note: &Note) {
     if !list.iter().any(|n| n.title == note.title) {
         list.push(note.clone());
     }
@@ -98,23 +99,23 @@ pub fn push_unique(list: &mut Vec<Note>, note: &Note) {
 
 /// Titles only (notifications, clients that only know the short form).
 #[must_use]
-pub fn titles(notes: &[Note]) -> Vec<String> {
+pub(crate) fn titles(notes: &[Note]) -> Vec<String> {
     notes.iter().map(|n| n.title.clone()).collect()
 }
 
 /// Release file of a generation, cleaned and checked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Release {
+pub(crate) struct Release {
     /// Displayed version (empty if none).
-    pub version: String,
+    pub(crate) version: String,
     /// What's new.
-    pub notes: Vec<Note>,
+    pub(crate) notes: Vec<Note>,
     /// "Learn more" link of the version, already checked (may be empty).
-    pub details_url: String,
+    pub(crate) details_url: String,
     /// 0 = no shortened deadline.
-    pub max_deferral: i64,
+    pub(crate) max_deferral: i64,
     /// A link was refused (event `invalid-url`).
-    pub url_rejected: bool,
+    pub(crate) url_rejected: bool,
 }
 
 /// Removed characters: control (Cc), format and bidirectional (Cf), private use (Co).
@@ -127,7 +128,7 @@ fn removed(c: char) -> bool {
 
 /// Removes control, bidirectional, invisible and private use characters.
 #[must_use]
-pub fn clean_text(text: &str) -> String {
+pub(crate) fn clean_text(text: &str) -> String {
     let kept: String = text.chars().filter(|&c| !removed(c)).collect();
     kept.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -152,7 +153,7 @@ fn version_ok(v: &str) -> bool {
 /// https only, no credentials (`user@`), no port, no space or invisible character;
 /// lower-case scheme and host; an allowed prefix is required.
 #[must_use]
-pub fn validate_url(url: &str, allowed_prefixes: &[String]) -> String {
+pub(crate) fn validate_url(url: &str, allowed_prefixes: &[String]) -> String {
     if url.is_empty() || url.len() > MAX_URL_LEN || allowed_prefixes.is_empty() {
         return String::new();
     }
@@ -183,12 +184,12 @@ static LINK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(?:https?|ftp)://|www\d{0,3}\.|(?:[a-z0-9-]+\.)+[a-z]{2,4}/").expect("pattern"));
 
 /// Would GNOME Shell make a link of this text?
-pub fn contains_link(text: &str) -> bool {
+pub(crate) fn contains_link(text: &str) -> bool {
     LINK_RE.is_match(text)
 }
 
 /// Reads a release file; a missing, unreadable or invalid file gives an empty release.
-pub fn parse(data: &[u8], allowed_prefixes: &[String]) -> Release {
+pub(crate) fn parse(data: &[u8], allowed_prefixes: &[String]) -> Release {
     if data.is_empty() || data.len() as u64 > MAX_FILE_BYTES {
         return Release::default();
     }
@@ -237,20 +238,20 @@ pub fn parse(data: &[u8], allowed_prefixes: &[String]) -> Release {
 impl Release {
     /// What the daemon keeps of it while the generation is pending.
     #[must_use]
-    pub fn pending(&self) -> PendingRelease {
+    pub(crate) fn pending(&self) -> PendingRelease {
         PendingRelease { version: self.version.clone(), notes: self.notes.clone(), max_deferral: self.max_deferral }
     }
 }
 
 /// What the daemon keeps of a pending generation (order: oldest first).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingRelease {
+pub(crate) struct PendingRelease {
     /// Version of the generation.
-    pub version: String,
+    pub(crate) version: String,
     /// Its notes.
-    pub notes: Vec<Note>,
+    pub(crate) notes: Vec<Note>,
     /// Its security deadline (0: none).
-    pub max_deferral: i64,
+    pub(crate) max_deferral: i64,
 }
 
 /// Notes to announce: only for a version not announced yet.
@@ -259,7 +260,7 @@ pub struct PendingRelease {
 /// newer generation) brings no note; for a given version, only the notes of the newest
 /// generation count.
 #[must_use]
-pub fn announced_notes(pending: &[PendingRelease], booted_version: &str) -> Vec<Note> {
+pub(crate) fn announced_notes(pending: &[PendingRelease], booted_version: &str) -> Vec<Note> {
     let mut seen = vec![booted_version.to_owned()];
     let mut result: Vec<Note> = Vec::new();
     for item in pending.iter().rev() {
@@ -277,22 +278,22 @@ pub fn announced_notes(pending: &[PendingRelease], booted_version: &str) -> Vec<
 
 /// Content of the D-Bus property `Release`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Synthesis {
+pub(crate) struct Synthesis {
     /// Version of the target.
-    pub version: String,
+    pub(crate) version: String,
     /// A new version is announced (different from the booted one).
-    pub announce: bool,
+    pub(crate) announce: bool,
     /// Notes to announce.
-    pub notes: Vec<Note>,
+    pub(crate) notes: Vec<Note>,
     /// "Learn more" link of the target.
-    pub details_url: String,
+    pub(crate) details_url: String,
     /// A pending generation has a security deadline.
-    pub security: bool,
+    pub(crate) security: bool,
 }
 
 /// Content of the `Release` property.
 #[must_use]
-pub fn synthesis(pending: &[PendingRelease], target: &Release, booted_version: &str) -> Synthesis {
+pub(crate) fn synthesis(pending: &[PendingRelease], target: &Release, booted_version: &str) -> Synthesis {
     Synthesis {
         version: target.version.clone(),
         announce: !target.version.is_empty() && target.version != booted_version,

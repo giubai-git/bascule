@@ -2,13 +2,13 @@
 
 #[macro_use]
 pub mod journal;
-pub mod checks;
+mod checks;
 pub mod daemon;
-pub mod detect;
+mod detect;
 pub mod guard;
 pub mod iface;
 pub mod policy;
-pub mod release;
+mod release;
 pub mod settings;
 pub mod state;
 pub mod system;

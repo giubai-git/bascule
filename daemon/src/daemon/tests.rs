@@ -4,9 +4,12 @@
 use std::cell::{Cell, RefCell};
 use std::future::{Future, ready};
 use std::os::fd::OwnedFd;
+use std::sync::atomic::Ordering::Relaxed;
 
 use super::*;
-use crate::system::SessionInfo;
+use crate::iface::ReprError;
+use crate::state::InProgress;
+use crate::system::{SessionInfo, SysError};
 
 const GEN: &str = "/nix/store/33333333333333333333333333333333-nixos-system-x";
 
