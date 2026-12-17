@@ -3,7 +3,7 @@
 from reprise.common import notes
 
 
-def test_items_and_earlier_daemon():
+def test_items_and_earlier_daemon() -> None:
     release = {
         "notes": ["A", "B", "C"],
         "items": [
@@ -23,8 +23,8 @@ def test_items_and_earlier_daemon():
     assert notes.items({}) == []
 
 
-def test_grouped_by_category():
-    def n(title, category=""):
+def test_grouped_by_category() -> None:
+    def n(title: str, category: str = "") -> dict[str, str]:
         return {"title": title, "description": "", "category": category, "url": ""}
 
     got = notes.grouped([n("x", "fix"), n("a"), n("y", "new"), n("z", "fix"), n("b")])

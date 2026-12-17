@@ -12,17 +12,22 @@ import os
 import shutil
 import subprocess
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any, TypeVar
 
 import pytest
 
-dbusmock = pytest.importorskip("dbusmock")
-import struct  # noqa: E402
+pytest.importorskip("dbusmock")
+import struct
 
-import dbus  # noqa: E402
+import dbus
+import dbusmock
+
+T = TypeVar("T")
 
 
-def make_pe(path, sections):
+def make_pe(path: Path, sections: dict[str, bytes]) -> None:
     """Minimal PE image with the given sections (fake lanzaboote stub)."""
     pe_off, table_off = 64, 64 + 24
     data_off = table_off + 40 * len(sections)
@@ -48,7 +53,7 @@ G1 = "/nix/store/" + "1" * 32 + "-nixos-system-test-g1"
 G2 = "/nix/store/" + "2" * 32 + "-nixos-system-test-g2"
 
 
-def _make_system(path, version, notes):
+def _make_system(path: str, version: str, notes: list[object]) -> None:
     release = Path(path, "etc/reprise/release.json")
     release.parent.mkdir(parents=True, exist_ok=True)
     release.write_text(json.dumps({"version": version, "notes": notes}))
@@ -57,23 +62,23 @@ def _make_system(path, version, notes):
 class Proxy:
     """Properties and methods of fr.giubai.Reprise1 (dbus-python, no cache)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         obj = dbus.SessionBus().get_object("fr.giubai.Reprise1", "/fr/giubai/Reprise1")
         self._props = dbus.Interface(obj, "org.freedesktop.DBus.Properties")
         self._iface = dbus.Interface(obj, "fr.giubai.Reprise1")
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:  # noqa: ANN401 (D-Bus value or method of dbus-python)
         if name[0].isupper() and name not in ("Schedule", "CancelSchedule", "GetHistory", "Extend", "RebootSoon"):
             return self._props.Get("fr.giubai.Reprise1", name)
         return getattr(self._iface, name)
 
 
-def check_error(excinfo, error):
+def check_error(excinfo: pytest.ExceptionInfo[dbus.exceptions.DBusException], error: str) -> None:
     assert excinfo.value.get_dbus_name() == f"fr.giubai.Reprise1.Error.{error}", excinfo.value.get_dbus_name()
 
 
 @pytest.fixture(scope="module")
-def env(tmp_path_factory):
+def env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Path]]:
     stop = pytest.fail if os.environ.get("REPRISE_DBUS_TEST_REQUIRED") == "1" else pytest.skip
     if not DAEMON.exists():
         stop(f"daemon missing: {DAEMON}")
@@ -135,15 +140,15 @@ def env(tmp_path_factory):
 
 class TestDaemon(dbusmock.DBusTestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.start_session_bus()
         cls.dbus_con = cls.get_dbus(system_bus=False)
 
     @pytest.fixture(autouse=True)
-    def _env(self, env):
+    def _env(self, env: dict[str, Path]) -> None:
         self.env = env
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.logind, self.logind_obj = self.spawn_server_template(
             "logind", {}, stdout=subprocess.DEVNULL, system_bus=False
         )
@@ -168,17 +173,15 @@ class TestDaemon(dbusmock.DBusTestCase):
             "polkitd", {}, stdout=subprocess.DEVNULL, system_bus=False
         )
         dbus.Interface(self.polkit_obj, dbusmock.MOCK_IFACE).SetAllowed(["fr.giubai.reprise.schedule"])
-        self.daemon = None
+        self.daemon: subprocess.Popen[str] | None = None
 
-    def tearDown(self):
-        if self.daemon:
-            self.daemon.terminate()
-            self.daemon.wait(5)
+    def tearDown(self) -> None:
+        self.stop_daemon()
         for p in (self.logind, self.polkit):
             p.terminate()
             p.wait()
 
-    def start_daemon(self):
+    def start_daemon(self) -> None:
         env = dict(
             os.environ,
             REPRISE_BUS="session",
@@ -192,19 +195,19 @@ class TestDaemon(dbusmock.DBusTestCase):
         env.pop("INVOCATION_ID", None)
         self.daemon = subprocess.Popen([DAEMON], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
-    def proxy(self):
+    def proxy(self) -> Proxy:
         return Proxy()
 
-    def ctl(self, *args):
+    def ctl(self, *args: str) -> tuple[int, str]:
         """reprisectl on the private bus, English output: (exit code, standard output)."""
         env = dict(os.environ, REPRISE_BUS="session", LANGUAGE="en")
         env.pop("INVOCATION_ID", None)
         r = subprocess.run([CTL, *args], env=env, capture_output=True, text=True, timeout=30)
         return r.returncode, r.stdout
 
-    def wait_for(self, predicate, timeout=15):
+    def wait_for(self, predicate: Callable[[], T], timeout: float = 15) -> T:
         end = time.time() + timeout
-        last = None
+        last: object = None
         while time.time() < end:
             try:
                 last = predicate()
@@ -213,21 +216,24 @@ class TestDaemon(dbusmock.DBusTestCase):
             except Exception as e:
                 last = e
             time.sleep(0.3)
-        out = ""
-        if self.daemon:
-            if self.daemon.poll() is None:
-                self.daemon.terminate()
-                self.daemon.wait(5)
-            out = self.daemon.stdout.read()
-            self.daemon = None
-        raise AssertionError(f"timed out: {last!r}\n{out}")
+        raise AssertionError(f"timed out: {last!r}\n{self.stop_daemon()}")
 
-    def scheduled(self):
+    def stop_daemon(self) -> str:
+        """Stop the daemon if it runs; its output (journal on standard output)."""
+        daemon, self.daemon = self.daemon, None
+        if daemon is None:
+            return ""
+        if daemon.poll() is None:
+            daemon.terminate()
+            daemon.wait(5)
+        return daemon.stdout.read() if daemon.stdout else ""
+
+    def scheduled(self) -> tuple[str, int]:
         props = dbus.Interface(self.logind_obj, "org.freedesktop.DBus.Properties")
         kind, usec = props.Get(MANAGER, "ScheduledShutdown")
         return str(kind), int(usec)
 
-    def test_full_cycle(self):
+    def test_full_cycle(self) -> None:
         """One scenario, step by step: each step starts from the state the previous one left."""
         self.start_daemon()
         p, release = self._detection_published()
@@ -236,7 +242,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         self._sleep_and_confirmed_shutdown(when)
         self._next_boot_into_the_old_generation()
 
-    def _detection_published(self):
+    def _detection_published(self) -> tuple[Proxy, dict[str, Any]]:
         """Pending update published with its notes; restart scheduled with logind."""
         p = self.wait_for(lambda: (pr := self.proxy()) and pr.Pending and pr)
         now = time.time()
@@ -258,12 +264,13 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert p.BootCheck == "ok"
         assert p.Enforced
         assert p.UiSettings["reminder-interval"] == 1800
-        kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())
+        self.wait_for(lambda: self.scheduled()[0])
+        kind, usec = self.scheduled()
         assert kind == "reboot"
         assert abs(usec / 1e6 - p.RebootAt) <= 1
         return p, release
 
-    def _reprisectl_reads_the_same_state(self, p, release):
+    def _reprisectl_reads_the_same_state(self, p: Proxy, release: dict[str, Any]) -> None:
         """reprisectl reads the same state (asynchronous D-Bus client)."""
         code, out = self.ctl("status", "--json")
         status = json.loads(out)
@@ -284,7 +291,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert code == 0, out
         assert "• Ancienne" in out, out
 
-    def _user_schedule(self, p):
+    def _user_schedule(self, p: Proxy) -> int:
         """Scheduling by the user (active local session faked by polkit); refusals."""
         when = int(time.time() + 75)
         p.Schedule(dbus.UInt64(when))
@@ -306,7 +313,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert hist["in_progress"]["confirmed"] is False
         return when
 
-    def _sleep_and_confirmed_shutdown(self, when):
+    def _sleep_and_confirmed_shutdown(self, when: int) -> None:
         """Sleep: the guard cancels the daemon's schedule (scheduled again on resume); shutdown confirmed."""
         self.logind_mock.EmitSignal(MANAGER, "PrepareForSleep", "b", [True])
         self.wait_for(lambda: self.scheduled()[0] == "")
@@ -326,10 +333,9 @@ class TestDaemon(dbusmock.DBusTestCase):
         self.logind_mock.EmitSignal(MANAGER, "PrepareForShutdown", "b", [True])
         self.wait_for(confirmed.exists)
 
-    def _next_boot_into_the_old_generation(self):
+    def _next_boot_into_the_old_generation(self) -> None:
         """Restart: the user goes back to G1 in the menu -> target-boot-failed suspension."""
-        self.daemon.terminate()
-        self.daemon.wait(5)
+        self.stop_daemon()
         state = json.loads((self.env["state"] / "state.json").read_text())
         state["boot"]["boot_id"] = "autre-demarrage"
         (self.env["state"] / "state.json").write_text(json.dumps(state))
@@ -344,7 +350,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         entries = [dict(e) for e in p.GetHistory()]
         assert entries == [] or all(e["id"] != G2 for e in entries)
 
-    def test_observation_and_support(self):
+    def test_observation_and_support(self) -> None:
         tmp = self.env["tmp"]
         config = tmp / "updates-observation.json"
         config.write_text(
@@ -379,7 +385,8 @@ class TestDaemon(dbusmock.DBusTestCase):
             p.RebootSoon("John Doe asked")
         check_error(e, "InvalidReason")
         p.RebootSoon("INC-123456")
-        kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())
+        self.wait_for(lambda: self.scheduled()[0])
+        kind, usec = self.scheduled()
         assert kind == "reboot"
         assert abs(usec / 1e6 - (time.time() + 60)) < 10
         assert self.proxy().Enforced == True  # noqa: E712
@@ -388,10 +395,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         check_error(e, "TooManyRequests")
 
         # Refusals of the support logged (support-refused), without the refused free-text reason
-        self.daemon.terminate()
-        self.daemon.wait(5)
-        journal = self.daemon.stdout.read()
-        self.daemon = None
+        journal = self.stop_daemon()
         refused = [line for line in journal.splitlines() if line.startswith("[support-refused]")]
         assert any("action=reboot-soon" in r and "reason=InvalidReason" in r for r in refused), journal
         assert any("reason=TooManyRequests" in r for r in refused), journal

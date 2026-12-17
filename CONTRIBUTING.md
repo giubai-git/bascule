@@ -9,15 +9,25 @@ nix develop                                  # tools at the versions of the lock
 nix build .#reprise .#reprise-gtk           # builds; cargo test, pytest, .desktop, AppStream and XML validators
 nix build .#checks.x86_64-linux.nixos        # NixOS test in a virtual machine (KVM), D-Bus test included
 cd daemon && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo deny check
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items   # documentation, in daemon/
 REPRISE_UPDATE_INTROSPECTION=1 cargo test introspection   # after an intended change of the D-Bus interface
-ruff check . && ruff format --check . && mypy reprise
+ruff check . && ruff format --check . && mypy          # mypy: application, tests, screenshot script
 python -m pytest tests                       # application; D-Bus test of the binary if python-dbusmock is present
 nix fmt                                      # formatting of the Nix files
+statix check . && deadnix --fail .           # Nix lints (statix.toml)
 nix flake update                             # once a month: new nixpkgs (flake.lock), then CI
 (cd daemon && cargo about generate --locked about.hbs -o ../THIRD-PARTY-LICENSES)   # after any Cargo.lock change
 ```
 
 The `REPRISE_*` test variables (session bus, paths, journal on standard output) are ignored when the daemon runs under systemd; only `REPRISE_BOOTCTL` is read in production.
+
+## Rules of writing
+
+The CI enforces them; a deliberate exception is written next to the code, with its reason.
+
+- **Rust** ([Rust API Guidelines](https://rust-lang.github.io/api-guidelines/)): Clippy with the `pedantic` lints, conversions that may lose a sign or digits refused, no `unsafe`; every public item documented (`missing_docs`), with `# Errors` and `# Panics` sections where they apply; `cargo doc` without warnings.
+- **Python** (PEP 8, PEP 257): Ruff with the docstring (`D`) and annotation (`ANN`) rules, `pathlib`, pytest style, complexity at most 12 per function; mypy in strict mode on the application, the tests and the screenshot script. Docstring summaries say what a function gives (as in the Rust documentation); tests are named after what they check.
+- **Nix** (nixpkgs conventions): `nixfmt`, `statix` (forms to avoid; `repeated_keys` left out, see `statix.toml`) and `deadnix` (unused code).
 
 Layout: `daemon/` (daemon and `reprisectl`, Rust), `reprise/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus), `docs/` (specification, screenshots). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Reprise1`.
 

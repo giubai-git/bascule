@@ -29,19 +29,23 @@ pub const LONG_SLEEP: i64 = 24 * 3600;
 /// Whole seconds of a clock reading in floating point: the conversion saturates (and NaN gives
 /// 0), which is what a clock value needs.
 #[allow(clippy::cast_possible_truncation)]
+#[must_use]
 pub fn whole_seconds(x: f64) -> i64 {
     x as i64
 }
 
-/// Reference time: real time at the anchor + time elapsed on CLOCK_BOOTTIME.
+/// Reference time: real time at the anchor + time elapsed on `CLOCK_BOOTTIME`.
+#[must_use]
 pub fn reference_now(anchor_real: i64, anchor_boottime: f64, boottime: f64) -> i64 {
     anchor_real + whole_seconds((boottime - anchor_boottime).max(0.0))
 }
 
-/// Anchor of the reference time: real time and CLOCK_BOOTTIME read together.
+/// Anchor of the reference time: real time and `CLOCK_BOOTTIME` read together.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Anchor {
+    /// Real time at the anchor.
     pub real: i64,
+    /// `CLOCK_BOOTTIME` at the anchor.
     pub boottime: f64,
     /// Revised at synchronization (or given up after 1 h): never revised again.
     pub is_final: bool,
@@ -50,6 +54,7 @@ pub struct Anchor {
 /// What a revision of the anchor did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnchorChange {
+    /// Nothing changed.
     None,
     /// First synchronization: anchor moved by this offset (event clock-sync).
     Synced(i64),
@@ -58,6 +63,7 @@ pub enum AnchorChange {
 }
 
 /// Anchor revised only once: at the first synchronization, or given up after 1 h.
+#[must_use]
 pub fn revise_anchor(
     anchor: Anchor,
     synced: bool,
@@ -88,7 +94,7 @@ fn local(ts: i64, tz: &TimeZone) -> DateTime {
 /// Local time -> epoch. Nonexistent time (switch to summer time): after the jump;
 /// ambiguous time: first occurrence (like `zoneinfo` with fold=0).
 fn epoch(dt: DateTime, tz: &TimeZone) -> i64 {
-    tz.to_ambiguous_zoned_datetime(dt).compatible().map(|z| z.timestamp().as_second()).unwrap_or(0)
+    tz.to_ambiguous_zoned_datetime(dt).compatible().map_or(0, |z| z.timestamp().as_second())
 }
 
 fn at_hour(day: Date, hour: i64, tz: &TimeZone) -> i64 {
@@ -97,6 +103,7 @@ fn at_hour(day: Date, hour: i64, tz: &TimeZone) -> i64 {
 }
 
 /// Pushes `ts` to the end of active hours if it falls within them (start == end: none).
+#[must_use]
 pub fn outside_active_hours(ts: i64, tz: &TimeZone, start: i64, end: i64) -> i64 {
     if !in_active_hours(ts, tz, start, end) {
         return ts;
@@ -104,6 +111,8 @@ pub fn outside_active_hours(ts: i64, tz: &TimeZone, start: i64, end: i64) -> i64
     at_hour(local(ts, tz).date(), end, tz).max(ts)
 }
 
+/// Is `ts` within active hours (start == end: none)?
+#[must_use]
 pub fn in_active_hours(ts: i64, tz: &TimeZone, start: i64, end: i64) -> bool {
     if start == end {
         return false;
@@ -114,39 +123,62 @@ pub fn in_active_hours(ts: i64, tz: &TimeZone, start: i64, end: i64) -> bool {
 
 // ---------------------------------------------------------------- computation
 
+/// Pending generation as seen by the computation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingTarget {
+    /// First detection (reference time).
     pub first_seen: i64,
     /// 0: no shortened deadline.
     pub max_deferral: i64,
 }
 
+/// Everything the computation of the restart time depends on.
 #[derive(Debug, Clone)]
 pub struct Inputs {
+    /// Reference time now.
     pub now: i64,
+    /// Pending generations, oldest first.
     pub pending: Vec<PendingTarget>,
+    /// Delay before the forced restart (0: none).
     pub max_deferral: i64,
+    /// Notice before any restart decided by the daemon.
     pub warning_delay: i64,
+    /// Longest extension after the security deadline.
     pub max_extension: i64,
+    /// Start of active hours (local hour).
     pub active_start: i64,
+    /// End of active hours (local hour, excluded).
     pub active_end: i64,
+    /// Local time zone.
     pub tz: TimeZone,
+    /// User schedule (0: none).
     pub scheduled: i64,
+    /// Extension granted by the support (0: none).
     pub extended_until: i64,
+    /// End of the grace period (0: none).
     pub grace_until: i64,
+    /// The urgent phase has started for this deadline (shorter floor).
     pub urgent_started: bool,
+    /// Restart suspended (target-boot-failed, check failed).
     pub suspended: bool,
 }
 
+/// Phase published on D-Bus (`Phase`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
+    /// Nothing pending.
     None,
+    /// Restart planned, notice not started.
     Normal,
+    /// Notice started: the restart is near.
     Urgent,
+    /// Restart suspended until an intervention.
     Suspended,
 }
 
 impl Phase {
+    /// Value of the `Phase` property.
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Phase::None => "none",
@@ -157,8 +189,10 @@ impl Phase {
     }
 }
 
+/// Result of the computation of the restart time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Outcome {
+    /// A generation is pending.
     pub pending: bool,
     /// 0: none.
     pub deadline: i64,
@@ -166,7 +200,9 @@ pub struct Outcome {
     pub security_deadline: i64,
     /// 0: no automatic restart.
     pub reboot_at: i64,
+    /// Phase of the restart.
     pub phase: Phase,
+    /// Scheduling window (0, 0: none).
     pub window: (i64, i64),
     /// Schedule still valid (0 otherwise).
     pub scheduled: i64,
@@ -175,10 +211,12 @@ pub struct Outcome {
 impl Outcome {
     /// What the urgent phase and an administrator takeover are tied to: the deadline, or the
     /// schedule when there is no deadline (0: neither).
+    #[must_use]
     pub fn key(&self) -> i64 {
         if self.deadline != 0 { self.deadline } else { self.scheduled }
     }
 
+    /// Nothing pending.
     pub const NONE: Outcome = Outcome {
         pending: false,
         deadline: 0,
@@ -191,6 +229,7 @@ impl Outcome {
 }
 
 /// Steps 1 to 6 of the specification, in order.
+#[must_use]
 pub fn compute_reboot_at(i: &Inputs) -> Outcome {
     if i.pending.is_empty() {
         return Outcome::NONE;
@@ -247,6 +286,7 @@ pub fn compute_reboot_at(i: &Inputs) -> Outcome {
 // ---------------------------------------------------------------- night restart (§3.7)
 
 /// Last end of active hours at or before `ts` (local time).
+#[must_use]
 pub fn last_end_of_active_hours(ts: i64, tz: &TimeZone, end: i64) -> i64 {
     let day = local(ts, tz).date();
     let candidate = at_hour(day, end, tz);
@@ -257,11 +297,16 @@ pub fn last_end_of_active_hours(ts: i64, tz: &TimeZone, end: i64) -> i64 {
     at_hour(previous, end, tz)
 }
 
+/// Everything the night restart depends on.
 #[derive(Debug, Clone)]
 pub struct NightInputs {
+    /// Reference time now.
     pub now: i64,
+    /// Local time zone.
     pub tz: TimeZone,
+    /// Start of active hours (local hour).
     pub active_start: i64,
+    /// End of active hours (local hour, excluded).
     pub active_end: i64,
     /// 0: a session blocks right now.
     pub calm_since: i64,
@@ -269,12 +314,16 @@ pub struct NightInputs {
     pub random_offset: i64,
     /// Last resume from sleep (0: none).
     pub resumed_at: i64,
+    /// First detection of the oldest pending generation.
     pub oldest_detection: i64,
 }
 
 /// (night restart now?, next useful instant to examine; 0 if none).
+#[must_use]
 pub fn night_reboot_due(i: &NightInputs) -> (bool, i64) {
-    let mut threshold = if i.active_start != i.active_end {
+    let mut threshold = if i.active_start == i.active_end {
+        i.oldest_detection + i.random_offset
+    } else {
         if in_active_hours(i.now, &i.tz, i.active_start, i.active_end)
             || in_active_hours(i.now + MARGIN_BEFORE_START, &i.tz, i.active_start, i.active_end)
         {
@@ -282,8 +331,6 @@ pub fn night_reboot_due(i: &NightInputs) -> (bool, i64) {
         }
         // The end "24" of a day is the next midnight; `at_hour` treats it as 0:00 the next day.
         last_end_of_active_hours(i.now, &i.tz, i.active_end) + i.random_offset
-    } else {
-        i.oldest_detection + i.random_offset
     };
     if i.calm_since == 0 {
         return (false, 0);
@@ -300,6 +347,7 @@ pub fn night_reboot_due(i: &NightInputs) -> (bool, i64) {
 }
 
 /// Grace period after a long sleep (§3.8); 0 if not granted.
+#[must_use]
 pub fn grace_until(now: i64, slept: i64, reboot_at: i64, absence_grace: i64, already: bool) -> i64 {
     if already || absence_grace <= 0 || slept <= LONG_SLEEP || reboot_at == 0 {
         return 0;

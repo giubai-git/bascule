@@ -12,7 +12,7 @@ from gi.repository import Gio, GLib
 LOGIN1 = "org.freedesktop.login1"
 
 
-def _property(bus: Gio.DBusConnection, path: str, iface: str, name: str) -> Any:
+def _property(bus: Gio.DBusConnection, path: str, iface: str, name: str) -> Any:  # noqa: ANN401 (D-Bus value: its type depends on the property)
     """One logind property (5 s at most)."""
     reply = bus.call_sync(
         LOGIN1,
@@ -52,6 +52,7 @@ def graphical_session_class() -> str:
 
 
 def local_tz() -> zoneinfo.ZoneInfo:
+    """Local time zone from /etc/localtime; UTC if unreadable."""
     try:
         with Path("/etc/localtime").open("rb") as f:
             return zoneinfo.ZoneInfo.from_file(f)

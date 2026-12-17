@@ -35,6 +35,8 @@ PRIORITIES = {
 
 
 class App(Adw.Application):
+    """The Updates application: session service, notifications, status icon and window."""
+
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.client: Client | None = None
@@ -61,6 +63,7 @@ class App(Adw.Application):
     # ------------------------------------------------------------ life cycle
 
     def do_startup(self) -> None:
+        """Start the session service, unless the session is not a user one."""
         Adw.Application.do_startup(self)
         if os.environ.get("REPRISE_SKIP_SESSION_CHECK") != "1" and session.graphical_session_class() != "user":
             # Login screen or session without the "user" class: nothing to do
@@ -82,9 +85,11 @@ class App(Adw.Application):
         self._announce_up_to_date()
 
     def do_activate(self) -> None:
+        """Show the window (launched from the menu, or a second time)."""
         self.present()
 
     def present(self) -> None:
+        """Show the window, created on first use."""
         if self.client is None:
             return
         if self.window is None:
@@ -95,11 +100,12 @@ class App(Adw.Application):
         self.window.refresh(self.snapshot, self.tz, self.booted_version)
         self.window.present()
 
-    def _on_close(self, *_args: Any) -> bool:
+    def _on_close(self, *_args: object) -> bool:
         self.window = None
         return False
 
     def window_toast(self, message: str) -> None:
+        """Show a short message in the window, if it is open."""
         if self.window is not None:
             self.window.toast(message)
 
@@ -188,7 +194,7 @@ class App(Adw.Application):
 
     # ------------------------------------------------------------ actions
 
-    def _restart(self, *_args: Any) -> None:
+    def _restart(self, *_args: object) -> None:
         def done(bus: Gio.DBusConnection, res: Gio.AsyncResult) -> None:
             try:
                 bus.call_finish(res)
@@ -209,7 +215,7 @@ class App(Adw.Application):
             done,
         )
 
-    def _schedule(self, *_args: Any) -> None:
+    def _schedule(self, *_args: object) -> None:
         self.present()
         if not self.snapshot.can_schedule:
             return  # scheduling impossible: the window is enough
@@ -218,19 +224,21 @@ class App(Adw.Application):
         _start, end = self.snapshot.active_hours
         ScheduleDialog(self, self.snapshot.schedule_window, end if end else 18).present(self.window)
 
-    def _cancel(self, *_args: Any) -> None:
+    def _cancel(self, *_args: object) -> None:
         if self.client:
             self.client.cancel_schedule(lambda err: self.window_toast(err) if err else None)
 
-    def _details(self, *_args: Any) -> None:
+    def _details(self, *_args: object) -> None:
         self.open_url(self.snapshot.release.details_url)
 
     def open_url(self, url: str) -> None:
+        """Open a link already checked by the daemon (https only)."""
         if url.startswith("https://"):  # already validated by the daemon (allowed prefixes)
             Gtk.UriLauncher.new(url).launch(self.window, None, None, None)
 
 
 def main() -> int:
+    """Run the application (entry point of `reprise`)."""
     GLib.set_application_name(text.app_title())
     return int(App().run(sys.argv))
 

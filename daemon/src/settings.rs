@@ -6,13 +6,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+/// Settings file written by the NixOS module.
 pub const CONFIG_PATH: &str = "/etc/reprise/config.json";
 
 /// Boot loader of the computer (kernel and initrd read from the image or from the entry).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BootLoader {
+    /// Unified image read by the lanzaboote stub.
     Lanzaboote,
+    /// Type 1 entry of systemd-boot.
     SystemdBoot,
 }
 
@@ -20,7 +23,9 @@ pub enum BootLoader {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TpmCheck {
+    /// pcrlock policy up to date for the target (lanzaboote only).
     Pcrlock,
+    /// No TPM check.
     None,
 }
 
@@ -31,9 +36,10 @@ const DAY: i64 = 86_400;
 /// defaults, the reading of one key and the export per section.
 macro_rules! settings {
     ($($section:literal { $($(#[$doc:meta])* $field:ident: $ty:ty = $default:expr, $key:literal => $check:expr;)* })*) => {
+        /// Effective settings, each value checked again (defense in depth).
         #[derive(Debug, Clone, PartialEq, Eq)]
         pub struct Settings {
-            $($($(#[$doc])* pub $field: $ty,)*)*
+            $($(#[doc = concat!("Key `", $section, ".", $key, "`.")] $(#[$doc])* pub $field: $ty,)*)*
         }
 
         impl Default for Settings {
@@ -140,6 +146,9 @@ fn one_of<T: serde::de::DeserializeOwned>(v: &Value) -> Option<T> {
 }
 
 /// Kiosk account: `null`, or a user name (letters, digits, `-`, `_`, 32 characters at most).
+///
+/// `None`: value refused; `Some(None)`: no kiosk account (`null`), like every check of the list.
+#[allow(clippy::option_option)]
 fn kiosk_user(v: &Value) -> Option<Option<String>> {
     let ok = |t: &str| (1..=32).contains(&t.len()) && t.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_');
     match v {
@@ -155,12 +164,14 @@ fn url_prefixes(v: &Value) -> Option<Vec<String>> {
 
 impl Settings {
     /// TPM policy checked before a restart (lanzaboote with pcrlock).
+    #[must_use]
     pub fn pcrlock_check(&self) -> bool {
         self.boot_loader == BootLoader::Lanzaboote && self.tpm_check == TpmCheck::Pcrlock
     }
 }
 
 /// Effective settings and list of faulty keys (missing or invalid file: defaults).
+#[must_use]
 pub fn parse(data: Option<&[u8]>) -> (Settings, Vec<String>) {
     let mut s = Settings::default();
     let Some(data) = data else {

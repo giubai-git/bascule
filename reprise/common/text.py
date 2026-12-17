@@ -73,6 +73,7 @@ def duration(seconds: int) -> str:
 
 
 def whats_new_count(n: int) -> str:
+    """Number of new features, e.g. "3 new features"."""
     return ngettext("{n} new feature", "{n} new features", n).format(n=n)
 
 
@@ -84,67 +85,83 @@ def date_time(ts: int, tz: dt.tzinfo) -> str:
 
 def active_hours(start: int, end: int) -> str:
     # Translators: active hours range, e.g. "8:00 – 18:00"
+    """Active hours, e.g. "8:00 – 18:00", or "None"."""
     return _("{start}:00 – {end}:00").format(start=start, end=end) if start != end else _("None")
 
 
 # Fixed messages (specification §4)
 def app_title() -> str:
+    """Name of the application."""
     return _("Updates")
 
 
 def title_pending() -> str:
+    """Title while a restart is needed."""
     return _("Restart required")
 
 
 def title_security() -> str:
+    """Title of a security update."""
     return _("Security update")
 
 
 def title_up_to_date() -> str:
+    """Title when nothing is pending."""
     return _("Your computer is up to date")
 
 
 def title_suspended() -> str:
+    """Title of a suspended restart."""
     return _("Automatic restart suspended")
 
 
 def title_overdue() -> str:
+    """Title during the grace period."""
     return _("Overdue update")
 
 
 def text_suspended() -> str:
+    """Text of a suspended restart."""
     return _("The update is waiting for an intervention. Contact support.")
 
 
 def text_boot_failed() -> str:
+    """Text when booting into the new version failed."""
     return _("Restarting into the new version failed. Contact support.")
 
 
 def text_technical_update() -> str:
+    """Text of an update without an announced version."""
     return _("An update is installed.")
 
 
 def text_restart_to_finish() -> str:
+    """Text when no restart time is known."""
     return _("Restart your computer to finish the update.")
 
 
 def text_urgent(seconds: int) -> str:
+    """Text of the urgent phase: restart in `seconds`."""
     return _("Restart in {duration}. Save your work.").format(duration=duration(max(1, seconds)))
 
 
 def text_postponed(ts: int, tz: dt.tzinfo) -> str:
+    """Text of a restart postponed to `ts`."""
     return _("Restart postponed to {time}.").format(time=clock(ts, tz))
 
 
 def text_scheduled(ts: int, now: int, tz: dt.tzinfo) -> str:
+    """Confirmation of a schedule at `ts`."""
     return _("Restart scheduled {when}.").format(when=when(ts, now, tz))
 
 
 def text_new_update_scheduled(ts: int, now: int, tz: dt.tzinfo) -> str:
+    """New update arriving while a restart is scheduled at `ts`."""
     return _("A new update will be applied at the restart scheduled {when}.").format(when=when(ts, now, tz))
 
 
 def text_grace(ts: int, now: int, tz: dt.tzinfo) -> str:
+    """Restart time during the grace period."""
     return _("Your computer will restart {when}.").format(when=when(ts, now, tz))
 
 
@@ -161,10 +178,12 @@ def category_title(category: str) -> str:
 
 # The pending generation is the default boot entry: shutting down and starting again applies it.
 def text_shutdown_hint() -> str:
+    """Hint of the window: shutting down applies the update too."""
     return _("You can also shut down your computer at the end of the day: the update will apply at the next start.")
 
 
 def text_shutdown_hint_short() -> str:
+    """Short hint of the reminders: shutting down applies the update too."""
     return _("Shutting down at the end of the day also works.")
 
 
@@ -174,6 +193,7 @@ def product_version(product: str, version: str) -> str:
 
 
 def text_installed(version: str, announce: bool, product: str = "") -> str:
+    """First sentence of the window: the installed version, or a technical update."""
     if announce and version:
         return _("{product_version} is installed.").format(product_version=product_version(product, version))
     return text_technical_update()
@@ -190,23 +210,28 @@ def text_deadline(reboot_at: int, now: int, tz: dt.tzinfo, enforced: bool, sched
 
 
 def tooltip_deadline(reboot_at: int, now: int, tz: dt.tzinfo, scheduled: bool) -> str:
+    """Tooltip of a planned restart."""
     w = when(reboot_at, now, tz)
     return (_("Restart scheduled {when}") if scheduled else _("Automatic restart {when}")).format(when=w)
 
 
 def tooltip_recommended(reboot_at: int, now: int, tz: dt.tzinfo) -> str:
+    """Tooltip in observation mode."""
     return _("Restart recommended before {when}").format(when=when(reboot_at, now, tz))
 
 
 def tooltip_urgent(seconds: int) -> str:
+    """Tooltip of the urgent phase."""
     return _("Restart in {duration}").format(duration=duration(seconds))
 
 
 def tooltip_grace(ts: int, tz: dt.tzinfo) -> str:
+    """Tooltip during the grace period."""
     return _("Overdue update: restart at {time}").format(time=clock(ts, tz))
 
 
 def history_reason(reason: str) -> str:
+    """Why a generation was booted, as shown in the history."""
     return {
         "user": _("manual restart"),
         "deadline": _("deadline"),

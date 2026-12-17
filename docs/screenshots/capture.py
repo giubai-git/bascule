@@ -56,6 +56,7 @@ NOTES = {  # title, description, category, url
 
 
 def fake_daemon(scene: str, lang: str) -> None:
+    """Serve the daemon interface with the values of a scene, until killed."""
     from gi.repository import Gio, GLib
 
     urgent = scene == "urgent"
@@ -110,19 +111,27 @@ def fake_daemon(scene: str, lang: str) -> None:
     with (ROOT / "data" / "fr.giubai.Reprise1.xml").open() as f:
         iface = Gio.DBusNodeInfo.new_for_xml(f.read()).interfaces[0]
 
-    def call(_c, _s, _p, _i, method, _params, invocation):  # type: ignore[no-untyped-def]
+    def call(
+        _c: Gio.DBusConnection,
+        _s: str,
+        _p: str,
+        _i: str,
+        method: str,
+        _params: GLib.Variant,
+        invocation: Gio.DBusMethodInvocation,
+    ) -> None:
         if method == "GetHistory":
             invocation.return_value(GLib.Variant("(aa{sv})", ([entry(*h) for h in history],)))
         else:
             invocation.return_dbus_error("fr.giubai.Reprise1.Error.NotAuthorized", "screenshots")
 
-    def get(_c, _s, _p, _i, name):  # type: ignore[no-untyped-def]
+    def get(_c: Gio.DBusConnection, _s: str, _p: str, _i: str, name: str) -> GLib.Variant | None:
         return props.get(name)
 
-    def acquired(conn, _name):  # type: ignore[no-untyped-def]
+    def acquired(conn: Gio.DBusConnection, _name: str) -> None:
         conn.register_object("/fr/giubai/Reprise1", iface, call, get, None)
 
-    def owned(_conn, _name):  # type: ignore[no-untyped-def]
+    def owned(_conn: Gio.DBusConnection, _name: str) -> None:
         print("ready", flush=True)
 
     Gio.bus_own_name(Gio.BusType.SESSION, "fr.giubai.Reprise1", Gio.BusNameOwnerFlags.NONE, acquired, owned, None)
@@ -133,6 +142,7 @@ def fake_daemon(scene: str, lang: str) -> None:
 
 
 def application(scene: str, out: str) -> None:
+    """Start the application on the scene and save its window to `out`."""
     import time
 
     time.time = lambda: float(NOW)  # fixed date for reproducible texts
@@ -148,9 +158,17 @@ def application(scene: str, out: str) -> None:
     from reprise.app import session
 
     session.local_tz = lambda: TZ
-    app_main.App._run_plan = lambda self: False  # no notifications (no GNOME Shell here)
-    app_main.App._announce_up_to_date = lambda self: None
-    app = app_main.App()
+
+    class App(app_main.App):
+        """The application without notifications (no GNOME Shell here)."""
+
+        def _run_plan(self) -> bool:
+            return False
+
+        def _announce_up_to_date(self) -> None:
+            pass
+
+    app = App()
 
     def render(widget: Gtk.Widget) -> bool:
         w, h = widget.get_width(), widget.get_height()
@@ -191,6 +209,7 @@ def application(scene: str, out: str) -> None:
 
 
 def main() -> None:
+    """Render every scene in both languages."""
     if len(sys.argv) == 4 and sys.argv[1] == "--daemon":
         return fake_daemon(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 4 and sys.argv[1] == "--app":

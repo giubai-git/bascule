@@ -5,7 +5,7 @@
 //! mode, history, support tool, night restart, kiosk, grace period, desktop wake-up.
 
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
@@ -23,13 +23,19 @@ use crate::settings::{self, Settings};
 use crate::state::{self as st, History, HistoryEntry, InProgress, RebootReason, State};
 use crate::system::{self, SysApi};
 
+/// Periodic pass (seconds).
 pub const PASS_INTERVAL: i64 = 300;
+/// Liveness signal `WATCHDOG=1` sent to systemd (seconds).
 pub const WATCHDOG_INTERVAL: u64 = 30;
 /// Calls per minute and per UID.
 pub const RATE_LIMIT: usize = 10;
+/// `reboot-soon`: once per hour at most (seconds).
 pub const REBOOT_SOON_INTERVAL: i64 = 3600;
+/// polkit action of scheduling (active local session).
 pub const ACTION_SCHEDULE: &str = "fr.giubai.reprise.schedule";
+/// polkit action of the support (extension, restart within the notice delay).
 pub const ACTION_MANAGE: &str = "fr.giubai.reprise.manage";
+/// Marks of the observation mode kept (one per restart that would have happened).
 pub const MAX_WOULD_REBOOT: usize = 20;
 /// reboot-soon request abandoned when its time is this far behind (restart did not happen).
 pub const SOON_STALE: i64 = 600;
@@ -37,7 +43,9 @@ pub const SOON_STALE: i64 = 600;
 pub const PRECHECK_BEFORE: i64 = 600;
 /// Postponement when a system account holds a blocking inhibitor.
 pub const POSTPONE: i64 = 1800;
+/// Postponements for a system account inhibitor, at most.
 pub const MAX_POSTPONES: i64 = 2;
+/// Group of the daemon, whose GID must not be shared (§3.1).
 pub const GROUP_NAME: &str = "reprise";
 
 static REASON_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Z]{2,5}-?[0-9]{3,10}$").expect("pattern"));
@@ -51,14 +59,13 @@ fn env(name: &str, default: &str) -> String {
 /// that the fleet stays spread out.
 fn random_below(n: i64) -> i64 {
     let mut b = [0u8; 8];
-    let seed = match getrandom::fill(&mut b) {
-        Ok(()) => u64::from_le_bytes(b),
-        Err(_) => {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            system::boot_id().hash(&mut h);
-            h.finish()
-        }
+    let seed = if let Ok(()) = getrandom::fill(&mut b) {
+        u64::from_le_bytes(b)
+    } else {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        system::boot_id().hash(&mut h);
+        h.finish()
     };
     i64::try_from(seed % system::non_negative(n).saturating_add(1)).unwrap_or(0)
 }
@@ -68,24 +75,43 @@ fn reference_from_real(real: u64, offset: i64) -> Option<i64> {
     i64::try_from(real).ok()?.checked_add(offset)
 }
 
+/// The daemon: settings, state and history, and the decisions of every pass and D-Bus action.
 pub struct Daemon<S: SysApi> {
+    /// Access to the system (logind, polkit, systemd…), a fake in the tests.
     pub sys: S,
+    /// Effective settings.
     pub settings: Settings,
+    /// Persistent state (`state.json`).
     pub state: State,
+    /// History and entry in progress (`history.json`).
     pub history: History,
+    /// Path of `state.json`.
     pub state_path: PathBuf,
+    /// Path of `history.json`.
     pub history_path: PathBuf,
+    /// `bootctl` binary (set by the NixOS module).
     pub bootctl: String,
+    /// Link to the booted system (`/run/booted-system`).
     pub booted_link: String,
+    /// Booted generation (path in the store); empty if unknown.
     pub booted: String,
+    /// Release file of the booted generation.
     pub booted_release: Release,
+    /// Default boot entry found by the last pass.
     pub target: Option<BootTarget>,
+    /// Release file of the target.
     pub target_release: Release,
+    /// Last bootability check.
     pub check: BootCheck,
+    /// Last computation of the restart time.
     pub result: Outcome,
+    /// Properties published on D-Bus.
     pub view: View,
+    /// Other groups holding the GID of the daemon (restart suspended if any).
     pub gid_others: Vec<String>,
+    /// Detection date imposed for a recreated state (start of the computer).
     pub first_seen_floor: Option<i64>,
+    /// `CLOCK_BOOTTIME` at the start of the daemon.
     pub boottime_at_start: f64,
     calls: HashMap<u32, VecDeque<Instant>>,
     /// Shared with the sleep and shutdown task (guard.rs).
@@ -99,10 +125,11 @@ impl<S: SysApi> Daemon<S> {
     pub fn new(sys: S) -> Self {
         let config_path = env("REPRISE_CONFIG", settings::CONFIG_PATH);
         let state_dir = PathBuf::from(env("REPRISE_STATE_DIR", st::STATE_DIR));
-        Self::open(sys, &config_path, state_dir)
+        Self::open(sys, &config_path, &state_dir)
     }
 
-    pub fn open(sys: S, config_path: &str, state_dir: PathBuf) -> Self {
+    /// Daemon with explicit paths: settings file, directory of the state and history.
+    pub fn open(sys: S, config_path: &str, state_dir: &Path) -> Self {
         let (settings, problems) = settings::parse(st::read_bytes(config_path, st::MAX_FILE_BYTES).as_deref());
         // One field per section: each one fits in a journal field
         let values = settings::as_json(&settings);
@@ -178,12 +205,13 @@ impl<S: SysApi> Daemon<S> {
 
     // ------------------------------------------------------------ clock
 
-    /// Reference time at a given CLOCK_BOOTTIME reading (time of a logind signal).
+    /// Reference time at a given `CLOCK_BOOTTIME` reading (time of a logind signal).
     fn reference_at(&self, boottime: f64) -> i64 {
         let a = self.state.boot.anchor();
         policy::reference_now(a.real, a.boottime, boottime)
     }
 
+    /// Reference time now.
     pub fn now(&self) -> i64 {
         self.reference_at(system::boottime())
     }
@@ -193,10 +221,11 @@ impl<S: SysApi> Daemon<S> {
     /// from one call to the next (a time chosen by the user came back one second off).
     pub fn offset(&self) -> i64 {
         let b = &self.state.boot;
-        let reference = b.anchor_real as f64 + (system::boottime() - b.anchor_boottime).max(0.0);
+        let reference = system::seconds_f64(b.anchor_real) + (system::boottime() - b.anchor_boottime).max(0.0);
         policy::whole_seconds((reference - system::real_now_precise()).round())
     }
 
+    /// Reference time -> real time (0 stays 0: nothing).
     pub fn to_real(&self, reference: i64) -> i64 {
         if reference != 0 { reference - self.offset() } else { 0 }
     }
@@ -211,7 +240,7 @@ impl<S: SysApi> Daemon<S> {
             AnchorChange::Synced(offset) => journal!(Event::ClockSync, offset = offset),
             AnchorChange::GivenUp => journal!(Event::ClockUnsynced),
             AnchorChange::None if anchor.is_final && self.offset().abs() > policy::CLOCK_JUMP => {
-                journal!(Event::ClockJump, offset = self.offset())
+                journal!(Event::ClockJump, offset = self.offset());
             }
             AnchorChange::None => {}
         }
@@ -250,14 +279,14 @@ impl<S: SysApi> Daemon<S> {
         if let Some(ip) = &ip {
             if failed {
                 if st::may_suspend(&self.state, now) {
-                    self.state.suspended_target = ip.target.clone();
+                    self.state.suspended_target.clone_from(&ip.target);
                     self.state.last_suspension = now;
                     journal!(Event::TargetBootFailed, target = ip.target, booted = self.booted);
                 } else {
                     journal!(Event::TargetBootFailedRepeat, target = ip.target, booted = self.booted);
                 }
             } else if ip.confirmed {
-                reason = ip.reason.clone();
+                reason.clone_from(&ip.reason);
             }
         }
         let known = self.history.entries.iter().any(|e| e.id == self.booted);
@@ -373,7 +402,7 @@ impl<S: SysApi> Daemon<S> {
         }
         let b = &mut self.state.boot;
         if b.pending_logged != system {
-            b.pending_logged = system.clone();
+            b.pending_logged.clone_from(&system);
             journal!(Event::Pending, target = system, version = self.target_release.version);
         }
         // Older generation booted: a target detected during a previous boot is still pending
@@ -403,7 +432,7 @@ impl<S: SysApi> Daemon<S> {
             self.check = checks::boot_check(t, s, &unit_result);
             let b = &mut self.state.boot;
             if !self.check.ok && b.check_logged != self.check.reason {
-                b.check_logged = self.check.reason.clone();
+                b.check_logged.clone_from(&self.check.reason);
                 journal!(Event::BootCheckFailed, reason = self.check.reason, target = t.system);
             }
             if self.check.ok {
@@ -647,7 +676,7 @@ impl<S: SysApi> Daemon<S> {
         if !s.enforce {
             let mark = format!("opportunistic@{}", b.night_for);
             self.would_reboot(mark, RebootReason::Opportunistic, real);
-        } else if !(b.night_requested_real != 0 && real - b.night_requested_real < NIGHT_REQUEST_VALIDITY)
+        } else if (b.night_requested_real == 0 || real - b.night_requested_real >= NIGHT_REQUEST_VALIDITY)
             && !self.begin_reboot(now, RebootReason::Opportunistic, real, Event::NightRefused).await
         {
             self.history.in_progress = None; // nothing is scheduled: no confirmation possible
@@ -796,6 +825,11 @@ impl<S: SysApi> Daemon<S> {
         Ok(uid)
     }
 
+    /// Schedule asked by the user of the active local session (real time).
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `schedule-refused`).
     pub async fn schedule(&mut self, sender: &str, when_real: u64) -> Result<(), ReprError> {
         let uid = self.common_checks(sender).await?;
         if !self.view.pending {
@@ -815,6 +849,11 @@ impl<S: SysApi> Daemon<S> {
         Ok(())
     }
 
+    /// Cancel of the user schedule.
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `schedule-refused`).
     pub async fn cancel_schedule(&mut self, sender: &str) -> Result<(), ReprError> {
         let uid = self.common_checks(sender).await?;
         if self.state.boot.scheduled != 0 {
@@ -844,6 +883,10 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// Extension of the deadline (support); a refusal is logged with the caller's UID.
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `support-refused`).
     pub async fn extend(&mut self, sender: &str, until_real: u64, reason: &str) -> Result<(), ReprError> {
         let uid = self.caller(sender).await?;
         let result = self.extend_as(uid, sender, until_real, reason).await;
@@ -874,6 +917,10 @@ impl<S: SysApi> Daemon<S> {
     }
 
     /// Restart within the notice delay (support); a refusal is logged with the caller's UID.
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `support-refused`).
     pub async fn reboot_soon(&mut self, sender: &str, reason: &str) -> Result<(), ReprError> {
         let uid = self.caller(sender).await?;
         let result = self.reboot_soon_as(uid, sender, reason).await;
@@ -902,7 +949,7 @@ impl<S: SysApi> Daemon<S> {
     // ------------------------------------------------------------ sleep and shutdown
 
     /// `PrepareForSleep`, after the guard (which cancelled the daemon's schedule before sleep):
-    /// times of sleep and resume, grace period on resume. `boottime`: CLOCK_BOOTTIME when the
+    /// times of sleep and resume, grace period on resume. `boottime`: `CLOCK_BOOTTIME` when the
     /// signal came. True: a pass is needed.
     pub fn on_prepare_sleep(&mut self, start: bool, boottime: f64) -> bool {
         if start {

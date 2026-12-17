@@ -38,7 +38,10 @@ def items(d: dict[str, Any]) -> list[Note]:
 
 
 def grouped(notes: list[Note]) -> list[tuple[str, list[Note]]]:
-    """Notes without a category first (category ""), then one group per category, in the
-    order of CATEGORIES; the order of the administrator is kept inside a group."""
+    """Notes grouped by category.
+
+    Notes without a category come first (category ""), then one group per category in the order
+    of CATEGORIES; the order of the administrator is kept inside a group.
+    """
     order = ("", *CATEGORIES)
     return [(c, [n for n in notes if n["category"] == c]) for c in order if any(n["category"] == c for n in notes)]

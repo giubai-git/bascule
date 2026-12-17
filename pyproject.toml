@@ -27,21 +27,37 @@ target-version = "py311"
 
 [tool.ruff.lint]
 # PTH: pathlib; PT: pytest style; C90, PLR0912, PLR0915: functions kept short and simple
-select = ["E", "F", "W", "B", "UP", "S", "I", "SIM", "RUF", "C4", "PTH", "PT", "C90", "PLR0912", "PLR0915"]
+# D: docstrings (PEP 257); ANN: annotations everywhere (mypy strict checks them)
+select = ["E", "F", "W", "B", "UP", "S", "I", "SIM", "RUF", "C4", "PTH", "PT", "C90", "PLR0912", "PLR0915", "D", "ANN"]
 # E501: line length handled by "ruff format" (long strings allowed)
-ignore = ["S603", "S101", "UP035", "E501"]
+# D401: summaries say what a function gives ("Local time zone…"), as in the Rust documentation;
+# D105, D107: a constructor or a special method is documented by its class;
+# D403: a summary may start with a lower-case program name (logind, reprisectl)
+ignore = ["S603", "S101", "UP035", "E501", "D401", "D105", "D107", "D403"]
 # En dash in hour ranges (French typography)
 allowed-confusables = ["–"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
 
 [tool.ruff.lint.mccabe]
 max-complexity = 12
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S", "B", "UP031"]
+# Tests: a test is named after what it checks (no docstring required)
+"tests/*" = ["S", "B", "UP031", "D100", "D101", "D102", "D103", "D104"]
 
 [tool.mypy]
 python_version = "3.11"
+# The application, its tests and the screenshot script
+files = ["reprise", "tests", "docs/screenshots"]
 strict = true
 ignore_missing_imports = true  # gi (PyGObject) without annotations
 # GTK and libadwaita classes: types unknown to mypy (PyGObject without annotations)
 disallow_subclassing_any = false
+
+# pytest imports NumPy for its type hints when NumPy is installed, whose stubs use a syntax newer
+# than python_version: that pytest module is not followed (pytest.approx is not used)
+[[tool.mypy.overrides]]
+module = ["_pytest.python_api"]
+follow_imports = "skip"

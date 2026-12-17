@@ -8,32 +8,32 @@ from reprise.common import contract
 XML = Path(__file__).resolve().parent.parent / "data" / "fr.giubai.Reprise1.xml"
 
 
-def _iface():
+def _iface() -> ET.Element:
     root = ET.parse(XML).getroot()
     assert root.get("name") == contract.PATH
     (iface,) = [i for i in root.findall("interface") if i.get("name") == contract.IFACE]
     return iface
 
 
-def test_properties():
+def test_properties() -> None:
     published = {p.get("name"): p.get("type") for p in _iface().findall("property")}
     for name, sig in contract.PROPERTIES.items():
         assert published.get(name) == sig, f"property {name}: application {sig}, daemon {published.get(name)}"
 
 
-def test_methods():
+def test_methods() -> None:
     published = {}
     for m in _iface().findall("method"):
         args = m.findall("arg")
         published[m.get("name")] = (
-            "".join(a.get("type") for a in args if a.get("direction", "in") == "in"),
-            "".join(a.get("type") for a in args if a.get("direction") == "out"),
+            "".join(a.get("type", "") for a in args if a.get("direction", "in") == "in"),
+            "".join(a.get("type", "") for a in args if a.get("direction") == "out"),
         )
     for name, sig in contract.METHODS.items():
         assert published.get(name) == sig, f"method {name}: application {sig}, daemon {published.get(name)}"
 
 
-def test_snapshot_from_properties():
+def test_snapshot_from_properties() -> None:
     # Daemon absent or nothing published: the daemon's values when nothing is pending
     assert contract.Snapshot.from_properties({}) == contract.Snapshot()
     assert contract.Snapshot().phase == contract.PHASE_NONE
