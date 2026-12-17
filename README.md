@@ -2,6 +2,8 @@
 
 *English · [Français](README.fr.md)*
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/giubai-git/reprise/badge)](https://scorecard.dev/viewer/?uri=github.com/giubai-git/reprise)
+
 **Reprise restarts NixOS computers after an update, at a time that suits the people who use them.**
 
 A NixOS computer can install an update on its own, but the new version only takes effect after a restart. On a fleet of shared computers, few people restart on their own, so updates, security fixes included, can wait for weeks.

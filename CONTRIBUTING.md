@@ -71,7 +71,7 @@ It needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons with SVG s
 
 ## Publishing
 
-Repository settings (public repository): ruleset on `main` (pull request required, merge by squash only, linear history, required checks: the jobs of the CI, signed commits, no force push, no deletion), ruleset on `v*` tags (no update, no deletion), private vulnerability reporting, secret scanning with push protection, Dependabot alerts.
+Repository settings (public repository): ruleset on `main` (pull request required, merge by squash only, linear history, required checks: the jobs of the CI, signed commits, no force push, no deletion), ruleset on `v*` tags (no update, no deletion), private vulnerability reporting, secret scanning with push protection, Dependabot alerts, code scanning (reports of `zizmor` and OpenSSF Scorecard, Security tab).
 
 Signed commits: every commit of `main` is a squash commit made by GitHub when a pull request is merged, signed by GitHub (shown "Verified"); commits of a branch need no signature. Tags are signed by the maintainer.
 
