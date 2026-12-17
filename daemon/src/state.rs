@@ -11,7 +11,8 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
 
-use crate::release::{self, Note};
+use crate::policy;
+use crate::release::{self, Note, PendingRelease};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -95,18 +96,46 @@ pub struct BootState {
 
 impl Target {
     /// Release information kept at detection.
-    pub fn release(&self) -> release::PendingRelease {
-        release::PendingRelease {
-            version: self.version.clone(),
-            notes: self.notes.clone(),
-            max_deferral: self.max_deferral,
-        }
+    pub fn release(&self) -> PendingRelease {
+        PendingRelease { version: self.version.clone(), notes: self.notes.clone(), max_deferral: self.max_deferral }
     }
 }
 
 impl BootState {
     pub fn new(boot_id: String, anchor_real: i64, anchor_boottime: f64) -> Self {
         BootState { boot_id, anchor_real, anchor_boottime, ..Default::default() }
+    }
+
+    pub fn anchor(&self) -> policy::Anchor {
+        policy::Anchor { real: self.anchor_real, boottime: self.anchor_boottime, is_final: self.anchor_final }
+    }
+
+    pub fn set_anchor(&mut self, a: policy::Anchor) {
+        (self.anchor_real, self.anchor_boottime, self.anchor_final) = (a.real, a.boottime, a.is_final);
+    }
+}
+
+/// Why the computer restarts (history entries and events; same text on disk as before).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RebootReason {
+    /// Restart not decided by the daemon.
+    User,
+    Deadline,
+    Schedule,
+    /// Night restart of a free computer.
+    Opportunistic,
+    RebootSoon,
+}
+
+impl RebootReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RebootReason::User => "user",
+            RebootReason::Deadline => "deadline",
+            RebootReason::Schedule => "schedule",
+            RebootReason::Opportunistic => "opportunistic",
+            RebootReason::RebootSoon => "reboot-soon",
+        }
     }
 }
 
@@ -155,6 +184,11 @@ pub struct History {
 impl History {
     pub fn append(&mut self, entry: HistoryEntry) {
         self.entries.push(entry);
+        self.keep_last();
+    }
+
+    /// The MAX_HISTORY most recent entries.
+    fn keep_last(&mut self) {
         let excess = self.entries.len().saturating_sub(MAX_HISTORY);
         self.entries.drain(..excess);
     }
@@ -169,15 +203,14 @@ pub fn state_to_json(state: &State) -> Value {
 }
 
 fn state_from_json(raw: Value) -> Result<State, String> {
-    let s: State = serde_json::from_value(raw).map_err(|e| e.to_string())?;
-    Ok(s)
+    serde_json::from_value(raw).map_err(|e| e.to_string())
 }
 
+/// Entries already limited to MAX_HISTORY (`append`, `history_from_json`).
 pub fn history_to_json(h: &History) -> Value {
-    let start = h.entries.len().saturating_sub(MAX_HISTORY);
     serde_json::json!({
         "format": HISTORY_FORMAT,
-        "entries": &h.entries[start..],
+        "entries": h.entries,
         "in_progress": h.in_progress,
     })
 }
@@ -195,8 +228,7 @@ fn history_from_json(raw: Value) -> Result<History, String> {
     .collect::<Vec<_>>();
     let in_progress = raw.get("in_progress").and_then(|ip| serde_json::from_value(ip.clone()).ok());
     let mut h = History { entries, in_progress, reset_reason: String::new() };
-    let excess = h.entries.len().saturating_sub(MAX_HISTORY);
-    h.entries.drain(..excess);
+    h.keep_last();
     Ok(h)
 }
 
@@ -250,9 +282,6 @@ fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Result<T, String>) -
         set_aside(path);
         return (None, format!("format {format}"));
     }
-    if !raw.is_object() {
-        return (None, "unreadable".into());
-    }
     match parser(raw) {
         Ok(v) => (Some(v), String::new()),
         Err(_) => (None, "unreadable".into()),
@@ -302,15 +331,12 @@ pub fn on_boot(state: &mut State, booted_id: &str) {
 ///
 /// `first_seen_floor`: date imposed for a recreated state (system start time).
 /// Beyond MAX_TARGETS, merged with the newest of the kept entries.
-#[allow(clippy::too_many_arguments)]
 pub fn note_target(
     state: &mut State,
     target_id: &str,
     now: i64,
     boot_id: &str,
-    version: &str,
-    notes: &[Note],
-    max_deferral: i64,
+    release: &PendingRelease,
     first_seen_floor: Option<i64>,
 ) -> bool {
     if state.targets.iter().any(|t| t.id == target_id) {
@@ -321,9 +347,9 @@ pub fn note_target(
         first_seen: first_seen_floor.map_or(now, |f| now.min(f)),
         seq: state.next_seq,
         boot_id: boot_id.to_owned(),
-        version: version.to_owned(),
-        notes: notes.to_vec(),
-        max_deferral,
+        version: release.version.clone(),
+        notes: release.notes.clone(),
+        max_deferral: release.max_deferral,
     };
     state.next_seq += 1;
     if state.targets.len() < MAX_TARGETS {
@@ -370,8 +396,22 @@ mod tests {
     use super::*;
 
     fn note(s: &mut State, id: &str, now: i64, md: i64, notes: &[&str]) -> bool {
-        let notes: Vec<Note> = notes.iter().map(|n| Note::short(n)).collect();
-        note_target(s, id, now, "b", "v", &notes, md, None)
+        let notes = notes.iter().map(|n| Note::short(n)).collect();
+        note_target(s, id, now, "b", &PendingRelease { version: "v".into(), notes, max_deferral: md }, None)
+    }
+
+    #[test]
+    fn reasons_as_on_disk() {
+        // Read by the application (text.history_reason) from the history: never renamed
+        let all = [
+            RebootReason::User,
+            RebootReason::Deadline,
+            RebootReason::Schedule,
+            RebootReason::Opportunistic,
+            RebootReason::RebootSoon,
+        ];
+        let names: Vec<_> = all.iter().map(|r| r.as_str()).collect();
+        assert_eq!(names, ["user", "deadline", "schedule", "opportunistic", "reboot-soon"]);
     }
 
     #[test]

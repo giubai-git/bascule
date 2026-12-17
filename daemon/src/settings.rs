@@ -3,9 +3,26 @@
 //! Defense in depth: the file comes from the store, but each value is validated again;
 //! missing or invalid file -> defaults; faulty key -> default of that key.
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 pub const CONFIG_PATH: &str = "/etc/reprise/config.json";
+
+/// Boot loader of the computer (kernel and initrd read from the image or from the entry).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BootLoader {
+    Lanzaboote,
+    SystemdBoot,
+}
+
+/// TPM check before a restart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TpmCheck {
+    Pcrlock,
+    None,
+}
 
 const DAY: i64 = 86_400;
 
@@ -78,12 +95,9 @@ settings! {
     // Derived from the NixOS configuration
     "system" {
         esp_path: String = "/boot".into(), "esp-path" => path;
-        /// "lanzaboote" | "systemd-boot"
-        boot_loader: String = "systemd-boot".into(), "boot-loader" =>
-            |v| text(v, |t| t == "lanzaboote" || t == "systemd-boot").map(str::to_owned);
-        /// "pcrlock" | "none" (pcrlock: lanzaboote only)
-        tpm_check: String = "none".into(), "tpm-check" =>
-            |v| text(v, |t| t == "pcrlock" || t == "none").map(str::to_owned);
+        boot_loader: BootLoader = BootLoader::SystemdBoot, "boot-loader" => one_of;
+        /// pcrlock: lanzaboote only.
+        tpm_check: TpmCheck = TpmCheck::None, "tpm-check" => one_of;
         pcrlock_dir: String = "/var/lib/pcrlock.d".into(), "pcrlock-dir" => path;
         pcrlock_policy: String = "/var/lib/systemd/pcrlock.json".into(), "pcrlock-policy" => path;
         pcrlock_unit: String = "systemd-pcrlock-make-policy.service".into(), "pcrlock-unit" =>
@@ -120,6 +134,11 @@ fn printable(s: &str) -> bool {
     !s.chars().any(char::is_control)
 }
 
+/// One of the values of an enumeration (its name in the file).
+fn one_of<T: serde::de::DeserializeOwned>(v: &Value) -> Option<T> {
+    serde_json::from_value(v.clone()).ok()
+}
+
 /// Kiosk account: `null`, or a user name (letters, digits, `-`, `_`, 32 characters at most).
 fn kiosk_user(v: &Value) -> Option<Option<String>> {
     let ok = |t: &str| (1..=32).contains(&t.len()) && t.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_');
@@ -132,6 +151,13 @@ fn kiosk_user(v: &Value) -> Option<Option<String>> {
 /// Every prefix valid, otherwise the whole list is refused.
 fn url_prefixes(v: &Value) -> Option<Vec<String>> {
     v.as_array()?.iter().map(|x| text(x, url_prefix).map(str::to_owned)).collect()
+}
+
+impl Settings {
+    /// TPM policy checked before a restart (lanzaboote with pcrlock).
+    pub fn pcrlock_check(&self) -> bool {
+        self.boot_loader == BootLoader::Lanzaboote && self.tpm_check == TpmCheck::Pcrlock
+    }
 }
 
 /// Effective settings and list of faulty keys (missing or invalid file: defaults).
@@ -158,9 +184,9 @@ pub fn parse(data: Option<&[u8]>) -> (Settings, Vec<String>) {
             Some(_) => problems.push(section.to_owned()),
         }
     }
-    if s.tpm_check == "pcrlock" && s.boot_loader != "lanzaboote" {
+    if s.tpm_check == TpmCheck::Pcrlock && s.boot_loader != BootLoader::Lanzaboote {
         problems.push("system.tpm-check".into()); // pcrlock components written by lanzaboote only
-        s.tpm_check = "none".into();
+        s.tpm_check = TpmCheck::None;
     }
     if s.active_hours_start > s.active_hours_end {
         problems.push("daemon.active-hours".into());
@@ -189,7 +215,7 @@ mod tests {
         assert!(!s.enforce && s.warning_delay == 900 && s.reminder_interval == 1800);
         assert_eq!(s.kiosk_user.as_deref(), Some("kiosk"));
         assert_eq!(s.allowed_url_prefixes, ["https://a/"]);
-        assert_eq!(s.tpm_check, "pcrlock");
+        assert_eq!(s.tpm_check, TpmCheck::Pcrlock);
     }
 
     #[test]
@@ -197,8 +223,8 @@ mod tests {
         let data = br#"{"version": 1, "ui": {"product-name": "MonOS"},
             "system": {"boot-loader": "systemd-boot", "tpm-check": "pcrlock"}}"#;
         let (s, problems) = parse(Some(data));
-        assert_eq!((s.product_name.as_str(), s.boot_loader.as_str()), ("MonOS", "systemd-boot"));
-        assert_eq!(s.tpm_check, "none");
+        assert_eq!((s.product_name.as_str(), s.boot_loader), ("MonOS", BootLoader::SystemdBoot));
+        assert_eq!(s.tpm_check, TpmCheck::None);
         assert_eq!(problems, ["system.tpm-check"]);
         let (_, problems) = parse(Some(br#"{"version": 1, "system": {"boot-loader": "grub"}}"#));
         assert_eq!(problems, ["system.boot-loader"]);

@@ -31,7 +31,24 @@ pub type SessionEntry = (String, u32, String, String, OwnedObjectPath);
 
 /// Real time (seconds since the epoch).
 pub fn real_now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+}
+
+/// logind time (microseconds since the epoch) -> seconds.
+pub fn usec_to_secs(usec: u64) -> i64 {
+    i64::try_from(usec / 1_000_000).unwrap_or(i64::MAX)
+}
+
+/// Seconds -> logind time (microseconds); a negative time gives 0.
+pub fn secs_to_usec(secs: i64) -> u64 {
+    non_negative(secs).saturating_mul(1_000_000)
+}
+
+/// Time or duration published over D-Bus (unsigned); a negative value gives 0.
+pub fn non_negative(v: i64) -> u64 {
+    u64::try_from(v).unwrap_or(0)
 }
 
 /// Real time with its fraction of a second.
@@ -71,7 +88,7 @@ pub fn boot_id() -> String {
 }
 
 pub fn system_boot_time(real_now: i64) -> i64 {
-    real_now - boottime() as i64
+    real_now - crate::policy::whole_seconds(boottime())
 }
 
 /// Reading of `/etc/localtime` (TZif format), without fallback.
@@ -323,7 +340,7 @@ impl SysApi for ZbusSys {
     }
 
     async fn schedule_reboot(&self, real_ts: i64) -> Result<(), String> {
-        call(self.login.schedule_shutdown("reboot", real_ts.max(0) as u64 * 1_000_000)).await
+        call(self.login.schedule_shutdown("reboot", secs_to_usec(real_ts))).await
     }
 
     async fn cancel_scheduled(&self) -> Result<bool, String> {
@@ -398,7 +415,7 @@ impl ZbusSys {
                 uid,
                 class,
                 idle: call(s.idle_hint()).await.unwrap_or(false),
-                idle_since: call(s.idle_since_hint()).await.map_or(0, |usec| (usec / 1_000_000) as i64),
+                idle_since: call(s.idle_since_hint()).await.map_or(0, usec_to_secs),
                 user,
             });
         }
@@ -408,6 +425,18 @@ impl ZbusSys {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn checked_conversions() {
+        use super::{non_negative, secs_to_usec, usec_to_secs};
+        assert_eq!(usec_to_secs(1_700_000_000_999_999), 1_700_000_000);
+        assert_eq!(usec_to_secs(u64::MAX), i64::try_from(u64::MAX / 1_000_000).unwrap());
+        assert_eq!(secs_to_usec(1_700_000_000), 1_700_000_000_000_000);
+        assert_eq!((secs_to_usec(-5), secs_to_usec(i64::MAX)), (0, u64::MAX));
+        assert_eq!((non_negative(-1), non_negative(42)), (0, 42));
+        assert_eq!(crate::policy::whole_seconds(f64::NAN), 0);
+        assert_eq!(crate::policy::whole_seconds(1e300), i64::MAX);
+    }
+
     #[test]
     fn system_blockers_include_root() {
         let inh = |what: &str, mode: &str, uid: u32| {

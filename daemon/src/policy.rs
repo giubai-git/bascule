@@ -26,50 +26,56 @@ pub const LONG_SLEEP: i64 = 24 * 3600;
 
 // ---------------------------------------------------------------- reference time
 
-/// Reference time: real time at the anchor + time elapsed on CLOCK_BOOTTIME.
-pub fn reference_now(anchor_real: i64, anchor_boottime: f64, boottime: f64) -> i64 {
-    anchor_real + (boottime - anchor_boottime).max(0.0) as i64
+/// Whole seconds of a clock reading in floating point: the conversion saturates (and NaN gives
+/// 0), which is what a clock value needs.
+#[allow(clippy::cast_possible_truncation)]
+pub fn whole_seconds(x: f64) -> i64 {
+    x as i64
 }
 
+/// Reference time: real time at the anchor + time elapsed on CLOCK_BOOTTIME.
+pub fn reference_now(anchor_real: i64, anchor_boottime: f64, boottime: f64) -> i64 {
+    anchor_real + whole_seconds((boottime - anchor_boottime).max(0.0))
+}
+
+/// Anchor of the reference time: real time and CLOCK_BOOTTIME read together.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct AnchorDecision {
-    pub anchor_real: i64,
-    pub anchor_boottime: f64,
+pub struct Anchor {
+    pub real: i64,
+    pub boottime: f64,
+    /// Revised at synchronization (or given up after 1 h): never revised again.
     pub is_final: bool,
-    /// "" | "clock-sync" | "clock-unsynced"
-    pub event: &'static str,
-    /// Accepted offset (clock-sync).
-    pub offset: i64,
+}
+
+/// What a revision of the anchor did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnchorChange {
+    None,
+    /// First synchronization: anchor moved by this offset (event clock-sync).
+    Synced(i64),
+    /// No synchronization after 1 h: initial anchor kept (event clock-unsynced).
+    GivenUp,
 }
 
 /// Anchor revised only once: at the first synchronization, or given up after 1 h.
 pub fn revise_anchor(
-    anchor_real: i64,
-    anchor_boottime: f64,
-    is_final: bool,
+    anchor: Anchor,
     synced: bool,
     real_now: i64,
     boottime: f64,
     boottime_at_start: f64,
-) -> AnchorDecision {
-    let keep = |is_final, event| AnchorDecision { anchor_real, anchor_boottime, is_final, event, offset: 0 };
-    if is_final {
-        return keep(true, "");
+) -> (Anchor, AnchorChange) {
+    if anchor.is_final {
+        return (anchor, AnchorChange::None);
     }
     if synced {
-        let reference = reference_now(anchor_real, anchor_boottime, boottime);
-        return AnchorDecision {
-            anchor_real: real_now,
-            anchor_boottime: boottime,
-            is_final: true,
-            event: "clock-sync",
-            offset: real_now - reference,
-        };
+        let reference = reference_now(anchor.real, anchor.boottime, boottime);
+        return (Anchor { real: real_now, boottime, is_final: true }, AnchorChange::Synced(real_now - reference));
     }
     if boottime - boottime_at_start >= UNSYNCED_GIVE_UP {
-        return keep(true, "clock-unsynced");
+        return (Anchor { is_final: true, ..anchor }, AnchorChange::GivenUp);
     }
-    keep(false, "")
+    (anchor, AnchorChange::None)
 }
 
 // ---------------------------------------------------------------- active hours
@@ -87,7 +93,7 @@ fn epoch(dt: DateTime, tz: &TimeZone) -> i64 {
 
 fn at_hour(day: Date, hour: i64, tz: &TimeZone) -> i64 {
     let (day, hour) = if hour == 24 { (day.tomorrow().unwrap_or(day), 0) } else { (day, hour) };
-    epoch(day.at(hour as i8, 0, 0, 0), tz)
+    epoch(day.at(i8::try_from(hour).unwrap_or(0), 0, 0, 0), tz)
 }
 
 /// Pushes `ts` to the end of active hours if it falls within them (start == end: none).
@@ -167,6 +173,12 @@ pub struct Outcome {
 }
 
 impl Outcome {
+    /// What the urgent phase and an administrator takeover are tied to: the deadline, or the
+    /// schedule when there is no deadline (0: neither).
+    pub fn key(&self) -> i64 {
+        if self.deadline != 0 { self.deadline } else { self.scheduled }
+    }
+
     pub const NONE: Outcome = Outcome {
         pending: false,
         deadline: 0,

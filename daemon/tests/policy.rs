@@ -144,15 +144,16 @@ fn floor_suspension_window() {
 
 #[test]
 fn anchor() {
-    let d = policy::revise_anchor(1000, 10.0, false, true, 1000 + 172_800 + 300, 310.0, 10.0);
-    assert!(d.is_final && d.event == "clock-sync" && d.offset == 172_800);
-    assert_eq!(policy::reference_now(d.anchor_real, d.anchor_boottime, 400.0), 1000 + 172_800 + 390);
-    let d2 = policy::revise_anchor(d.anchor_real, d.anchor_boottime, true, true, 0, 500.0, 10.0);
-    assert!(d2.anchor_real == d.anchor_real && d2.event.is_empty());
-    let d = policy::revise_anchor(1000, 10.0, false, false, 5000, 3000.0, 10.0);
-    assert!(!d.is_final);
-    let d = policy::revise_anchor(1000, 10.0, false, false, 5000, 3700.0, 10.0);
-    assert!(d.is_final && d.event == "clock-unsynced" && d.anchor_real == 1000);
+    use policy::{Anchor, AnchorChange};
+    let start = Anchor { real: 1000, boottime: 10.0, is_final: false };
+    let (a, change) = policy::revise_anchor(start, true, 1000 + 172_800 + 300, 310.0, 10.0);
+    assert!(a.is_final && change == AnchorChange::Synced(172_800));
+    assert_eq!(policy::reference_now(a.real, a.boottime, 400.0), 1000 + 172_800 + 390);
+    assert_eq!(policy::revise_anchor(a, true, 0, 500.0, 10.0), (a, AnchorChange::None));
+    let (a, change) = policy::revise_anchor(start, false, 5000, 3000.0, 10.0);
+    assert!(!a.is_final && change == AnchorChange::None);
+    let (a, change) = policy::revise_anchor(start, false, 5000, 3700.0, 10.0);
+    assert!(a.is_final && change == AnchorChange::GivenUp && a.real == 1000);
 }
 
 // ---------------------------------------------------------------- properties
