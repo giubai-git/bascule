@@ -31,10 +31,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix
-      # Library and its tests (the binaries are run by the D-Bus and NixOS tests, not measured here)
+      # Lines of the library run by its tests (binaries and test files left out). The zbus code
+      # of system.rs and iface.rs is mostly run by the D-Bus and NixOS tests, not here.
+      # About 80 % when the threshold was set (December 2026): it may only go up.
       - name: cargo llvm-cov
         run: |
-          nix develop -c sh -c 'cd daemon && cargo llvm-cov --locked --lib --tests --ignore-filename-regex "src/bin/" --summary-only' | tee coverage.txt
+          set -o pipefail
+          nix develop -c cargo llvm-cov --manifest-path daemon/Cargo.toml --locked --lib --tests \
+            --ignore-filename-regex 'src/bin/|src/robustness\.rs' --summary-only --fail-under-lines 79 | tee coverage.txt
           { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   mutants:
