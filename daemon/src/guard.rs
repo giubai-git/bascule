@@ -18,7 +18,8 @@ use std::time::Duration;
 
 use crate::journal::Event;
 use crate::state as st;
-use crate::system::{self, SysApi};
+use crate::system::SysApi;
+use crate::time::RealTime;
 
 /// Why of the sleep inhibitor (`systemd-inhibit --list`).
 pub const SLEEP_WHY: &str = "Cancel the scheduled restart before sleep";
@@ -33,15 +34,16 @@ pub const SCHEDULING_WAIT: Duration = Duration::from_secs(2);
 /// Confirmation file, next to the state.
 pub const CONFIRMED_FILE: &str = "shutdown-confirmed";
 
-/// What the loop and this task share (same thread: atomics without contention).
+/// What the loop and this task share (same thread: atomics without contention). The real times
+/// are read and written through typed methods.
 #[derive(Debug, Default)]
 pub struct Shared {
     /// Real time of the restart scheduled by the daemon with logind (0: none).
-    pub reboot_real: AtomicI64,
+    reboot_real: AtomicI64,
     /// Real time of the night restart request (0: none).
-    pub night_real: AtomicI64,
+    night_real: AtomicI64,
     /// Time of the "in progress" history entry (0: none).
-    pub in_progress: AtomicI64,
+    in_progress: AtomicI64,
     /// A request to logind is under way (set by the loop around the call).
     pub scheduling: AtomicBool,
     /// Between `PrepareForSleep(true)` and `(false)`: the loop schedules nothing.
@@ -49,11 +51,41 @@ pub struct Shared {
 }
 
 impl Shared {
+    /// Restart scheduled by the daemon with logind (none: none).
+    pub fn reboot(&self) -> RealTime {
+        RealTime::from_secs(self.reboot_real.load(Relaxed))
+    }
+
+    /// Records the restart scheduled by the daemon with logind.
+    pub fn set_reboot(&self, at: RealTime) {
+        self.reboot_real.store(at.secs(), Relaxed);
+    }
+
+    /// Night restart request (none: none).
+    pub fn night(&self) -> RealTime {
+        RealTime::from_secs(self.night_real.load(Relaxed))
+    }
+
+    /// Records the night restart request.
+    pub fn set_night(&self, at: RealTime) {
+        self.night_real.store(at.secs(), Relaxed);
+    }
+
+    /// Time of the "in progress" history entry (none: none).
+    pub fn in_progress(&self) -> RealTime {
+        RealTime::from_secs(self.in_progress.load(Relaxed))
+    }
+
+    /// Records the time of the "in progress" history entry.
+    pub fn set_in_progress(&self, at: RealTime) {
+        self.in_progress.store(at.secs(), Relaxed);
+    }
+
     /// Is a shutdown starting at `real` the daemon's?
-    pub fn shutdown_is_ours(&self, real: i64) -> bool {
-        let (reboot, night) = (self.reboot_real.load(Relaxed), self.night_real.load(Relaxed));
-        (reboot != 0 && (reboot - 60..=reboot + CONFIRM_LATE).contains(&real))
-            || (night != 0 && real - night < NIGHT_REQUEST_VALIDITY)
+    pub fn shutdown_is_ours(&self, real: RealTime) -> bool {
+        let (reboot, night) = (self.reboot(), self.night());
+        (reboot.is_some() && (reboot - 60..=reboot + CONFIRM_LATE).contains(&real))
+            || (night.is_some() && real - night < NIGHT_REQUEST_VALIDITY)
     }
 }
 
@@ -123,11 +155,11 @@ impl<S: SysApi> Guard<S> {
             }
         });
         let _ = waited.await;
-        let ours = self.shared.reboot_real.load(Relaxed);
-        if ours != 0
+        let ours = self.shared.reboot();
+        if ours.is_some()
             && let Ok((kind, usec)) = self.sys.scheduled_shutdown().await
             && kind == "reboot"
-            && (system::usec_to_secs(usec) - ours).abs() <= 1
+            && (RealTime::from_usec(usec) - ours).abs() <= 1
         {
             let _ = self.sys.cancel_scheduled().await; // logind unavailable: nothing to cancel
         }
@@ -142,8 +174,8 @@ impl<S: SysApi> Guard<S> {
             self.fd_shutdown = self.sys.inhibit_delay("shutdown", SHUTDOWN_WHY).await.ok();
             return;
         }
-        let in_progress = self.shared.in_progress.load(Relaxed);
-        if in_progress != 0 && self.shared.shutdown_is_ours(system::real_now()) {
+        let in_progress = self.shared.in_progress();
+        if in_progress.is_some() && self.shared.shutdown_is_ours(RealTime::now()) {
             let data = st::encode(&serde_json::json!({ "time": in_progress }));
             if let Err(e) = st::write_atomic(&self.confirmed_path, &data) {
                 journal!(Event::StateWriteFailed, error = e);
@@ -155,8 +187,8 @@ impl<S: SysApi> Guard<S> {
 
 /// Time of the confirmed "in progress" entry, read (and removed) at start.
 #[must_use]
-pub fn take_confirmation(path: &std::path::Path) -> Option<i64> {
+pub fn take_confirmation(path: &std::path::Path) -> Option<RealTime> {
     let data = st::read_bytes(path, 1024);
     let _ = std::fs::remove_file(path);
-    serde_json::from_slice::<serde_json::Value>(&data?).ok()?.get("time")?.as_i64()
+    serde_json::from_slice::<serde_json::Value>(&data?).ok()?.get("time")?.as_i64().map(RealTime::from_secs)
 }

@@ -12,6 +12,8 @@ use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::{OwnedVariant, Variant};
 
+use crate::checks::CheckState;
+use crate::policy::Phase;
 use crate::release::{self, Note, Synthesis};
 use crate::state::HistoryEntry;
 
@@ -151,10 +153,34 @@ macro_rules! properties {
     };
 }
 
+/// Publishes enums as D-Bus text (signature `s`, value given by `as_str`): the daemon handles
+/// typed values, the interface stays the one of the introspection file.
+macro_rules! text_properties {
+    ($($t:ty),*) => {
+        $(impl zbus::zvariant::Type for $t {
+            const SIGNATURE: &'static zbus::Signature = &zbus::Signature::Str;
+        }
+
+        impl serde::Serialize for $t {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(self.as_str())
+            }
+        }
+
+        impl From<$t> for Variant<'static> {
+            fn from(v: $t) -> Self {
+                Variant::from(v.as_str())
+            }
+        })*
+    };
+}
+
+text_properties!(Phase, CheckState);
+
 // The order is the one of the introspection file (data/fr.giubai.Reprise1.xml).
 properties! {
     pending: bool = false => "Pending",
-    phase: String = "none".into() => "Phase",
+    phase: Phase = Phase::None => "Phase",
     grace_granted: bool = false => "GraceGranted",
     pending_since: u64 = 0 => "PendingSince",
     reboot_at: u64 = 0 => "RebootAt",
@@ -163,7 +189,7 @@ properties! {
     active_hours: (u8, u8) = (0, 0) => "ActiveHours",
     schedule_window: (u64, u64) = (0, 0) => "ScheduleWindow",
     enforced: bool = true => "Enforced",
-    boot_check: String = "unknown".into() => "BootCheck",
+    boot_check: CheckState = CheckState::Unknown => "BootCheck",
     extended_until: u64 = 0 => "ExtendedUntil",
 }
 
@@ -279,7 +305,7 @@ pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVaria
         .iter()
         .map(|e| {
             dict(vec![
-                ("time", Variant::from(crate::system::non_negative(e.time))),
+                ("time", Variant::from(e.time.to_dbus())),
                 ("id", Variant::from(e.id.as_str())),
                 ("version", Variant::from(e.version.as_str())),
                 ("notes", Variant::from(release::titles(&e.notes))),
@@ -325,7 +351,7 @@ mod introspection {
         let before = View::default();
         let after = View {
             pending: true,
-            phase: "normal".into(),
+            phase: Phase::Normal,
             grace_granted: true,
             pending_since: 1,
             reboot_at: 2,
@@ -335,7 +361,7 @@ mod introspection {
             schedule_window: (5, 6),
             release: Some(Synthesis::default()),
             enforced: false,
-            boot_check: "ok".into(),
+            boot_check: CheckState::Ok,
             extended_until: 7,
             reminder_interval: 8,
             product_name: "MonOS".into(),

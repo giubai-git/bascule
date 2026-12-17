@@ -1,11 +1,13 @@
 //! Computation of the restart time (pure, no side effect; specification §3.2).
 //!
-//! All times are seconds since the epoch (UTC), expressed in the daemon reference time.
+//! Every time is a [`RefTime`] (reference time of the daemon); durations are seconds (`i64`).
 //! The time zone is a parameter (read again at every pass).
 
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
+
+use crate::time::{RealTime, RefTime};
 
 /// Floor once the urgent phase has started.
 pub const FLOOR_AFTER_URGENT: i64 = 120;
@@ -36,15 +38,15 @@ pub fn whole_seconds(x: f64) -> i64 {
 
 /// Reference time: real time at the anchor + time elapsed on `CLOCK_BOOTTIME`.
 #[must_use]
-pub fn reference_now(anchor_real: i64, anchor_boottime: f64, boottime: f64) -> i64 {
-    anchor_real + whole_seconds((boottime - anchor_boottime).max(0.0))
+pub fn reference_now(anchor: Anchor, boottime: f64) -> RefTime {
+    RefTime::from_secs(anchor.real.secs() + whole_seconds((boottime - anchor.boottime).max(0.0)))
 }
 
 /// Anchor of the reference time: real time and `CLOCK_BOOTTIME` read together.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Anchor {
     /// Real time at the anchor.
-    pub real: i64,
+    pub real: RealTime,
     /// `CLOCK_BOOTTIME` at the anchor.
     pub boottime: f64,
     /// Revised at synchronization (or given up after 1 h): never revised again.
@@ -56,7 +58,7 @@ pub struct Anchor {
 pub enum AnchorChange {
     /// Nothing changed.
     None,
-    /// First synchronization: anchor moved by this offset (event clock-sync).
+    /// First synchronization: anchor moved by this offset, in seconds (event clock-sync).
     Synced(i64),
     /// No synchronization after 1 h: initial anchor kept (event clock-unsynced).
     GivenUp,
@@ -67,7 +69,7 @@ pub enum AnchorChange {
 pub fn revise_anchor(
     anchor: Anchor,
     synced: bool,
-    real_now: i64,
+    real_now: RealTime,
     boottime: f64,
     boottime_at_start: f64,
 ) -> (Anchor, AnchorChange) {
@@ -75,8 +77,9 @@ pub fn revise_anchor(
         return (anchor, AnchorChange::None);
     }
     if synced {
-        let reference = reference_now(anchor.real, anchor.boottime, boottime);
-        return (Anchor { real: real_now, boottime, is_final: true }, AnchorChange::Synced(real_now - reference));
+        let reference = reference_now(anchor, boottime);
+        let offset = real_now.secs() - reference.secs();
+        return (Anchor { real: real_now, boottime, is_final: true }, AnchorChange::Synced(offset));
     }
     if boottime - boottime_at_start >= UNSYNCED_GIVE_UP {
         return (Anchor { is_final: true, ..anchor }, AnchorChange::GivenUp);
@@ -86,25 +89,25 @@ pub fn revise_anchor(
 
 // ---------------------------------------------------------------- active hours
 
-fn local(ts: i64, tz: &TimeZone) -> DateTime {
-    let t = Timestamp::from_second(ts).unwrap_or(Timestamp::UNIX_EPOCH);
+fn local(ts: RefTime, tz: &TimeZone) -> DateTime {
+    let t = Timestamp::from_second(ts.secs()).unwrap_or(Timestamp::UNIX_EPOCH);
     tz.to_datetime(t)
 }
 
 /// Local time -> epoch. Nonexistent time (switch to summer time): after the jump;
 /// ambiguous time: first occurrence (like `zoneinfo` with fold=0).
-fn epoch(dt: DateTime, tz: &TimeZone) -> i64 {
-    tz.to_ambiguous_zoned_datetime(dt).compatible().map_or(0, |z| z.timestamp().as_second())
+fn epoch(dt: DateTime, tz: &TimeZone) -> RefTime {
+    RefTime::from_secs(tz.to_ambiguous_zoned_datetime(dt).compatible().map_or(0, |z| z.timestamp().as_second()))
 }
 
-fn at_hour(day: Date, hour: i64, tz: &TimeZone) -> i64 {
+fn at_hour(day: Date, hour: i64, tz: &TimeZone) -> RefTime {
     let (day, hour) = if hour == 24 { (day.tomorrow().unwrap_or(day), 0) } else { (day, hour) };
     epoch(day.at(i8::try_from(hour).unwrap_or(0), 0, 0, 0), tz)
 }
 
 /// Pushes `ts` to the end of active hours if it falls within them (start == end: none).
 #[must_use]
-pub fn outside_active_hours(ts: i64, tz: &TimeZone, start: i64, end: i64) -> i64 {
+pub fn outside_active_hours(ts: RefTime, tz: &TimeZone, start: i64, end: i64) -> RefTime {
     if !in_active_hours(ts, tz, start, end) {
         return ts;
     }
@@ -113,7 +116,7 @@ pub fn outside_active_hours(ts: i64, tz: &TimeZone, start: i64, end: i64) -> i64
 
 /// Is `ts` within active hours (start == end: none)?
 #[must_use]
-pub fn in_active_hours(ts: i64, tz: &TimeZone, start: i64, end: i64) -> bool {
+pub fn in_active_hours(ts: RefTime, tz: &TimeZone, start: i64, end: i64) -> bool {
     if start == end {
         return false;
     }
@@ -126,24 +129,24 @@ pub fn in_active_hours(ts: i64, tz: &TimeZone, start: i64, end: i64) -> bool {
 /// Pending generation as seen by the computation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingTarget {
-    /// First detection (reference time).
-    pub first_seen: i64,
-    /// 0: no shortened deadline.
+    /// First detection.
+    pub first_seen: RefTime,
+    /// Security deadline after detection, in seconds (0: none).
     pub max_deferral: i64,
 }
 
 /// Everything the computation of the restart time depends on.
 #[derive(Debug, Clone)]
 pub struct Inputs {
-    /// Reference time now.
-    pub now: i64,
+    /// Now.
+    pub now: RefTime,
     /// Pending generations, oldest first.
     pub pending: Vec<PendingTarget>,
-    /// Delay before the forced restart (0: none).
+    /// Delay before the forced restart, in seconds (0: none).
     pub max_deferral: i64,
-    /// Notice before any restart decided by the daemon.
+    /// Notice before any restart decided by the daemon, in seconds.
     pub warning_delay: i64,
-    /// Longest extension after the security deadline.
+    /// Longest extension after the security deadline, in seconds.
     pub max_extension: i64,
     /// Start of active hours (local hour).
     pub active_start: i64,
@@ -151,12 +154,12 @@ pub struct Inputs {
     pub active_end: i64,
     /// Local time zone.
     pub tz: TimeZone,
-    /// User schedule (0: none).
-    pub scheduled: i64,
-    /// Extension granted by the support (0: none).
-    pub extended_until: i64,
-    /// End of the grace period (0: none).
-    pub grace_until: i64,
+    /// User schedule (none: not scheduled).
+    pub scheduled: RefTime,
+    /// Extension granted by the support (none: not extended).
+    pub extended_until: RefTime,
+    /// End of the grace period (none: no grace period).
+    pub grace_until: RefTime,
     /// The urgent phase has started for this deadline (shorter floor).
     pub urgent_started: bool,
     /// Restart suspended (target-boot-failed, check failed).
@@ -194,37 +197,37 @@ impl Phase {
 pub struct Outcome {
     /// A generation is pending.
     pub pending: bool,
-    /// 0: none.
-    pub deadline: i64,
+    /// Deadline (none: no deadline).
+    pub deadline: RefTime,
     /// Deadline of steps 1-2 (base of the extension cap).
-    pub security_deadline: i64,
-    /// 0: no automatic restart.
-    pub reboot_at: i64,
+    pub security_deadline: RefTime,
+    /// Restart time (none: no automatic restart).
+    pub reboot_at: RefTime,
     /// Phase of the restart.
     pub phase: Phase,
-    /// Scheduling window (0, 0: none).
-    pub window: (i64, i64),
-    /// Schedule still valid (0 otherwise).
-    pub scheduled: i64,
+    /// Scheduling window (none, none: no scheduling).
+    pub window: (RefTime, RefTime),
+    /// Schedule still valid (none otherwise).
+    pub scheduled: RefTime,
 }
 
 impl Outcome {
     /// What the urgent phase and an administrator takeover are tied to: the deadline, or the
-    /// schedule when there is no deadline (0: neither).
+    /// schedule when there is no deadline (none: neither).
     #[must_use]
-    pub fn key(&self) -> i64 {
-        if self.deadline != 0 { self.deadline } else { self.scheduled }
+    pub fn key(&self) -> RefTime {
+        if self.deadline.is_some() { self.deadline } else { self.scheduled }
     }
 
     /// Nothing pending.
     pub const NONE: Outcome = Outcome {
         pending: false,
-        deadline: 0,
-        security_deadline: 0,
-        reboot_at: 0,
+        deadline: RefTime::NONE,
+        security_deadline: RefTime::NONE,
+        reboot_at: RefTime::NONE,
         phase: Phase::None,
-        window: (0, 0),
-        scheduled: 0,
+        window: (RefTime::NONE, RefTime::NONE),
+        scheduled: RefTime::NONE,
     };
 }
 
@@ -234,7 +237,7 @@ pub fn compute_reboot_at(i: &Inputs) -> Outcome {
     if i.pending.is_empty() {
         return Outcome::NONE;
     }
-    let push = |ts: i64| outside_active_hours(ts, &i.tz, i.active_start, i.active_end);
+    let push = |ts: RefTime| outside_active_hours(ts, &i.tz, i.active_start, i.active_end);
 
     // 1. Base: oldest first detection + max-deferral
     let mut candidates = Vec::new();
@@ -244,14 +247,14 @@ pub fn compute_reboot_at(i: &Inputs) -> Outcome {
     }
     // 2. Security: detection + maxDeferral of each pending generation
     candidates.extend(i.pending.iter().filter(|p| p.max_deferral > 0).map(|p| push(p.first_seen + p.max_deferral)));
-    let step2 = candidates.into_iter().min().unwrap_or(0);
+    let step2 = candidates.into_iter().min().unwrap_or(RefTime::NONE);
     let mut deadline = step2;
     // 3. Extension (forward, capped)
-    if i.extended_until != 0 && step2 != 0 {
+    if i.extended_until.is_some() && step2.is_some() {
         deadline = deadline.max(i.extended_until.min(step2 + i.max_extension));
     }
     // 4. Grace period
-    if i.grace_until != 0 {
+    if i.grace_until.is_some() {
         deadline = i.grace_until;
     }
 
@@ -260,26 +263,31 @@ pub fn compute_reboot_at(i: &Inputs) -> Outcome {
             pending: true,
             deadline,
             security_deadline: step2,
-            reboot_at: 0,
+            reboot_at: RefTime::NONE,
             phase: Phase::Suspended,
-            window: (0, 0),
-            scheduled: 0,
+            window: (RefTime::NONE, RefTime::NONE),
+            scheduled: RefTime::NONE,
         };
     }
 
     // 5. Schedule
-    let scheduled = if i.scheduled != 0 && (deadline == 0 || i.scheduled < deadline) { i.scheduled } else { 0 };
-    let mut reboot_at = if scheduled != 0 { scheduled } else { deadline };
+    let scheduled = if i.scheduled.is_some() && (deadline.is_none() || i.scheduled < deadline) {
+        i.scheduled
+    } else {
+        RefTime::NONE
+    };
+    let mut reboot_at = if scheduled.is_some() { scheduled } else { deadline };
     // 6. Notice floor
-    if reboot_at != 0 {
+    if reboot_at.is_some() {
         let floor = if i.urgent_started { FLOOR_AFTER_URGENT.min(i.warning_delay) } else { i.warning_delay };
         reboot_at = reboot_at.max(i.now + floor);
     }
 
     let low = i.now + i.warning_delay;
-    let high = if deadline != 0 { deadline } else { i.now + SCHEDULE_HORIZON };
-    let window = if low < high { (low, high) } else { (0, 0) };
-    let phase = if reboot_at != 0 && i.now >= reboot_at - i.warning_delay { Phase::Urgent } else { Phase::Normal };
+    let high = if deadline.is_some() { deadline } else { i.now + SCHEDULE_HORIZON };
+    let window = if low < high { (low, high) } else { (RefTime::NONE, RefTime::NONE) };
+    let urgent = reboot_at.is_some() && i.now >= reboot_at - i.warning_delay;
+    let phase = if urgent { Phase::Urgent } else { Phase::Normal };
     Outcome { pending: true, deadline, security_deadline: step2, reboot_at, phase, window, scheduled }
 }
 
@@ -287,7 +295,7 @@ pub fn compute_reboot_at(i: &Inputs) -> Outcome {
 
 /// Last end of active hours at or before `ts` (local time).
 #[must_use]
-pub fn last_end_of_active_hours(ts: i64, tz: &TimeZone, end: i64) -> i64 {
+pub fn last_end_of_active_hours(ts: RefTime, tz: &TimeZone, end: i64) -> RefTime {
     let day = local(ts, tz).date();
     let candidate = at_hour(day, end, tz);
     if candidate <= ts {
@@ -300,27 +308,27 @@ pub fn last_end_of_active_hours(ts: i64, tz: &TimeZone, end: i64) -> i64 {
 /// Everything the night restart depends on.
 #[derive(Debug, Clone)]
 pub struct NightInputs {
-    /// Reference time now.
-    pub now: i64,
+    /// Now.
+    pub now: RefTime,
     /// Local time zone.
     pub tz: TimeZone,
     /// Start of active hours (local hour).
     pub active_start: i64,
     /// End of active hours (local hour, excluded).
     pub active_end: i64,
-    /// 0: a session blocks right now.
-    pub calm_since: i64,
-    /// Drawn once per pending update.
+    /// No blocking session since (none: a session blocks right now).
+    pub calm_since: RefTime,
+    /// Random delay in seconds, drawn once per pending update.
     pub random_offset: i64,
-    /// Last resume from sleep (0: none).
-    pub resumed_at: i64,
+    /// Last resume from sleep (none: none).
+    pub resumed_at: RefTime,
     /// First detection of the oldest pending generation.
-    pub oldest_detection: i64,
+    pub oldest_detection: RefTime,
 }
 
-/// (night restart now?, next useful instant to examine; 0 if none).
+/// (night restart now?, next useful instant to examine; none if none).
 #[must_use]
-pub fn night_reboot_due(i: &NightInputs) -> (bool, i64) {
+pub fn night_reboot_due(i: &NightInputs) -> (bool, RefTime) {
     let mut threshold = if i.active_start == i.active_end {
         i.oldest_detection + i.random_offset
     } else {
@@ -332,28 +340,29 @@ pub fn night_reboot_due(i: &NightInputs) -> (bool, i64) {
         // The end "24" of a day is the next midnight; `at_hour` treats it as 0:00 the next day.
         last_end_of_active_hours(i.now, &i.tz, i.active_end) + i.random_offset
     };
-    if i.calm_since == 0 {
-        return (false, 0);
+    if i.calm_since.is_none() {
+        return (false, RefTime::NONE);
     }
     let calm_at = i.calm_since + CALM_DELAY;
-    let resumed = i.resumed_at != 0
+    let resumed = i.resumed_at.is_some()
         && i.now - i.resumed_at <= RESUME_WINDOW
         && !in_active_hours(i.resumed_at, &i.tz, i.active_start, i.active_end);
     if resumed {
-        threshold = 0; // wake-up already spread (staggered timer or user action)
+        threshold = RefTime::NONE; // wake-up already spread (staggered timer or user action)
     }
     let ready_at = calm_at.max(threshold);
-    if i.now >= ready_at { (true, 0) } else { (false, ready_at) }
+    if i.now >= ready_at { (true, RefTime::NONE) } else { (false, ready_at) }
 }
 
-/// Grace period after a long sleep (§3.8); 0 if not granted.
+/// Grace period after a long sleep (§3.8): its end, or none if not granted. `slept` and
+/// `absence_grace` in seconds.
 #[must_use]
-pub fn grace_until(now: i64, slept: i64, reboot_at: i64, absence_grace: i64, already: bool) -> i64 {
-    if already || absence_grace <= 0 || slept <= LONG_SLEEP || reboot_at == 0 {
-        return 0;
+pub fn grace_until(now: RefTime, slept: i64, reboot_at: RefTime, absence_grace: i64, already: bool) -> RefTime {
+    if already || absence_grace <= 0 || slept <= LONG_SLEEP || reboot_at.is_none() {
+        return RefTime::NONE;
     }
     if reboot_at - now >= absence_grace {
-        return 0;
+        return RefTime::NONE;
     }
     now + absence_grace
 }

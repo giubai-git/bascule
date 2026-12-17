@@ -12,3 +12,4 @@ pub mod release;
 pub mod settings;
 pub mod state;
 pub mod system;
+pub mod time;

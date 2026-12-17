@@ -85,7 +85,7 @@ async fn main() -> zbus::Result<()> {
                 output = async { bootctl.as_mut().expect("pass in progress").await }, if bootctl.is_some() => {
                     bootctl = None;
                     let next = daemon.pass(output).await;
-                    wakeup = (next != 0).then(|| {
+                    wakeup = next.is_some().then(|| {
                         let delay = system::non_negative(next - daemon.now()).max(1);
                         Box::pin(tokio::time::sleep(Duration::from_secs(delay)))
                     });
