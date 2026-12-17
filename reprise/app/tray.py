@@ -23,7 +23,7 @@ MENU_PATH = "/MenuBar"
 CLOSE = 24 * 3600
 
 # State icons (data/): restart arrow, and a badge whose shape, not only its color, tells the
-# state (check, clock, dot, triangle, pause)
+# state (star, check, clock, dot, triangle, pause), colored by the theme palette
 ICON_UP_TO_DATE = "fr.giubai.Reprise-uptodate-symbolic"
 ICON_NORMAL = "fr.giubai.Reprise-symbolic"
 ICON_SCHEDULED = "fr.giubai.Reprise-scheduled-symbolic"
