@@ -430,3 +430,15 @@ pub fn grace_until(now: RefTime, slept: i64, reboot_at: RefTime, absence_grace: 
     }
     now + absence_grace
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Phase;
+
+    #[test]
+    fn phase_values_published() {
+        // Texts of the D-Bus property Phase (contract with the application)
+        let all = [Phase::None, Phase::Normal, Phase::Urgent, Phase::Suspended];
+        assert_eq!(all.map(Phase::as_str), ["none", "normal", "urgent", "suspended"]);
+    }
+}

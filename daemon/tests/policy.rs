@@ -106,7 +106,7 @@ fn without_ordinary_delay() {
     let now = ts(2026, 12, 14, 10, 0);
     let r = compute_reboot_at(&Inputs { max_deferral: 0, ..inputs(now, vec![pt(now - 100, 0)]) });
     assert_eq!((r.deadline, r.reboot_at, r.phase), (N, N, Phase::Normal));
-    assert_eq!(r.window, (now + 900, now + policy::SCHEDULE_HORIZON));
+    assert_eq!(r.window, (now + 900, now + 7 * 86400)); // horizon: 7 days
 }
 
 #[test]
@@ -116,8 +116,11 @@ fn capped_extension() {
     let base = compute_reboot_at(&inputs(now, pending.clone())).deadline;
     let r = compute_reboot_at(&Inputs { extended_until: base + 30 * 86400, ..inputs(now, pending.clone()) });
     assert_eq!(r.deadline, base + 14 * 86400);
-    let r = compute_reboot_at(&Inputs { extended_until: base - 3600, ..inputs(now, pending) });
+    let r = compute_reboot_at(&Inputs { extended_until: base - 3600, ..inputs(now, pending.clone()) });
     assert_eq!(r.deadline, base);
+    // Nothing to extend without a deadline (ordinary delay disabled, no security deadline)
+    let r = compute_reboot_at(&Inputs { max_deferral: 0, extended_until: base, ..inputs(now, pending) });
+    assert!(r.deadline.is_none() && r.reboot_at.is_none());
 }
 
 #[test]
@@ -127,7 +130,10 @@ fn scheduling() {
     let sched = ts(2026, 12, 14, 12, 30);
     let r = compute_reboot_at(&Inputs { scheduled: sched, ..inputs(now, pending.clone()) });
     assert_eq!((r.reboot_at, r.scheduled), (sched, sched));
-    let r = compute_reboot_at(&Inputs { scheduled: ts(2027, 1, 30, 12, 0), ..inputs(now, pending) });
+    let r = compute_reboot_at(&Inputs { scheduled: ts(2027, 1, 30, 12, 0), ..inputs(now, pending.clone()) });
+    assert!(r.scheduled.is_none() && r.reboot_at == r.deadline);
+    // A schedule at the deadline itself is no schedule: the deadline applies
+    let r = compute_reboot_at(&Inputs { scheduled: r.deadline, ..inputs(now, pending) });
     assert!(r.scheduled.is_none() && r.reboot_at == r.deadline);
 }
 
@@ -145,6 +151,10 @@ fn floor_suspension_window() {
     let now = ts(2026, 12, 14, 17, 50);
     let r = compute_reboot_at(&inputs(now, vec![pt(ts(2026, 12, 7, 17, 50), 0)]));
     assert_eq!(r.window, (N, N));
+    // Notice delay ending exactly at the deadline: no time left to choose
+    let now = ts(2026, 12, 14, 17, 45);
+    let r = compute_reboot_at(&inputs(now, vec![pt(ts(2026, 12, 7, 17, 50), 0)]));
+    assert_eq!((r.deadline, r.window), (now + 900, (N, N)));
 }
 
 #[test]
@@ -160,6 +170,9 @@ fn anchor() {
     assert!(!a.is_final && change == AnchorChange::None);
     let (a, change) = policy::revise_anchor(start, false, real(5000), 3700.0, 10.0);
     assert!(a.is_final && change == AnchorChange::GivenUp && a.real == real(1000));
+    // The hour counts from the start of the daemon, not from the boot
+    let late = Anchor { boottime: 2000.0, ..start };
+    assert_eq!(policy::revise_anchor(late, false, real(5000), 3000.0, 2000.0), (late, AnchorChange::None));
 }
 
 // ---------------------------------------------------------------- properties
@@ -224,7 +237,8 @@ fn night_restart() {
     assert_eq!(night(ts(2026, 12, 14, 18, 20), |_| {}), (true, N));
     assert_eq!(night(ts(2026, 12, 14, 18, 5), |_| {}), (false, ts(2026, 12, 14, 18, 10)));
     assert!(!night(ts(2026, 12, 14, 12, 0), |_| {}).0);
-    assert!(!night(ts(2026, 12, 15, 7, 50), |_| {}).0); // less than 15 min before 8:00
+    // Less than 15 min before 8:00: not now, next chance after the active hours
+    assert_eq!(night(ts(2026, 12, 15, 7, 50), |_| {}), (false, ts(2026, 12, 15, 18, 0)));
     assert!(night(ts(2026, 12, 15, 7, 40), |_| {}).0); // 7:40: still allowed
     assert!(night(ts(2026, 12, 15, 3, 0), |_| {}).0); // last end = the day before at 18:00
     let now = ts(2026, 12, 14, 22, 0);
@@ -234,6 +248,9 @@ fn night_restart() {
     let now = ts(2026, 12, 14, 18, 2);
     assert!(!night(now, |i| (i.random_offset, i.calm_since) = (1800, now - 900)).0);
     assert!(night(now, |i| (i.random_offset, i.calm_since, i.resumed_at) = (1800, now - 900, now - 60)).0);
+    // A resume long ago (outside active hours too) no longer counts
+    let early = ts(2026, 12, 14, 3, 0);
+    assert!(!night(now, |i| (i.random_offset, i.calm_since, i.resumed_at) = (1800, now - 900, early)).0);
     // Without active hours: delay counted from the oldest detection
     let now = ts(2026, 12, 14, 12, 0);
     assert!(!night(now, |i| (i.active_start, i.active_end, i.oldest_detection) = (0, 0, now - 100)).0);
@@ -245,6 +262,9 @@ fn grace_period() {
     let now = ts(2026, 12, 16, 9, 0);
     assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 14400, false), now + 14400);
     assert_eq!(policy::grace_until(now, 3 * 86400, now + 5 * 3600, 14400, false), N); // still enough time
+    assert_eq!(policy::grace_until(now, 86400 + 1, now - 3600, 14400, false), now + 14400); // just over a day
+    assert_eq!(policy::grace_until(now, 86400, now - 3600, 14400, false), N); // a day: not a long sleep
+    assert_eq!(policy::grace_until(now, 12 * 3600, now - 3600, 14400, false), N); // a night
     assert_eq!(policy::grace_until(now, 3600, now - 3600, 14400, false), N); // short sleep
     assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 14400, true), N); // already granted
     assert_eq!(policy::grace_until(now, 3 * 86400, now - 3600, 0, false), N); // disabled

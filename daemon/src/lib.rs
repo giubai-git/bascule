@@ -13,3 +13,6 @@ pub mod settings;
 pub mod state;
 pub mod system;
 pub mod time;
+
+#[cfg(test)]
+mod robustness;

@@ -33,6 +33,8 @@
             pkgs.rustfmt
             pkgs.cargo-deny
             pkgs.cargo-about
+            pkgs.cargo-llvm-cov
+            pkgs.cargo-mutants
             pkgs.actionlint
             pkgs.shellcheck
             pkgs.zizmor
@@ -52,6 +54,11 @@
               p.python-dbusmock
             ]))
           ];
+          # cargo llvm-cov: the LLVM tools of the LLVM that rustc was built with
+          env = {
+            LLVM_COV = "${pkgs.rustc.llvmPackages.llvm}/bin/llvm-cov";
+            LLVM_PROFDATA = "${pkgs.rustc.llvmPackages.llvm}/bin/llvm-profdata";
+          };
         };
       });
 
