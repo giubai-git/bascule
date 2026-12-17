@@ -1,0 +1,23 @@
+#!/bin/sh
+# Form of the commit message (it becomes the squash commit of the pull request): a summary of
+# 72 characters at most, without a final period, then a blank line before the body.
+set -eu
+
+msg=$(grep -v '^#' "$1")
+summary=$(printf '%s\n' "$msg" | sed -n 1p)
+second=$(printf '%s\n' "$msg" | sed -n 2p)
+problem=""
+if [ -z "$summary" ]; then
+    problem="empty summary"
+elif [ "${#summary}" -gt 72 ]; then
+    problem="summary of ${#summary} characters (72 at most)"
+elif [ "${summary%.}" != "$summary" ]; then
+    problem="summary ending with a period"
+elif [ -n "$second" ]; then
+    problem="no blank line after the summary"
+fi
+if [ -n "$problem" ]; then
+    echo "commit-msg: $problem: \"$summary\""
+    echo "commit-msg: rewrite it, or commit with --no-verify."
+    exit 1
+fi

@@ -54,6 +54,12 @@
               p.python-dbusmock
             ]))
           ];
+          # Git hooks of the repository (.githooks): a reminder until they are enabled
+          shellHook = ''
+            if [ -z "$(git config --get core.hooksPath 2>/dev/null)" ]; then
+              echo "Git hooks not enabled: git config core.hooksPath .githooks (CONTRIBUTING.md)"
+            fi
+          '';
           # cargo llvm-cov: the LLVM tools of the LLVM that rustc was built with
           env = {
             LLVM_COV = "${pkgs.rustc.llvmPackages.llvm}/bin/llvm-cov";
