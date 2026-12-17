@@ -110,11 +110,16 @@ fn session(uid: u32, class: &str, idle: bool, idle_since: i64, user: &str) -> Se
     SessionInfo { uid, class: class.into(), idle, idle_since, user: user.into() }
 }
 
+/// Computer quiet for more than 10 min, pending update: night pass (`suspended`: restart suspended).
+async fn night_after_calm(d: &mut Daemon<FakeSys>, now: i64, suspended: bool) {
+    d.state.boot.calm_since = now - 700;
+    d.night(now, &outcome(now, true), suspended).await;
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn night_free_computer() {
     let (_dir, mut d, now) = daemon(serde_json::json!({}));
-    d.state.boot.calm_since = now - 700;
-    d.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 1);
     assert_eq!(d.history.in_progress.as_ref().unwrap().reason, "opportunistic");
     d.night(now, &outcome(now, true), false).await;
@@ -125,19 +130,16 @@ async fn night_free_computer() {
 async fn night_open_session_or_login_screen() {
     let (_dir, mut d, now) = daemon(serde_json::json!({}));
     *d.sys.sessions.borrow_mut() = vec![session(1000, "user", true, system::real_now() - 7200, "agent")];
-    d.state.boot.calm_since = now - 700;
-    d.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut d, now, false).await;
     assert_eq!((d.sys.reboots.get(), d.state.boot.calm_since), (0, 0));
     // Root logged in over SSH (class "user-early" since systemd 256): blocks too
     let (_dir, mut d, now) = daemon(serde_json::json!({}));
     *d.sys.sessions.borrow_mut() = vec![session(0, "user-early", false, 0, "root")];
-    d.state.boot.calm_since = now - 700;
-    d.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut d, now, false).await;
     assert_eq!((d.sys.reboots.get(), d.state.boot.calm_since), (0, 0));
     let (_dir, mut d, now) = daemon(serde_json::json!({}));
     *d.sys.sessions.borrow_mut() = vec![session(60, "greeter", false, 0, "gdm")];
-    d.state.boot.calm_since = now - 700;
-    d.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 1);
 }
 
@@ -145,13 +147,11 @@ async fn night_open_session_or_login_screen() {
 async fn kiosk() {
     let (_dir, mut d, now) = daemon(serde_json::json!({"kiosk-user": "kiosk"}));
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", true, system::real_now() - 900, "kiosk")];
-    d.state.boot.calm_since = now - 700;
-    d.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 1);
     let (_dir, mut d, now) = daemon(serde_json::json!({"kiosk-user": "kiosk"}));
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", false, 0, "kiosk")];
-    d.state.boot.calm_since = now - 700;
-    d.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 0);
 }
 
@@ -159,17 +159,14 @@ async fn kiosk() {
 async fn night_refused_observation_suspension() {
     let (_dir, mut d, now) = daemon(serde_json::json!({}));
     d.sys.refuse.set(true);
-    d.state.boot.calm_since = now - 700;
-    d.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut d, now, false).await;
     assert!(d.sys.reboots.get() == 0 && d.history.in_progress.is_none());
     let (_dir, mut o, now) = daemon(serde_json::json!({"enforce": false}));
-    o.state.boot.calm_since = now - 700;
-    o.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut o, now, false).await;
     assert_eq!(o.sys.reboots.get(), 0);
     assert!(o.state.boot.would_reboot.iter().any(|m| m.starts_with("opportunistic@")));
     let (_dir, mut s, now) = daemon(serde_json::json!({}));
-    s.state.boot.calm_since = now - 700;
-    s.night(now, &outcome(now, true), true).await;
+    night_after_calm(&mut s, now, true).await;
     assert_eq!(s.sys.reboots.get(), 0);
 }
 
@@ -363,8 +360,7 @@ async fn nothing_scheduled_while_going_to_sleep() {
     d.shared.sleeping.store(true, Relaxed);
     d.reconcile(now, r.reboot_at, &r).await;
     assert_eq!(d.sys.scheduled.borrow().0, "");
-    d.state.boot.calm_since = now - 700;
-    d.night(now, &outcome(now, true), false).await;
+    night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 0);
 }
 
@@ -389,13 +385,21 @@ fn guard(dir: &std::path::Path) -> guard::Guard<FakeSys> {
     guard::Guard::new(FakeSys::default(), Arc::new(Shared::default()), dir.join(guard::CONFIRMED_FILE))
 }
 
+/// Guard with a restart scheduled in logind in one hour (`ours`: the daemon's own); returns its time.
+fn guard_with_schedule(dir: &std::path::Path, ours: bool) -> (guard::Guard<FakeSys>, i64) {
+    let g = guard(dir);
+    let at = system::real_now() + 3600;
+    if ours {
+        g.shared.reboot_real.store(at, Relaxed);
+    }
+    *g.sys.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(at));
+    (g, at)
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn guard_cancels_only_the_daemon_schedule_before_sleep() {
     let dir = tempfile::tempdir().unwrap();
-    let mut g = guard(dir.path());
-    let at = system::real_now() + 3600;
-    g.shared.reboot_real.store(at, Relaxed);
-    *g.sys.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(at));
+    let (mut g, at) = guard_with_schedule(dir.path(), true);
     g.on_sleep(true).await;
     assert_eq!(g.sys.cancels.get(), 1);
     assert!(g.shared.sleeping.load(Relaxed));
@@ -410,9 +414,7 @@ async fn guard_cancels_only_the_daemon_schedule_before_sleep() {
 #[tokio::test(flavor = "current_thread")]
 async fn guard_waits_for_a_request_under_way() {
     let dir = tempfile::tempdir().unwrap();
-    let mut g = guard(dir.path());
-    let at = system::real_now() + 3600;
-    *g.sys.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(at));
+    let (mut g, at) = guard_with_schedule(dir.path(), false);
     let shared = g.shared.clone();
     shared.scheduling.store(true, Relaxed);
     // The loop finishes its request to logind while the guard handles the sleep signal
@@ -430,10 +432,7 @@ async fn guard_waits_for_a_request_under_way() {
 #[tokio::test(flavor = "current_thread")]
 async fn guard_is_not_held_up_by_a_long_pass() {
     let dir = tempfile::tempdir().unwrap();
-    let mut g = guard(dir.path());
-    let at = system::real_now() + 3600;
-    g.shared.reboot_real.store(at, Relaxed);
-    *g.sys.scheduled.borrow_mut() = ("reboot".into(), system::secs_to_usec(at));
+    let (mut g, _) = guard_with_schedule(dir.path(), true);
     // Pass waiting on a slow service (8 s) next to the guard, as in reprised
     let pass = tokio::time::sleep(std::time::Duration::from_secs(8));
     let started = Instant::now();

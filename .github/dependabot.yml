@@ -14,7 +14,8 @@ updates:
         patterns: ["*"]
     open-pull-requests-limit: 2
   - package-ecosystem: github-actions
-    directory: /
+    # Workflows and the local composite action (.github/actions/setup-nix)
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: monthly
     cooldown:

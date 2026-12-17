@@ -1,0 +1,7 @@
+# zizmor configuration (read from .github/zizmor.yml).
+rules:
+  # zizmor recommends the self-repository syntax ($/.github/actions/...), but actionlint 1.7.12
+  # (locked nixpkgs) rejects it ("ref is missing"). Kept on ./ (code checked out before) until
+  # actionlint supports it; then switch and remove this exception.
+  self-repository:
+    disable: true

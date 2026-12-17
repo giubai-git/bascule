@@ -29,6 +29,8 @@ let
     ;
 
   user = "reprise";
+  # null (option unset) -> 0 in config.json (none)
+  orZero = v: if v == null then 0 else v;
   opt =
     type: default: description:
     mkOption { inherit type default description; };
@@ -96,11 +98,10 @@ let
   configJson = json.generate "reprise-config.json" {
     version = 1;
     daemon = {
-      "max-deferral" = if cfg.reboot.maxDeferral == null then 0 else cfg.reboot.maxDeferral;
+      "max-deferral" = orZero cfg.reboot.maxDeferral;
       "warning-delay" = cfg.reboot.warningDelay;
-      "active-hours-start" =
-        if cfg.reboot.activeHours.start == null then 0 else cfg.reboot.activeHours.start;
-      "active-hours-end" = if cfg.reboot.activeHours.end == null then 0 else cfg.reboot.activeHours.end;
+      "active-hours-start" = orZero cfg.reboot.activeHours.start;
+      "active-hours-end" = orZero cfg.reboot.activeHours.end;
       "allow-user-schedule" = cfg.reboot.allowUserSchedule;
       "opportunistic-enabled" = cfg.reboot.opportunistic.enable;
       "opportunistic-random-delay" = cfg.reboot.opportunistic.randomDelay;

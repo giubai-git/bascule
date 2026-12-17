@@ -227,8 +227,17 @@ class TestDaemon(dbusmock.DBusTestCase):
         kind, usec = props.Get(MANAGER, "ScheduledShutdown")
         return str(kind), int(usec)
 
-    def test_full_cycle(self):  # noqa: PLR0915 (one scenario: detection, schedule, restart, next boot)
+    def test_full_cycle(self):
+        """One scenario, step by step: each step starts from the state the previous one left."""
         self.start_daemon()
+        p, release = self._detection_published()
+        self._reprisectl_reads_the_same_state(p, release)
+        when = self._user_schedule(p)
+        self._sleep_and_confirmed_shutdown(when)
+        self._next_boot_into_the_old_generation()
+
+    def _detection_published(self):
+        """Pending update published with its notes; restart scheduled with logind."""
         p = self.wait_for(lambda: (pr := self.proxy()) and pr.Pending and pr)
         now = time.time()
         assert p.Phase == "normal"
@@ -252,8 +261,10 @@ class TestDaemon(dbusmock.DBusTestCase):
         kind, usec = self.wait_for(lambda: self.scheduled()[0] and self.scheduled())
         assert kind == "reboot"
         assert abs(usec / 1e6 - p.RebootAt) <= 1
+        return p, release
 
-        # reprisectl reads the same state (asynchronous D-Bus client)
+    def _reprisectl_reads_the_same_state(self, p, release):
+        """reprisectl reads the same state (asynchronous D-Bus client)."""
         code, out = self.ctl("status", "--json")
         status = json.loads(out)
         assert code == 0
@@ -273,7 +284,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert code == 0, out
         assert "• Ancienne" in out, out
 
-        # Scheduling by the user (active local session faked by polkit)
+    def _user_schedule(self, p):
+        """Scheduling by the user (active local session faked by polkit); refusals."""
         when = int(time.time() + 75)
         p.Schedule(dbus.UInt64(when))
         self.wait_for(lambda: abs(self.proxy().Scheduled - when) <= 1)
@@ -292,8 +304,10 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert hist["in_progress"]["target"] == G2
         assert hist["in_progress"]["reason"] == "schedule"
         assert hist["in_progress"]["confirmed"] is False
+        return when
 
-        # Sleep: the guard cancels the daemon's schedule before sleep; scheduled again on resume
+    def _sleep_and_confirmed_shutdown(self, when):
+        """Sleep: the guard cancels the daemon's schedule (scheduled again on resume); shutdown confirmed."""
         self.logind_mock.EmitSignal(MANAGER, "PrepareForSleep", "b", [True])
         self.wait_for(lambda: self.scheduled()[0] == "")
         self.logind_mock.EmitSignal(MANAGER, "PrepareForSleep", "b", [False])
@@ -312,7 +326,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         self.logind_mock.EmitSignal(MANAGER, "PrepareForShutdown", "b", [True])
         self.wait_for(confirmed.exists)
 
-        # Restart: the user goes back to G1 in the menu -> target-boot-failed suspension
+    def _next_boot_into_the_old_generation(self):
+        """Restart: the user goes back to G1 in the menu -> target-boot-failed suspension."""
         self.daemon.terminate()
         self.daemon.wait(5)
         state = json.loads((self.env["state"] / "state.json").read_text())
