@@ -17,7 +17,7 @@ TZ = ZoneInfo("Europe/Paris")
 NOW = 1_797_000_000
 
 
-def s(**kw):
+def s(**kw: object) -> Snapshot:
     base = {
         "Pending": True,
         "Phase": "normal",
@@ -31,7 +31,7 @@ def s(**kw):
     return Snapshot.from_properties(base)
 
 
-def test_states():
+def test_states() -> None:
     assert tray.tray_state(Snapshot(), NOW, TZ).status == "Passive"
     st = tray.tray_state(s(), NOW, TZ)
     assert (st.status, st.icon) == ("Active", tray.ICON_NORMAL)
@@ -52,7 +52,7 @@ def test_states():
     assert tray.tray_state(s(Enforced=False), NOW, TZ).tooltip.startswith("Restart recommended")
 
 
-def test_state_icons():
+def test_state_icons() -> None:
     """One icon per state, shared by the status icon and the window; every icon file exists."""
     icon = tray.state_icon
     assert icon(Snapshot(), NOW) == tray.ICON_UP_TO_DATE
@@ -92,16 +92,17 @@ HELPER = textwrap.dedent("""
 """)
 
 
-dbusmock = pytest.importorskip("dbusmock")
+pytest.importorskip("dbusmock")
+import dbusmock  # noqa: E402
 
 
 class TestTrayBus(dbusmock.DBusTestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.start_session_bus()
         cls.dbus_con = cls.get_dbus(system_bus=False)
 
-    def test_publication_and_menu(self):
+    def test_publication_and_menu(self) -> None:
         import dbus
 
         watcher = self.spawn_server(
@@ -118,6 +119,7 @@ class TestTrayBus(dbusmock.DBusTestCase):
         proc = subprocess.Popen(
             [sys.executable, "-c", HELPER, pkg], stdout=subprocess.PIPE, text=True, env=dict(os.environ, LANGUAGE="en")
         )
+        assert proc.stdout is not None
         try:
             line = proc.stdout.readline().split()
             assert line[0] == "READY"

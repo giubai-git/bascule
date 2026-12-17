@@ -16,16 +16,20 @@ def _bus_type() -> Gio.BusType:
 
 
 class Client:
-    def __init__(self, on_change: Callable[[], None]):
+    """Proxy of the daemon on the system bus: properties, actions and history."""
+
+    def __init__(self, on_change: Callable[[], None]) -> None:
         self.proxy = Gio.DBusProxy.new_for_bus_sync(_bus_type(), Gio.DBusProxyFlags.NONE, None, NAME, PATH, IFACE, None)
         self.proxy.connect("g-properties-changed", lambda *_: on_change())
         self.proxy.connect("notify::g-name-owner", lambda *_: on_change())
 
     @property
     def available(self) -> bool:
+        """Whether the daemon is on the bus."""
         return self.proxy.get_name_owner() is not None
 
-    def get(self, name: str, default: Any = None) -> Any:
+    def get(self, name: str, default: object = None) -> object:
+        """Cached value of a property, `default` when missing."""
         v = self.proxy.get_cached_property(name)
         return default if v is None else v.unpack()
 
@@ -53,9 +57,11 @@ class Client:
         self.proxy.call(method, params, Gio.DBusCallFlags.NONE, 10_000, None, finish)
 
     def schedule(self, when: int, done: Callable[[str], None]) -> None:
+        """Ask the daemon to restart at `when` (real time); `done` gets the error, or ""."""
         self._call("Schedule", GLib.Variant("(t)", (when,)), done)
 
     def cancel_schedule(self, done: Callable[[str], None]) -> None:
+        """Cancel the user schedule; `done` gets the error, or ""."""
         self._call("CancelSchedule", None, done)
 
     def history(self, done: Callable[[list[dict[str, Any]]], None]) -> None:

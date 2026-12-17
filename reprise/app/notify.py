@@ -24,6 +24,8 @@ REBOOT_IDS = IDS[:4]  # reminders of a pending update (suspension and up-to-date
 
 @dataclass(frozen=True)
 class Notice:
+    """A notification to send: fixed identifier, texts, priority, buttons (label, action)."""
+
     id: str
     title: str
     body: str
@@ -46,6 +48,8 @@ class Memory:
 
 @dataclass
 class Plan:
+    """What `plan` decided: notifications to send and withdraw, next wake-up."""
+
     send: list[Notice] = field(default_factory=list)
     withdraw: list[str] = field(default_factory=list)
     wake_at: int = 0
@@ -77,6 +81,7 @@ def _urgent(s: Snapshot, seconds: int) -> Notice:
 
 
 def plan(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo) -> Plan:
+    """Decide the notifications for the daemon state `s` at `now`."""
     p = Plan()
     if not s.pending:
         p.withdraw += [*REBOOT_IDS, "reboot-suspended"]

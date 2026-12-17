@@ -40,4 +40,5 @@ def _(message: str) -> str:
 
 
 def ngettext(singular: str, plural: str, n: int) -> str:
+    """Translate a message with a singular and a plural form."""
     return _catalog.ngettext(singular, plural, n)

@@ -12,8 +12,11 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
+/// Nix store: every generation lives there.
 pub const STORE: &str = "/nix/store";
+/// Larger images are refused without reading.
 pub const MAX_IMAGE_BYTES: u64 = 512 * 1024 * 1024;
+/// Largest section read from an image.
 pub const MAX_SECTION_BYTES: u64 = 64 * 1024;
 
 static INIT_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -29,9 +32,12 @@ static IMAGE_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 // Sections of the lanzaboote boot stub (rust/tool/shared/src/pe.rs): UTF-8 paths of the
 // kernel and the initrd, relative to the ESP, in UEFI form ("\EFI\nixos\….efi").
+/// Section of the lanzaboote stub holding the kernel path.
 pub const LANZABOOTE_KERNEL_SECTION: &str = ".linux";
+/// Section of the lanzaboote stub holding the initrd path.
 pub const LANZABOOTE_INITRD_SECTION: &str = ".initrd";
 // pcrlock components (rust/tool/systemd/src/pcrlock.rs).
+/// Directory of the pcrlock components written by lanzaboote.
 pub const PCRLOCK_SUBDIR: &str = "635-lanzaboote.pcrlock.d";
 
 /// Missing or invalid boot loader information (event detect-failed / invalid-target).
@@ -48,6 +54,7 @@ fn err<T>(msg: impl Into<String>) -> Result<T, DetectError> {
     Err(DetectError(msg.into()))
 }
 
+/// Generation of the default boot entry and the files it boots.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BootTarget {
     /// Generation identifier: path of the system in the store.
@@ -60,6 +67,11 @@ pub struct BootTarget {
     pub initrd: Vec<String>,
 }
 
+/// Generation booted by a kernel command line (`init=`).
+///
+/// # Errors
+///
+/// `init=` missing from the command line.
 pub fn system_from_cmdline(cmdline: &str) -> Result<String, DetectError> {
     let Some(m) = INIT_RE.captures(cmdline) else {
         return err("init= missing");
@@ -69,6 +81,10 @@ pub fn system_from_cmdline(cmdline: &str) -> Result<String, DetectError> {
 }
 
 /// The system must exist and its real path stay under the store.
+///
+/// # Errors
+///
+/// Path refused, or not a generation in the store.
 pub fn validate_system(path: &str, root: &str) -> Result<String, DetectError> {
     if !SYSTEM_RE.is_match(path) {
         return err(format!("path refused: {path:?}"));
@@ -81,6 +97,10 @@ pub fn validate_system(path: &str, root: &str) -> Result<String, DetectError> {
 }
 
 /// Default entry in the output of `bootctl list --json=short`.
+///
+/// # Errors
+///
+/// Unreadable output, or not exactly one default entry.
 pub fn parse_bootctl(output: &str) -> Result<Map<String, Value>, DetectError> {
     let entries: Value =
         serde_json::from_str(output).map_err(|e| DetectError(format!("unreadable bootctl output: {e}")))?;
@@ -104,6 +124,11 @@ fn str_field<'a>(entry: &'a Map<String, Value>, key: &str) -> &'a str {
     entry.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
+/// Generation and files of a `bootctl` entry, image path checked before any read.
+///
+/// # Errors
+///
+/// Image outside the ESP, unreadable command line, or invalid generation.
 pub fn target_from_entry(entry: &Map<String, Value>, esp: &str, root: &str) -> Result<BootTarget, DetectError> {
     let image = str_field(entry, "path").to_owned();
     if !image.is_empty() {
@@ -127,6 +152,10 @@ pub fn target_from_entry(entry: &Map<String, Value>, esp: &str, root: &str) -> R
 /// Image of the entry under the ESP: absolute path without `.` or `..` components, and real
 /// path (links resolved) still under the ESP. A missing image passes: the bootability check
 /// reports it afterwards.
+///
+/// # Errors
+///
+/// Image outside the ESP, or ESP unreadable.
 pub fn check_image_path(image: &str, esp: &str, root: &str) -> Result<(), DetectError> {
     let outside = || err(format!("image outside the ESP: {image:?}"));
     let Some(rel) = image.strip_prefix(&format!("{esp}/")) else {
@@ -145,6 +174,11 @@ pub fn check_image_path(image: &str, esp: &str, root: &str) -> Result<(), Detect
     Ok(())
 }
 
+/// Booted generation, from `/run/booted-system`.
+///
+/// # Errors
+///
+/// The booted system is not a generation in the store.
 pub fn booted_system(path: &str) -> Result<String, DetectError> {
     let real = std::fs::canonicalize(path).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     if !SYSTEM_RE.is_match(&real) {
@@ -167,6 +201,10 @@ fn u32_at(b: &[u8], off: usize) -> u32 {
 ///
 /// Only the header, the section table and the requested sections (64 KiB at most each)
 /// are read; an image larger than 512 MiB is refused without reading.
+///
+/// # Errors
+///
+/// Image missing, too large or malformed.
 pub fn read_pe_sections(path: &str, names: &[&str]) -> Result<HashMap<String, Vec<u8>>, DetectError> {
     let invalid = |what: &str| DetectError(format!("invalid PE image ({what})"));
     let size = std::fs::metadata(path).map_err(|_| DetectError(format!("missing image: {path}")))?.len();
@@ -218,6 +256,7 @@ pub fn read_pe_sections(path: &str, names: &[&str]) -> Result<HashMap<String, Ve
 }
 
 /// Text of a section: UTF-8, or UTF-16 LE (UEFI strings), without trailing NULs.
+#[must_use]
 pub fn decode_section(data: &[u8]) -> String {
     let text = if data.len() >= 2 && data[1] == 0 && data[0] != 0 {
         let units: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
@@ -229,6 +268,10 @@ pub fn decode_section(data: &[u8]) -> String {
 }
 
 /// "\EFI\nixos\x.efi" -> "/boot/EFI/nixos/x.efi", never leaving the ESP.
+///
+/// # Errors
+///
+/// Path empty or leaving the ESP.
 pub fn esp_path_from_uefi(path: &str, esp: &str) -> Result<String, DetectError> {
     let rel = path.replace('\\', "/");
     let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
@@ -239,6 +282,10 @@ pub fn esp_path_from_uefi(path: &str, esp: &str) -> Result<String, DetectError> 
 }
 
 /// Paths of the kernel and initrd referenced by the lanzaboote stub.
+///
+/// # Errors
+///
+/// Image unreadable or without the two sections.
 pub fn lanzaboote_files(image: &str, esp: &str, root: &str) -> Result<Vec<String>, DetectError> {
     let sections =
         read_pe_sections(&format!("{root}{image}"), &[LANZABOOTE_KERNEL_SECTION, LANZABOOTE_INITRD_SECTION])?;
@@ -252,6 +299,10 @@ pub fn lanzaboote_files(image: &str, esp: &str, root: &str) -> Result<Vec<String
 }
 
 /// Kernel and initrd of a systemd-boot type 1 entry (paths from the bootctl output).
+///
+/// # Errors
+///
+/// Entry without a kernel, or a path leaving the ESP.
 pub fn systemd_boot_files(target: &BootTarget, esp: &str) -> Result<Vec<String>, DetectError> {
     if target.linux.is_empty() {
         return err("kernel missing from the entry");
@@ -260,6 +311,10 @@ pub fn systemd_boot_files(target: &BootTarget, esp: &str) -> Result<Vec<String>,
 }
 
 /// pcrlock component written by lanzaboote for the image of a generation.
+///
+/// # Errors
+///
+/// Image name not written by lanzaboote.
 pub fn pcrlock_component(image: &str, pcrlock_dir: &str) -> Result<String, DetectError> {
     let base = Path::new(image).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let Some(m) = IMAGE_RE.captures(&base) else {
@@ -272,14 +327,19 @@ pub fn pcrlock_component(image: &str, pcrlock_dir: &str) -> Result<String, Detec
     Ok(format!("{pcrlock_dir}/{PCRLOCK_SUBDIR}/{tag}.pcrlock"))
 }
 
+/// Helpers shared with the tests of other modules.
 #[cfg(test)]
 pub mod tests {
     use super::*;
 
+    /// Fake generation used by the tests.
     pub const SYS: &str = "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-test-26.11";
 
     /// Minimal PE image with the given sections.
     // Small test image: every size fits in the PE fields
+    /// # Panics
+    ///
+    /// On a write error (test helper).
     #[allow(clippy::cast_possible_truncation)]
     pub fn make_pe(path: &Path, sections: &[(&str, &[u8])]) {
         let pe_off = 64usize;

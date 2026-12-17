@@ -20,7 +20,9 @@ use crate::journal::Event;
 use crate::state as st;
 use crate::system::{self, SysApi};
 
+/// Why of the sleep inhibitor (`systemd-inhibit --list`).
 pub const SLEEP_WHY: &str = "Cancel the scheduled restart before sleep";
+/// Why of the shutdown inhibitor.
 pub const SHUTDOWN_WHY: &str = "Confirm the restart decided by the daemon";
 /// A shutdown later than this after the scheduled time is not the daemon's.
 pub const CONFIRM_LATE: i64 = 300;
@@ -60,6 +62,7 @@ impl Shared {
 pub struct Scheduling<'a>(&'a AtomicBool);
 
 impl<'a> Scheduling<'a> {
+    /// Marks a request to logind under way until the value is dropped.
     pub fn start(shared: &'a Shared) -> Self {
         shared.scheduling.store(true, Relaxed);
         Scheduling(&shared.scheduling)
@@ -72,8 +75,11 @@ impl Drop for Scheduling<'_> {
     }
 }
 
+/// Task that holds the delay inhibitors and acts on sleep and shutdown.
 pub struct Guard<S: SysApi> {
+    /// Access to the system (its own D-Bus proxies).
     pub sys: S,
+    /// What the loop and the guard share.
     pub shared: std::sync::Arc<Shared>,
     /// `shutdown-confirmed` file.
     pub confirmed_path: PathBuf,
@@ -82,6 +88,7 @@ pub struct Guard<S: SysApi> {
 }
 
 impl<S: SysApi> Guard<S> {
+    /// Guard without inhibitors yet (see `start`).
     pub fn new(sys: S, shared: std::sync::Arc<Shared>, confirmed_path: PathBuf) -> Self {
         Guard { sys, shared, confirmed_path, fd_sleep: None, fd_shutdown: None }
     }
@@ -95,6 +102,7 @@ impl<S: SysApi> Guard<S> {
         self.fd_shutdown = self.sys.inhibit_delay("shutdown", SHUTDOWN_WHY).await.ok();
     }
 
+    /// Inhibitors held: (sleep, shutdown).
     pub fn holds_inhibitors(&self) -> (bool, bool) {
         (self.fd_sleep.is_some(), self.fd_shutdown.is_some())
     }
@@ -146,6 +154,7 @@ impl<S: SysApi> Guard<S> {
 }
 
 /// Time of the confirmed "in progress" entry, read (and removed) at start.
+#[must_use]
 pub fn take_confirmation(path: &std::path::Path) -> Option<i64> {
     let data = st::read_bytes(path, 1024);
     let _ = std::fs::remove_file(path);

@@ -62,9 +62,11 @@ class Release:
 
 @dataclass(frozen=True)
 class Snapshot:
-    """Daemon properties read by the application, with the daemon's values when nothing is
-    pending (View::default). Built once, from the D-Bus properties: every other module reads
-    typed fields instead of looking keys up."""
+    """Daemon properties read by the application.
+
+    Missing values are the daemon's when nothing is pending (`View::default`). Built once, from the
+    D-Bus properties: every other module reads typed fields instead of looking keys up.
+    """
 
     pending: bool = False
     phase: str = PHASE_NONE
@@ -81,6 +83,7 @@ class Snapshot:
 
     @property
     def can_schedule(self) -> bool:
+        """Whether the user may schedule (the window is not empty)."""
         return self.schedule_window != (0, 0)
 
     @classmethod

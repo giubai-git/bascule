@@ -28,10 +28,14 @@ tempfile = "3.27.0"
 
 [lints.rust]
 unsafe_code = "forbid"
+# Every public item documented (cargo doc without warnings in the CI)
+missing_docs = "deny"
 unused_qualifications = "warn"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }
+# Stricter lints, with the exceptions below (each one justified)
+pedantic = { level = "deny", priority = -1 }
 dbg_macro = "deny"
 todo = "deny"
 unwrap_used = "warn"

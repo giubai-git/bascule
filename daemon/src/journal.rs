@@ -1,7 +1,7 @@
-//! Structured journal events (§3.14) and systemd notification (sd_notify).
+//! Structured journal events (§3.14) and systemd notification (`sd_notify`).
 //!
 //! The catalog (`data/reprise.catalog`, embedded at compile time) is the single source of
-//! events: identifier (MESSAGE_ID) and subject. `MESSAGE` is a fixed text per type; every
+//! events: identifier (`MESSAGE_ID`) and subject. `MESSAGE` is a fixed text per type; every
 //! value goes into a `REPRISE_*` field, after removal of non-printable characters.
 
 use std::collections::HashMap;
@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+/// English catalog of the events, built into the binary.
 pub const CATALOG: &str = include_str!("../../data/reprise.catalog");
 
 /// Declares the events from a single list: variant, name (catalog), syslog priority.
@@ -18,12 +19,15 @@ macro_rules! events {
         /// Every event emitted by the daemon; a test checks that each one is in the catalog.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum Event {
-            $($variant,)*
+            $(#[doc = concat!("Event `", $name, "` (catalog).")]
+            $variant,)*
         }
 
         impl Event {
+            /// Every event, in the order of the list.
             pub const ALL: &[Event] = &[$(Event::$variant),*];
 
+            /// Name of the event (`REPRISE_EVENT`, catalog).
             pub fn name(self) -> &'static str {
                 match self {
                     $(Event::$variant => $name,)*
@@ -87,7 +91,7 @@ pub static ENTRIES: LazyLock<HashMap<String, (String, String)>> = LazyLock::new(
 pub const MAX_FIELD_CHARS: usize = 1000;
 
 /// Value of a field on one line, without misleading characters (controls, bidirectional,
-/// invisible), MAX_FIELD_CHARS characters at most.
+/// invisible), `MAX_FIELD_CHARS` characters at most.
 fn clean(value: &str) -> String {
     let spaced: String = value.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     crate::release::clean_text(&spaced).chars().take(MAX_FIELD_CHARS).collect()
@@ -123,7 +127,7 @@ pub fn send(event: Event, fields: &[(&str, String)]) {
             return;
         }
     }
-    let subject = ENTRIES.get(event.name()).map(|e| e.1.as_str()).unwrap_or("");
+    let subject = ENTRIES.get(event.name()).map_or("", |e| e.1.as_str());
     let shown: Vec<String> = fields.iter().map(|(k, v)| format!("{k}={}", clean(v))).collect();
     println!("[{}] {} {}", event.name(), subject, shown.join(" "));
 }

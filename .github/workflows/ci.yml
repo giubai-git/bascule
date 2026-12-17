@@ -57,18 +57,22 @@ jobs:
       - name: Build (cargo test, pytest, .desktop, AppStream and XML validators, bounds of the settings)
         run: nix build -L .#reprise .#reprise-gtk .#checks.x86_64-linux.limits
       # Tools of the locked nixpkgs (flake.lock), the same locally: nix develop
-      - name: Rust (format, clippy, cargo deny)
+      - name: Rust (format, clippy, cargo deny, documentation)
         run: |
           nix develop -c sh -c 'cd daemon && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo deny --locked check'
+          nix develop -c sh -c 'cd daemon && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked'
       # Third-party notices up to date with Cargo.lock (a Dependabot update must regenerate them)
       - name: Third-party notices
         run: |
           nix develop -c sh -c 'cd daemon && cargo about generate --locked about.hbs -o ../THIRD-PARTY-LICENSES'
           git diff --exit-code THIRD-PARTY-LICENSES
       - name: Python (ruff, mypy)
-        run: nix develop -c sh -c 'ruff check . && ruff format --check . && mypy reprise'
-      - name: Nix (format)
-        run: git ls-files -z '*.nix' | xargs -0 nix develop -c nixfmt --check
+        run: nix develop -c sh -c 'ruff check . && ruff format --check . && mypy'
+      # Format, then lints: statix (forms to avoid, statix.toml) and deadnix (unused code)
+      - name: Nix (format, statix, deadnix)
+        run: |
+          git ls-files -z '*.nix' | xargs -0 nix develop -c nixfmt --check
+          nix develop -c sh -c 'statix check . && deadnix --fail .'
 
   build-arm:
     name: Build and tests (aarch64-linux)

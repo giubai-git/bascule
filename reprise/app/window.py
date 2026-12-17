@@ -30,7 +30,9 @@ def _label(markup_free: str, css: str = "", wrap: bool = True) -> Gtk.Label:
 
 
 class MainWindow(Adw.ApplicationWindow):
-    def __init__(self, app: App):  # noqa: PLR0915 (widget tree built in one place, in display order)
+    """Updates window: state, actions, what's new, active hours, history."""
+
+    def __init__(self, app: App) -> None:  # noqa: PLR0915 (widget tree built in one place, in display order)
         super().__init__(application=app, title=text.app_title(), default_width=640, default_height=640)
         self.app = app
         self.toasts = Adw.ToastOverlay()
@@ -118,6 +120,7 @@ class MainWindow(Adw.ApplicationWindow):
     # ------------------------------------------------------------ state
 
     def refresh(self, s: Snapshot, tz: dt.tzinfo, booted_version: str) -> None:
+        """Show the daemon state `s`."""
         now = int(time.time())
         rel = s.release
 
@@ -186,11 +189,13 @@ class MainWindow(Adw.ApplicationWindow):
         return row
 
     def toast(self, message: str) -> None:
+        """Show a short message."""
         self.toasts.add_toast(Adw.Toast(title=message, use_markup=False))
 
     # ------------------------------------------------------------ history
 
     def show_history(self) -> None:
+        """Open the history page (read from the daemon without blocking)."""
         if self.app.client is not None:
             self.app.client.history(self._show_history)
 
@@ -221,7 +226,7 @@ class MainWindow(Adw.ApplicationWindow):
 class ScheduleDialog(Adw.Dialog):
     """Shortcuts + day and time (15-minute steps), bounded by ScheduleWindow."""
 
-    def __init__(self, app: App, window: tuple[int, int], active_end: int):
+    def __init__(self, app: App, window: tuple[int, int], active_end: int) -> None:
         super().__init__(title=_("Schedule the restart"), content_width=420)
         self.app = app
         self.low, self.high = window

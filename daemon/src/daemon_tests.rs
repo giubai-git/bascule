@@ -76,7 +76,7 @@ impl SysApi for FakeSys {
     }
 }
 
-fn daemon(extra: serde_json::Value) -> (tempfile::TempDir, Daemon<FakeSys>, i64) {
+fn daemon(extra: &serde_json::Value) -> (tempfile::TempDir, Daemon<FakeSys>, i64) {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = serde_json::json!({"version": 1, "daemon": {"active-hours-start": 0, "active-hours-end": 0,
                                                              "opportunistic-random-delay": 0}});
@@ -86,7 +86,7 @@ fn daemon(extra: serde_json::Value) -> (tempfile::TempDir, Daemon<FakeSys>, i64)
     let config = dir.path().join("config.json");
     std::fs::write(&config, cfg.to_string()).unwrap();
     let sys = FakeSys { chassis: RefCell::new("desktop".into()), ..Default::default() };
-    let mut d = Daemon::open(sys, config.to_str().unwrap(), dir.path().to_path_buf());
+    let mut d = Daemon::open(sys, config.to_str().unwrap(), dir.path());
     let now = d.now();
     let bid = d.state.boot.boot_id.clone();
     let rel = PendingRelease { version: "v2".into(), notes: vec![release::Note::short("n")], max_deferral: 0 };
@@ -118,7 +118,7 @@ async fn night_after_calm(d: &mut Daemon<FakeSys>, now: i64, suspended: bool) {
 
 #[tokio::test(flavor = "current_thread")]
 async fn night_free_computer() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 1);
     assert_eq!(d.history.in_progress.as_ref().unwrap().reason, "opportunistic");
@@ -128,16 +128,16 @@ async fn night_free_computer() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn night_open_session_or_login_screen() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     *d.sys.sessions.borrow_mut() = vec![session(1000, "user", true, system::real_now() - 7200, "agent")];
     night_after_calm(&mut d, now, false).await;
     assert_eq!((d.sys.reboots.get(), d.state.boot.calm_since), (0, 0));
     // Root logged in over SSH (class "user-early" since systemd 256): blocks too
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     *d.sys.sessions.borrow_mut() = vec![session(0, "user-early", false, 0, "root")];
     night_after_calm(&mut d, now, false).await;
     assert_eq!((d.sys.reboots.get(), d.state.boot.calm_since), (0, 0));
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     *d.sys.sessions.borrow_mut() = vec![session(60, "greeter", false, 0, "gdm")];
     night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 1);
@@ -145,11 +145,11 @@ async fn night_open_session_or_login_screen() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn kiosk() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({"kiosk-user": "kiosk"}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({"kiosk-user": "kiosk"}));
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", true, system::real_now() - 900, "kiosk")];
     night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 1);
-    let (_dir, mut d, now) = daemon(serde_json::json!({"kiosk-user": "kiosk"}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({"kiosk-user": "kiosk"}));
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", false, 0, "kiosk")];
     night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 0);
@@ -157,22 +157,22 @@ async fn kiosk() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn night_refused_observation_suspension() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     d.sys.refuse.set(true);
     night_after_calm(&mut d, now, false).await;
     assert!(d.sys.reboots.get() == 0 && d.history.in_progress.is_none());
-    let (_dir, mut o, now) = daemon(serde_json::json!({"enforce": false}));
+    let (_dir, mut o, now) = daemon(&serde_json::json!({"enforce": false}));
     night_after_calm(&mut o, now, false).await;
     assert_eq!(o.sys.reboots.get(), 0);
     assert!(o.state.boot.would_reboot.iter().any(|m| m.starts_with("opportunistic@")));
-    let (_dir, mut s, now) = daemon(serde_json::json!({}));
+    let (_dir, mut s, now) = daemon(&serde_json::json!({}));
     night_after_calm(&mut s, now, true).await;
     assert_eq!(s.sys.reboots.get(), 0);
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn grace_period_on_resume() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     let b = &mut d.state.boot;
     b.last_reboot_at = now + 600;
     b.scheduled = now - 10;
@@ -188,25 +188,25 @@ async fn grace_period_on_resume() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn desktop_wake_up() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     d.wake(&outcome(now, true), false).await;
     assert!(*d.sys.wake_calls.borrow() == [true] && d.state.boot.wake_active);
     d.wake(&outcome(now, true), false).await;
     assert_eq!(*d.sys.wake_calls.borrow(), [true]);
     d.wake(&outcome(now, false), false).await;
     assert_eq!(*d.sys.wake_calls.borrow(), [true, false]);
-    let (_dir, mut p, now) = daemon(serde_json::json!({}));
+    let (_dir, mut p, now) = daemon(&serde_json::json!({}));
     *p.sys.chassis.borrow_mut() = "laptop".into();
     p.wake(&outcome(now, true), false).await;
     assert!(p.sys.wake_calls.borrow().is_empty());
-    let (_dir, mut o, now) = daemon(serde_json::json!({"enforce": false}));
+    let (_dir, mut o, now) = daemon(&serde_json::json!({"enforce": false}));
     o.wake(&outcome(now, true), false).await;
     assert!(o.sys.wake_calls.borrow().is_empty());
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn shared_gid_suspends() {
-    let (_dir, mut d, _now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, _now) = daemon(&serde_json::json!({}));
     d.gid_others = vec!["other".into()];
     assert!(d.boot_check(true).await);
     assert_eq!(d.check, BootCheck::failed("gid-shared"));
@@ -214,7 +214,7 @@ async fn shared_gid_suspends() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn scheduling_and_support() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({"max-deferral": 86400}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({"max-deferral": 86400}));
     let pending: Vec<PendingTarget> =
         d.state.targets.iter().map(|t| PendingTarget { first_seen: t.first_seen, max_deferral: 0 }).collect();
     let (r, reboot_at) = d.compute(now, &pending, false).await;
@@ -251,7 +251,7 @@ fn pending(d: &Daemon<FakeSys>) -> Vec<PendingTarget> {
 #[tokio::test(flavor = "current_thread")]
 async fn rollback_then_new_update_keeps_its_own_deadline() {
     // reboot-soon on G2, rollback by an administrator (nothing pending), then G3 in the same boot
-    let (_dir, mut d, now) = daemon(serde_json::json!({"max-deferral": 604_800}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({"max-deferral": 604_800}));
     d.state.boot.soon_at = now + 900;
     d.state.boot.grace_until = now + 600;
     d.state.boot.scheduled = now + 1800;
@@ -266,7 +266,7 @@ async fn rollback_then_new_update_keeps_its_own_deadline() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn expired_reboot_soon_is_dropped() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({"max-deferral": 604_800}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({"max-deferral": 604_800}));
     d.state.boot.soon_at = now - SOON_STALE - 1; // restart did not happen
     let (_r, at) = d.compute(now, &pending(&d), false).await;
     assert_eq!(d.state.boot.soon_at, 0);
@@ -275,7 +275,7 @@ async fn expired_reboot_soon_is_dropped() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn other_session_rule_closed_when_logind_fails() {
-    let (_dir, mut d, _now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, _now) = daemon(&serde_json::json!({}));
     d.sys.logind_down.set(true);
     assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
     d.sys.logind_down.set(false);
@@ -298,7 +298,7 @@ fn random_draw_in_range() {
 
 #[test]
 fn rate_limit_per_uid() {
-    let (_dir, mut d, _now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, _now) = daemon(&serde_json::json!({}));
     for _ in 0..RATE_LIMIT {
         assert!(d.rate(1000).is_ok());
     }
@@ -308,7 +308,7 @@ fn rate_limit_per_uid() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn offset_is_stable() {
-    let (_dir, d, _now) = daemon(serde_json::json!({}));
+    let (_dir, d, _now) = daemon(&serde_json::json!({}));
     let first = d.offset();
     for _ in 0..200 {
         assert_eq!(d.offset(), first);
@@ -324,7 +324,7 @@ fn deadline_outcome(now: i64) -> Outcome {
 
 #[tokio::test(flavor = "current_thread")]
 async fn reconcile_schedules_then_respects_the_administrator() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     let r = deadline_outcome(now);
     d.reconcile(now, r.reboot_at, &r).await;
     let at = d.to_real(r.reboot_at);
@@ -344,7 +344,7 @@ async fn reconcile_schedules_then_respects_the_administrator() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn reconcile_cancels_its_own_schedule_when_no_longer_wanted() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     let r = deadline_outcome(now);
     d.reconcile(now, r.reboot_at, &r).await;
     d.settings.enforce = false; // observation mode now: nothing scheduled any more
@@ -355,7 +355,7 @@ async fn reconcile_cancels_its_own_schedule_when_no_longer_wanted() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn nothing_scheduled_while_going_to_sleep() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     let r = deadline_outcome(now);
     d.shared.sleeping.store(true, Relaxed);
     d.reconcile(now, r.reboot_at, &r).await;
@@ -366,14 +366,14 @@ async fn nothing_scheduled_while_going_to_sleep() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn system_inhibitor_postpones_twice() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     *d.sys.inhibitors.borrow_mut() = vec![("fwupd".into(), 0)];
     d.precheck(now, now + 300).await;
     assert_eq!((d.state.boot.postponed_count, d.state.boot.postponed_to), (1, now + 300 + POSTPONE));
     d.precheck(now + POSTPONE, now + POSTPONE + 300).await;
     d.precheck(now + 2 * POSTPONE, now + 2 * POSTPONE + 300).await;
     assert_eq!(d.state.boot.postponed_count, MAX_POSTPONES); // twice at most
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     *d.sys.inhibitors.borrow_mut() = vec![("fwupd".into(), 0)];
     d.precheck(now, now + 3600).await; // more than 10 min before: not checked yet
     assert_eq!(d.state.boot.postponed_count, 0);
@@ -381,12 +381,12 @@ async fn system_inhibitor_postpones_twice() {
 
 // ---------------------------------------------------------------- sleep and shutdown (guard)
 
-fn guard(dir: &std::path::Path) -> guard::Guard<FakeSys> {
+fn guard(dir: &Path) -> guard::Guard<FakeSys> {
     guard::Guard::new(FakeSys::default(), Arc::new(Shared::default()), dir.join(guard::CONFIRMED_FILE))
 }
 
 /// Guard with a restart scheduled in logind in one hour (`ours`: the daemon's own); returns its time.
-fn guard_with_schedule(dir: &std::path::Path, ours: bool) -> (guard::Guard<FakeSys>, i64) {
+fn guard_with_schedule(dir: &Path, ours: bool) -> (guard::Guard<FakeSys>, i64) {
     let g = guard(dir);
     let at = system::real_now() + 3600;
     if ours {
@@ -437,8 +437,8 @@ async fn guard_is_not_held_up_by_a_long_pass() {
     let pass = tokio::time::sleep(std::time::Duration::from_secs(8));
     let started = Instant::now();
     tokio::select! {
-        _ = pass => panic!("the guard waited for the pass"),
-        _ = g.on_sleep(true) => {}
+        () = pass => panic!("the guard waited for the pass"),
+        () = g.on_sleep(true) => {}
     }
     assert!(started.elapsed() < std::time::Duration::from_secs(1));
     assert_eq!(g.sys.cancels.get(), 1);
@@ -470,7 +470,7 @@ async fn guard_confirms_only_the_daemon_shutdown() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn confirmed_shutdown_then_other_generation_suspends() {
-    let (dir, mut d, _now) = daemon(serde_json::json!({}));
+    let (dir, mut d, _now) = daemon(&serde_json::json!({}));
     let ip = |time| Some(InProgress { target: GEN.into(), reason: "deadline".into(), time, confirmed: false });
     d.booted = "/nix/store/44444444444444444444444444444444-nixos-system-old".into();
     // Confirmation for another entry: not ours, no suspension
@@ -488,7 +488,7 @@ async fn confirmed_shutdown_then_other_generation_suspends() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn sleep_forgets_the_cancelled_schedule() {
-    let (_dir, mut d, now) = daemon(serde_json::json!({}));
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     d.state.boot.programmed_real = system::real_now() + 3600;
     assert!(!d.on_prepare_sleep(true, system::boottime()));
     assert_eq!(d.state.boot.programmed_real, 0);

@@ -1,0 +1,4 @@
+# statix (Nix linter): every check, except repeated_keys. The module groups its settings by topic
+# (journal catalogs, daemon unit, wake-up timer) rather than by top-level option: merging every
+# `environment.*` or `systemd.*` into one block would split each topic apart.
+disabled = ["repeated_keys"]

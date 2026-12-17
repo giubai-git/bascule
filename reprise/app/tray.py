@@ -10,7 +10,7 @@ import contextlib
 import datetime as dt
 import os
 from dataclasses import dataclass
-from typing import Any, Callable, NamedTuple
+from typing import Callable, NamedTuple
 
 from gi.repository import Gio, GLib
 
@@ -115,6 +115,8 @@ MENU_XML = """
 
 
 class MenuItem(NamedTuple):
+    """Entry of the status icon menu."""
+
     id: int
     label: str  # "-": separator
     action: str = ""
@@ -126,6 +128,8 @@ SEPARATOR = MenuItem(2, "-")
 
 @dataclass(frozen=True)
 class TrayState:
+    """What the status icon shows: status, icon, tooltip, menu."""
+
     status: str  # Passive | Active | NeedsAttention
     icon: str
     tooltip: str
@@ -187,7 +191,7 @@ def tray_state(s: Snapshot, now: int, tz: dt.tzinfo) -> TrayState:
 class Tray:
     """Publishes the indicator and its menu; `activate(action)` is called on a menu click."""
 
-    def __init__(self, activate: Callable[[str], None], icon_theme_path: str = ""):
+    def __init__(self, activate: Callable[[str], None], icon_theme_path: str = "") -> None:
         self.activate = activate
         self.theme_path = icon_theme_path
         self.state = TrayState("Passive", ICON_NORMAL, "", ())
@@ -217,6 +221,7 @@ class Tray:
         )
 
     def update(self, state: TrayState) -> None:
+        """Publish a new state; signals only what changed."""
         old, self.state = self.state, state
         if old.status != state.status:
             self._emit(ITEM_PATH, "org.kde.StatusNotifierItem", "NewStatus", GLib.Variant("(s)", (state.status,)))
@@ -234,7 +239,7 @@ class Tray:
             self.conn.emit_signal(None, path, iface, signal, params)
 
     # --- StatusNotifierItem
-    def _sni_get(self, _c: Any, _s: str, _p: str, _i: str, prop: str) -> GLib.Variant | None:
+    def _sni_get(self, _c: Gio.DBusConnection, _s: str, _p: str, _i: str, prop: str) -> GLib.Variant | None:
         st = self.state
         values = {
             "Category": GLib.Variant("s", "SystemServices"),
@@ -253,7 +258,7 @@ class Tray:
 
     def _sni_call(
         self,
-        _c: Any,
+        _c: Gio.DBusConnection,
         _s: str,
         _p: str,
         _i: str,
@@ -266,7 +271,7 @@ class Tray:
         invocation.return_value(None)
 
     # --- dbusmenu
-    def _menu_get(self, _c: Any, _s: str, _p: str, _i: str, prop: str) -> GLib.Variant | None:
+    def _menu_get(self, _c: Gio.DBusConnection, _s: str, _p: str, _i: str, prop: str) -> GLib.Variant | None:
         return {
             "Version": GLib.Variant("u", 3),
             "TextDirection": GLib.Variant("s", "ltr"),
@@ -291,7 +296,7 @@ class Tray:
 
     def _menu_call(
         self,
-        _c: Any,
+        _c: Gio.DBusConnection,
         _s: str,
         _p: str,
         _i: str,

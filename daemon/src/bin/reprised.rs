@@ -102,7 +102,7 @@ async fn main() -> zbus::Result<()> {
                         let _ = iface::emit_changed(&daemon.view, iface_ref.signal_emitter(), &changed).await;
                     }
                 }
-                _ = async { wakeup.as_mut().expect("wake-up").await }, if wakeup.is_some() => {
+                () = async { wakeup.as_mut().expect("wake-up").await }, if wakeup.is_some() => {
                     wakeup = None;
                     wanted = true;
                 }

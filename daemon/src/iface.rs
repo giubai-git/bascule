@@ -15,27 +15,41 @@ use zbus::{OwnedVariant, Variant};
 use crate::release::{self, Note, Synthesis};
 use crate::state::HistoryEntry;
 
+/// Well-known name of the daemon on the system bus.
 pub const BUS_NAME: &str = "fr.giubai.Reprise1";
+/// Path of the published object.
 pub const OBJECT_PATH: &str = "/fr/giubai/Reprise1";
+/// Name of the published interface.
 pub const INTERFACE: &str = "fr.giubai.Reprise1";
 
+/// Named errors of the interface (`fr.giubai.Reprise1.Error.<name>`), English message.
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "fr.giubai.Reprise1.Error")]
 pub enum ReprError {
+    /// D-Bus failure (daemon stopped, caller unknown).
     #[zbus(error)]
     ZBus(zbus::Error),
+    /// Rate limit or `reboot-soon` more than once per hour.
     TooManyRequests(String),
+    /// Scheduling disabled on this computer.
     Disabled(String),
+    /// polkit refusal.
     NotAuthorized(String),
+    /// Nothing pending, or no deadline to extend.
     NothingPending(String),
+    /// Another user session is open.
     OtherSessions(String),
+    /// Time outside the allowed range.
     OutOfWindow(String),
+    /// An extension was already granted for this deadline.
     AlreadyExtended(String),
+    /// Reason not given as a ticket number.
     InvalidReason(String),
 }
 
 impl ReprError {
     /// Short name (event schedule-refused), taken from the D-Bus error name.
+    #[must_use]
     pub fn kind(&self) -> String {
         let name = zbus::DBusError::name(self).to_string();
         name.rsplit('.').next().unwrap_or_default().to_owned()
@@ -51,10 +65,13 @@ macro_rules! properties {
         /// Published properties (real times).
         #[derive(Debug, Clone, PartialEq, Eq)]
         pub struct View {
-            $(pub $field: $ty,)*
+            $(#[doc = concat!("Property `", $name, "`.")]
+            pub $field: $ty,)*
             /// `None`: empty dictionary (nothing pending).
             pub release: Option<Synthesis>,
+            /// Reminder interval of the application (`UiSettings`).
             pub reminder_interval: u64,
+            /// Product name shown before versions (`UiSettings`).
             pub product_name: String,
         }
 
@@ -178,35 +195,49 @@ impl View {
 /// Request forwarded to the loop; the answer comes back through `reply`.
 #[derive(Debug)]
 pub enum Action {
+    /// Schedule the restart at this real time.
     Schedule(u64),
+    /// Cancel the user schedule.
     CancelSchedule,
+    /// Extend the deadline to this real time, with a ticket number.
     Extend(u64, String),
+    /// Restart within the notice delay, with a ticket number.
     RebootSoon(String),
 }
 
+/// D-Bus call passed to the loop.
 #[derive(Debug)]
 pub struct Request {
+    /// Unique bus name of the caller.
     pub sender: String,
+    /// What is asked.
     pub action: Action,
+    /// Where the loop sends its answer.
     pub reply: oneshot::Sender<Result<(), ReprError>>,
 }
 
+/// Published object: reads the view and the history, passes actions to the loop.
 pub struct Iface {
     /// Last view published by the loop (`watch` channel: no lock to poison).
     pub view: watch::Receiver<View>,
     /// History published by the loop: `GetHistory` reads it without going through the loop (no
     /// queued request, no UID lookup: nothing to saturate).
     pub history: watch::Receiver<Vec<HistoryEntry>>,
+    /// Requests to the loop.
     pub tx: mpsc::Sender<Request>,
 }
 
-fn owned(v: Variant<'_>) -> OwnedVariant {
-    v.try_to_owned().expect("value without file descriptor")
-}
-
 /// `a{sv}` dictionary from pairs (text, boolean, integer, list of texts).
+///
+/// # Panics
+///
+/// Never with the values the daemon builds (no file descriptor).
+#[must_use]
 pub fn dict(pairs: Vec<(&str, Variant<'_>)>) -> HashMap<String, OwnedVariant> {
-    pairs.into_iter().map(|(k, v)| (k.to_owned(), owned(v))).collect()
+    pairs
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), OwnedVariant::try_from(v).expect("value without file descriptor")))
+        .collect()
 }
 
 impl Iface {
@@ -215,7 +246,7 @@ impl Iface {
     }
 
     async fn ask(&self, hdr: &Header<'_>, action: Action) -> Result<(), ReprError> {
-        let sender = hdr.sender().map(|s| s.to_string()).unwrap_or_default();
+        let sender = hdr.sender().map(ToString::to_string).unwrap_or_default();
         let (reply, rx) = oneshot::channel();
         self.tx
             .send(Request { sender, action, reply })
@@ -226,6 +257,7 @@ impl Iface {
 }
 
 /// Notes as `a{sv}` dictionaries: title, description, category, url (empty when absent).
+#[must_use]
 pub fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
     notes
         .iter()
@@ -241,6 +273,7 @@ pub fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
 }
 
 /// History as `a{sv}` dictionaries (time, id, version, notes and items, reason).
+#[must_use]
 pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVariant>> {
     entries
         .iter()
@@ -258,6 +291,10 @@ pub fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVaria
 }
 
 /// Emits a single `PropertiesChanged` signal with the values of the named properties.
+///
+/// # Errors
+///
+/// D-Bus error while sending the signal.
 pub async fn emit_changed(view: &View, emitter: &SignalEmitter<'_>, names: &[&str]) -> zbus::Result<()> {
     let changed: HashMap<&str, Variant<'_>> = names.iter().filter_map(|&n| Some((n, view.value(n)?))).collect();
     let iface = zbus::names::InterfaceName::from_static_str_unchecked(INTERFACE);
@@ -269,6 +306,8 @@ pub async fn emit_changed(view: &View, emitter: &SignalEmitter<'_>, names: &[&st
 /// `REPRISE_UPDATE_INTROSPECTION=1 cargo test` rewrites the file after an intended change.
 pub const INTROSPECTION_HEADER: &str = "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n<!-- D-Bus contract of Reprise, checked by the daemon \"introspection\" test. Do not edit by hand. -->\n<node name=\"/fr/giubai/Reprise1\">\n";
 
+/// Introspection of the published interface, as in the contract file.
+#[must_use]
 pub fn introspection_xml(iface: &Iface) -> String {
     use zbus::object_server::Interface;
     let mut out = String::from(INTROSPECTION_HEADER);

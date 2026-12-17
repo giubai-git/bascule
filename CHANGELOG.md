@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Changed
 
+- Rules of writing enforced by the CI (`CONTRIBUTING.md`): Clippy `pedantic` lints, every public Rust item documented and `cargo doc` without warnings; Ruff docstring and annotation rules, mypy strict on the tests and the screenshot script too; `statix` and `deadnix` on the Nix files. No change of behavior.
 - State icons redrawn as one set, shared by the status icon and the window: the restart arrow stays whole, and a badge tells the state by its shape and by its color (yellow eight-pointed star: restart needed; green clock: scheduled; orange dot: less than 24 h; red triangle with "!", now whole: urgent; pause: suspended; green check: up to date). The window no longer uses generic Adwaita icons; new icons `fr.giubai.Reprise-scheduled-symbolic` and `fr.giubai.Reprise-uptodate-symbolic`.
 - New application icon: two blue arrows chasing each other on a white disc, in place of the arrow on a blue square.
 - CI: Nix and its store cache prepared by one local composite action (`.github/actions/setup-nix`, followed by Dependabot) instead of the same steps in three jobs; job names unchanged.

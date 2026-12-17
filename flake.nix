@@ -6,7 +6,7 @@
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =
-    { self, nixpkgs }:
+    { nixpkgs, ... }:
     let
       entry = import ./default.nix;
       systems = [
@@ -38,6 +38,8 @@
             pkgs.zizmor
             pkgs.ruff
             pkgs.nixfmt
+            pkgs.statix
+            pkgs.deadnix
             pkgs.desktop-file-utils
             pkgs.appstream
             pkgs.libxml2

@@ -16,7 +16,7 @@ PO_DIR = Path(__file__).resolve().parent.parent / "po"
 
 
 def parse_po(path: Path) -> dict[str, str]:
-    """Minimal .po reader (our own files): msgid (with "\\0" + plural) -> msgstr (forms joined by "\\0")."""
+    r"""Minimal .po reader (our own files): msgid (with "\0" + plural) -> msgstr (forms joined by "\0")."""
     entries: dict[str, str] = {}
     key: str | None = None
     current: dict[str, str] = {}

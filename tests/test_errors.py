@@ -24,16 +24,16 @@ def _daemon_errors() -> set[str]:
     return set(re.findall(r"^\s+(\w+)\(String\),", body, re.M))
 
 
-def test_every_error_classified():
+def test_every_error_classified() -> None:
     assert _daemon_errors() == APPLICATION | SUPPORT
 
 
-def test_application_messages():
+def test_application_messages() -> None:
     for name in APPLICATION:
         assert text.daemon_error(name, "<raw>") != "<raw>", name
 
 
-def test_reprisectl_french_messages():
+def test_reprisectl_french_messages() -> None:
     source = (DAEMON / "bin" / "reprisectl.rs").read_text()
     body = source[source.index("fn french_error(") : source.index("_ => return None")]
     assert set(re.findall(r'"(\w+)" =>', body)) >= SUPPORT

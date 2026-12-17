@@ -1,7 +1,7 @@
 //! reprisectl: support tool (§3.11).
 //!
 //! Exit codes: 0 success, 1 error, 2 permission denied, 3 nothing pending.
-//! Output in English, or in French when the locale is French (LC_ALL, LC_MESSAGES, LANG).
+//! Output in English, or in French when the locale is French (`LC_ALL`, `LC_MESSAGES`, LANG).
 
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -16,7 +16,7 @@ const EXIT_ERROR: u8 = 1;
 const EXIT_DENIED: u8 = 2;
 const EXIT_NOTHING: u8 = 3;
 
-/// French output when the message locale is French (first set of LC_ALL, LC_MESSAGES, LANG;
+/// French output when the message locale is French (first set of `LC_ALL`, `LC_MESSAGES`, LANG;
 /// LANGUAGE, a list of preferred languages, comes first when set).
 fn french() -> bool {
     let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
@@ -88,8 +88,8 @@ enum Cmd {
     },
     /// Extension: pushes the deadline back (support group)
     Extend {
-        /// YYYY-MM-DD [HH:MM]
-        #[arg(value_parser = parse_date)]
+        // Help text given as an attribute: rustdoc would read the brackets as a link
+        #[arg(value_parser = parse_date, help = "YYYY-MM-DD [HH:MM]")]
         date: u64,
         /// Ticket number (e.g. INC-123456)
         #[arg(long)]

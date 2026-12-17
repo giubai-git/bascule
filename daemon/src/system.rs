@@ -14,12 +14,16 @@ use tokio::io::AsyncReadExt;
 use zbus::{Connection, proxy};
 use zbus::{OwnedObjectPath, Variant};
 
+/// Timeout of every outgoing D-Bus call.
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Reading of all sessions (three calls per session): bounded as a whole, so that a slow logind
 /// cannot hold the loop beyond the logind delay for sleep and shutdown signals.
 pub const SESSIONS_TIMEOUT: Duration = Duration::from_secs(4);
+/// Timeout of `bootctl`.
 pub const SUBPROCESS_TIMEOUT: Duration = Duration::from_secs(30);
+/// Largest output read from `bootctl`.
 pub const MAX_OUTPUT: u64 = 1024 * 1024;
+/// Static timer that wakes desktops up for the night restart.
 pub const WAKE_TIMER: &str = "reprise-wake.timer";
 
 /// logind inhibitor: (what, who, why, mode, UID, PID).
@@ -30,6 +34,7 @@ pub type SessionEntry = (String, u32, String, String, OwnedObjectPath);
 // ---------------------------------------------------------------- clocks
 
 /// Real time (seconds since the epoch).
+#[must_use]
 pub fn real_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -37,34 +42,48 @@ pub fn real_now() -> i64 {
 }
 
 /// logind time (microseconds since the epoch) -> seconds.
+#[must_use]
 pub fn usec_to_secs(usec: u64) -> i64 {
     i64::try_from(usec / 1_000_000).unwrap_or(i64::MAX)
 }
 
 /// Seconds -> logind time (microseconds); a negative time gives 0.
+#[must_use]
 pub fn secs_to_usec(secs: i64) -> u64 {
     non_negative(secs).saturating_mul(1_000_000)
 }
 
 /// Time or duration published over D-Bus (unsigned); a negative value gives 0.
+#[must_use]
 pub fn non_negative(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
 /// Real time with its fraction of a second.
+#[must_use]
 pub fn real_now_precise() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
 
-/// Seconds since boot, sleep included (CLOCK_BOOTTIME).
+/// Seconds since boot, sleep included (`CLOCK_BOOTTIME`).
+#[must_use]
 pub fn boottime() -> f64 {
     let ts = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
-    ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
+    seconds_f64(ts.tv_sec) + seconds_f64(ts.tv_nsec) / 1e9
+}
+
+/// Whole seconds (or nanoseconds of a second) as floating point: exact below 2^53, that is for
+/// any date of the next 285 million years.
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn seconds_f64(s: i64) -> f64 {
+    s as f64
 }
 
 /// Environment variable reserved for tests (session bus, paths, journal on standard
 /// output): ignored when the daemon runs under systemd (`INVOCATION_ID`), so that a badly
 /// written unit cannot, for example, divert the journal.
+#[must_use]
 pub fn test_env(name: &str) -> Option<String> {
     test_value(std::env::var_os("INVOCATION_ID").is_some(), std::env::var(name).ok())
 }
@@ -74,24 +93,37 @@ fn test_value(under_systemd: bool, value: Option<String>) -> Option<String> {
 }
 
 /// Connection bus: system, or session for tests (`REPRISE_BUS=session`).
+#[must_use]
 pub fn session_bus_for_tests() -> bool {
     test_env("REPRISE_BUS").is_some_and(|v| v == "session")
 }
 
 /// Connection to the system bus, or to the session bus for tests.
+///
+/// # Errors
+///
+/// File missing or not in `TZif` format.
 pub async fn connect() -> zbus::Result<Connection> {
     if session_bus_for_tests() { Connection::session().await } else { Connection::system().await }
 }
 
+/// Identifier of the current boot.
+#[must_use]
 pub fn boot_id() -> String {
     std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map(|s| s.trim().to_owned()).unwrap_or_default()
 }
 
+/// Real time when the computer started.
+#[must_use]
 pub fn system_boot_time(real_now: i64) -> i64 {
     real_now - crate::policy::whole_seconds(boottime())
 }
 
-/// Reading of `/etc/localtime` (TZif format), without fallback.
+/// Reading of `/etc/localtime` (`TZif` format), without fallback.
+///
+/// # Errors
+///
+/// Bus unavailable.
 pub fn read_local_tz() -> Result<jiff::tz::TimeZone, String> {
     std::fs::read("/etc/localtime")
         .map_err(|e| e.to_string())
@@ -117,6 +149,10 @@ pub fn local_tz() -> jiff::tz::TimeZone {
 // ---------------------------------------------------------------- subprocesses
 
 /// Runs `argv` (absolute path, no shell); `Ok(output)` or `Err(reason)`.
+///
+/// # Errors
+///
+/// Start failure, timeout, output too long or exit code other than 0.
 pub async fn run_command(argv: &[String]) -> Result<String, String> {
     let mut cmd = tokio::process::Command::new(&argv[0]);
     cmd.args(&argv[1..])
@@ -151,13 +187,18 @@ pub async fn run_command(argv: &[String]) -> Result<String, String> {
 
 // ---------------------------------------------------------------- system services
 
+/// User session as seen by logind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionInfo {
+    /// Owner of the session.
     pub uid: u32,
+    /// logind class (`user`, `greeter`…).
     pub class: String,
+    /// Idle hint of the session.
     pub idle: bool,
-    /// Seconds (CLOCK_REALTIME); 0 if unknown.
+    /// Seconds (`CLOCK_REALTIME`); 0 if unknown.
     pub idle_since: i64,
+    /// Name of the owner.
     pub user: String,
 }
 
@@ -166,49 +207,67 @@ pub struct SessionInfo {
 /// ("user-light", "user-early-light", systemd 258) and sessions not set up yet
 /// ("user-incomplete", systemd-homed). Not interactive: "greeter", "lock-screen",
 /// "background", "background-light", "manager", "manager-early".
+#[must_use]
 pub fn interactive(class: &str) -> bool {
     class == "user" || class.starts_with("user-")
 }
 
 /// What the daemon needs from the system; replaced by a fake in the tests.
 pub trait SysApi {
+    /// UID of the owner of a bus name.
     async fn caller_uid(&self, sender: &str) -> Result<u32, String>;
     /// polkit, system-bus-name subject, no interaction; refusal on timeout or error.
     async fn authorized(&self, sender: &str, action: &str) -> bool;
+    /// Shutdown scheduled in logind: (kind, microseconds); kind empty if none.
     async fn scheduled_shutdown(&self) -> Result<(String, u64), String>;
+    /// Restart scheduled in logind at this real time.
     async fn schedule_reboot(&self, real_ts: i64) -> Result<(), String>;
+    /// Cancel the shutdown scheduled in logind; true if there was one.
     async fn cancel_scheduled(&self) -> Result<bool, String>;
     /// Immediate restart; logind honors inhibitors (no ignore flag).
     async fn reboot_now(&self) -> Result<(), String>;
+    /// Delay inhibitor on `what` (sleep, shutdown).
     async fn inhibit_delay(&self, what: &str, why: &str) -> Result<OwnedFd, String>;
     /// Blocking shutdown inhibitors held by system accounts (UID < 1000).
     async fn blocking_shutdown_inhibitors(&self) -> Result<Vec<(String, u32)>, String>;
+    /// User sessions.
     async fn sessions(&self) -> Result<Vec<SessionInfo>, String>;
     /// Chassis (hostnamed); empty if unknown (never a wake-up).
     async fn chassis(&self) -> String;
     /// Starts or stops the static wake-up timer.
     async fn wake_timer(&self, active: bool) -> Result<(), String>;
+    /// Clock synchronized by NTP.
     async fn ntp_synchronized(&self) -> bool;
     /// Result of the last run of a service unit ("unknown" on error).
     async fn unit_result(&self, unit: &str) -> String;
 }
 
+/// logind manager: schedule, restart, inhibitors, sessions, sleep and shutdown signals.
 #[proxy(
     interface = "org.freedesktop.login1.Manager",
     default_service = "org.freedesktop.login1",
     default_path = "/org/freedesktop/login1"
 )]
 pub trait LoginManager {
+    /// Schedules a shutdown of `kind` (`reboot`) at `usec` (microseconds, real time).
     fn schedule_shutdown(&self, kind: &str, usec: u64) -> zbus::Result<()>;
+    /// Cancels the scheduled shutdown; true if there was one.
     fn cancel_scheduled_shutdown(&self) -> zbus::Result<bool>;
+    /// Immediate restart (logind honors inhibitors).
     fn reboot_with_flags(&self, flags: u64) -> zbus::Result<()>;
+    /// Takes an inhibitor; released when the file descriptor is closed.
     fn inhibit(&self, what: &str, who: &str, why: &str, mode: &str) -> zbus::Result<zbus::OwnedFd>;
+    /// Inhibitors held on the computer.
     fn list_inhibitors(&self) -> zbus::Result<Vec<Inhibitor>>;
+    /// Sessions on the computer.
     fn list_sessions(&self) -> zbus::Result<Vec<SessionEntry>>;
+    /// Shutdown scheduled: (kind, microseconds); kind empty if none.
     #[zbus(property)]
     fn scheduled_shutdown(&self) -> zbus::Result<(String, u64)>;
+    /// Before sleep (`true`) and after resume (`false`).
     #[zbus(signal)]
     fn prepare_for_sleep(&self, start: bool) -> zbus::Result<()>;
+    /// Before shutdown (`true`), or shutdown cancelled (`false`).
     #[zbus(signal)]
     fn prepare_for_shutdown(&self, start: bool) -> zbus::Result<()>;
 }
@@ -277,8 +336,9 @@ trait SystemdService {
     fn outcome(&self) -> zbus::Result<String>;
 }
 
-/// Blocking shutdown inhibitors held by system accounts, root included (fwupd and PackageKit
+/// Blocking shutdown inhibitors held by system accounts, root included (fwupd and `PackageKit`
 /// run as root): (who, UID).
+#[must_use]
 pub fn system_shutdown_blockers(list: Vec<Inhibitor>) -> Vec<(String, u32)> {
     list.into_iter()
         .filter(|(what, _, _, mode, uid, _)| mode == "block" && what.split(':').any(|w| w == "shutdown") && *uid < 1000)
@@ -297,7 +357,9 @@ async fn call<T, E: std::fmt::Display>(fut: impl Future<Output = Result<T, E>>) 
 /// Real implementation, on the system bus (or the session bus for tests). Proxies created once,
 /// without property cache (values read when needed, no signal subscription).
 pub struct ZbusSys {
+    /// Connection to the bus.
     pub conn: Connection,
+    /// logind manager (its signals are also received by the loop).
     pub login: LoginManagerProxy<'static>,
     dbus: zbus::fdo::DBusProxy<'static>,
     authority: AuthorityProxy<'static>,
@@ -307,6 +369,11 @@ pub struct ZbusSys {
 }
 
 impl ZbusSys {
+    /// Proxies created once on `conn`.
+    ///
+    /// # Errors
+    ///
+    /// Bus error while creating a proxy.
     pub async fn new(conn: Connection) -> zbus::Result<Self> {
         use proxy::CacheProperties::No;
         Ok(ZbusSys {
