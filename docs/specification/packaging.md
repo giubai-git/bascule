@@ -38,7 +38,7 @@ The repository contains the daemon, the application, the module (`nix/module.nix
 imports = [ <directory>/nix/module.nix ];
 services.reprise = {
   enable = true;              # daemon (+ support tool)
-  ui.enable = true;           # application in GNOME sessions
+  ui.enable = true;           # application (default with GNOME)
   reboot = { … };             # policy (§6.1)
   support.group = "…";
   release = { version = "…"; notes = [ … ]; detailsUrl = "…"; learnMore = true; allowedUrlPrefixes = [ … ]; };
@@ -55,6 +55,7 @@ services.reprise = {
 | `boot.espPath` | `boot.loader.efi.efiSysMountPoint` | ESP mount point |
 | `boot.espAccess` | true | adds `fmask=0137,dmask=0027,gid=<gid>` **after** the options of `fileSystems.<espPath>` (`mkAfter`); vfat applies the options in order, they replace a `umask=0077` placed before. No partition module to change. `fileSystems.<espPath>` must be declared; refused if `boot.initrd.secrets` is not empty (§3.1) |
 | `ui.productName` | `system.nixos.distroName` | name shown before versions ("NixOS 2026.12.12") |
+| `ui.enable` | `enable` and `services.desktopManager.gnome.enable` | Updates application; on by default with the daemon on a GNOME desktop |
 | `ui.alwaysShowIcon` | false | status icon kept when nothing is pending (check, "Your computer is up to date"); false: shown only while an update waits for a restart |
 | `ui.lockNotifications` | true | locked dconf database added to the `user` profile of `programs.dconf` (notifications cannot be disabled) |
 
@@ -62,7 +63,7 @@ The module generates: `reprise` user and group, `reprised.service` (§3.1), wake
 
 ### 6.1 Settings
 
-**Principle**: the settings are **typed Nix options**, written after the nixpkgs conventions (description, `example`, `defaultText`; packages through `lib.mkPackageOption`, overridable with `services.reprise.package` and `services.reprise.ui.package`); the module writes them into a single file, `/etc/reprise/config.json` (Nix store, read-only, owned by root), read by the daemon at start. dconf is only used to lock the notifications of the application, which is a GNOME setting.
+**Principle**: the settings are **typed Nix options**, written after the nixpkgs conventions (description, `example`, `defaultText`; packages through `lib.mkPackageOption`, overridable with `services.reprise.package` and `services.reprise.ui.package`); the module writes them into a single file, `/etc/reprise/config.json` (Nix store, read-only, owned by root), read by the daemon at start. Durations are written either in seconds (`604800`) or as a string with the units `s`, `min`, `h`, `d` and `w` (`"7d"`, `"1h30min"`); the module converts them to seconds, so `config.json` only holds integers. dconf is only used to lock the notifications of the application, which is a GNOME setting.
 
 ```
 options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
@@ -88,14 +89,14 @@ options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
 | `active-hours-start` | integer | 8 | `reboot.activeHours.start` (`null` → 0) | `start = end`: no active hours |
 | `active-hours-end` | integer | 18 | `reboot.activeHours.end` (`null` → 0) | |
 | `allow-user-schedule` | boolean | true | `reboot.allowUserSchedule` | scheduling methods allowed |
-| `opportunistic-enabled` | boolean | true | `reboot.opportunistic.enable` | §3.7 |
-| `opportunistic-random-delay` | integer | 1800 | `reboot.opportunistic.randomDelay` | spread over the fleet |
+| `opportunistic-enabled` | boolean | true | `reboot.night.enable` | §3.7 |
+| `opportunistic-random-delay` | integer | 1800 | `reboot.night.randomDelay` | spread over the fleet |
 | `absence-grace` | integer | 14400 | `reboot.absenceGrace` | §3.8, 0 = disabled |
 | `enforce` | boolean | true | `reboot.enforce` | false = observation mode (§3.9) |
-| `boot-check` | boolean | true | `reboot.bootCheck` | bootability check (§3.10), to disable only for troubleshooting |
+| `boot-check` | boolean | true | `boot.checkBeforeRestart` | bootability check (§3.10), to disable only for troubleshooting |
 | `max-extension` | integer | 1209600 | `support.maxExtension` | maximum extension (14 d) |
-| `wake-desktops` | boolean | true | `reboot.wakeDesktops` | desktop wake-up (§3.13) |
-| `kiosk-user` | text or `null` | `null` | `reboot.kioskUser` (Unix name pattern) | auto-login account of a kiosk (§3.15) |
+| `wake-desktops` | boolean | true | `reboot.night.wakeDesktops` | desktop wake-up (§3.13) |
+| `kiosk-user` | text or `null` | `null` | `reboot.night.kioskUser` (Unix name pattern) | auto-login account of a kiosk (§3.15) |
 | `allowed-url-prefixes` | list of texts | `[]` | `release.allowedUrlPrefixes` | allowed prefixes for "Learn more" (§3.12) |
 
 **`ui` section** (2 settings, passed on to the application)

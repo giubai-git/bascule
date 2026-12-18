@@ -93,9 +93,9 @@ npins add github giubai-git reprise --branch main
 ```nix
 services.reprise = {
   enable = true;
-  ui.enable = true;                              # the Updates application
+  ui.enable = true;                              # the Updates application (default with GNOME)
   reboot = {
-    maxDeferral = 7 * 86400;                     # forced restart 7 days after the update
+    maxDeferral = "7d";                          # forced restart 7 days after the update (or seconds)
     activeHours = { start = 8; end = 18; };      # never an automatic restart during these hours
     enforce = false;                             # pilot mode to begin with
   };
@@ -128,6 +128,8 @@ Up to 10 notes, each a plain title or a title with a description, a category and
 - **Updates application** (Python, GTK 4, libadwaita): window, progressive reminders, urgent alert 15 min before, status icon, scheduling, history, what's new.
 - **`reprisectl`** (Rust): status, history and settings (text or JSON); extension and quick restart for a support group.
 - **D-Bus interface** `fr.giubai.Reprise1`, with permissions limited by polkit. It is the contract between the daemon and the application.
+
+Typical configurations (pilot, office desktops, kiosk, security update, daemon only): [`docs/configurations.md`](docs/configurations.md).
 
 Full specification: [`docs/specification.md`](docs/specification.md) (index, split by subject). Tour of the code: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
