@@ -1,42 +1,42 @@
-# Reprise specification — Packages and NixOS module
+# Bascule specification — Packages and NixOS module
 
 Part of the [specification](../specification.md); section numbers (§) are shared by every part.
 
 ## 5. Packages
 
 ```
-reprise                                 (system user, no GTK)
-  libexec/reprised                      daemon
-  bin/reprisectl                        support tool (§3.11)
-  share/dbus-1/system.d/fr.giubai.Reprise1.conf
-  share/dbus-1/interfaces/fr.giubai.Reprise1.xml   (interface contract, §3.3)
-  share/dbus-1/system-services/fr.giubai.Reprise1.service   (User=reprise, required on the system bus; Exec=/bin/false; SystemdService=reprised.service)
-  share/polkit-1/actions/fr.giubai.reprise.policy   (schedule and manage actions)
-  lib/systemd/catalog/reprise.catalog      (event catalog, English, §3.14; linked into /usr/local/lib/systemd/catalog by the module)
-  lib/systemd/catalog/reprise.fr.catalog   (French translation of the catalog)
-  share/doc/reprise/LICENSE, THIRD-PARTY-LICENSES   (license, notices of the Rust crates built into the binaries)
+bascule                                 (system user, no GTK)
+  libexec/basculed                      daemon
+  bin/basculectl                        support tool (§3.11)
+  share/dbus-1/system.d/fr.giubai.Bascule1.conf
+  share/dbus-1/interfaces/fr.giubai.Bascule1.xml   (interface contract, §3.3)
+  share/dbus-1/system-services/fr.giubai.Bascule1.service   (User=bascule, required on the system bus; Exec=/bin/false; SystemdService=basculed.service)
+  share/polkit-1/actions/fr.giubai.bascule.policy   (schedule and manage actions)
+  lib/systemd/catalog/bascule.catalog      (event catalog, English, §3.14; linked into /usr/local/lib/systemd/catalog by the module)
+  lib/systemd/catalog/bascule.fr.catalog   (French translation of the catalog)
+  share/doc/bascule/LICENSE, THIRD-PARTY-LICENSES   (license, notices of the Rust crates built into the binaries)
 
-reprise-gtk                             (session)
-  bin/reprise
-  share/applications/fr.giubai.Reprise.desktop
-  etc/xdg/autostart/fr.giubai.Reprise.desktop
-  share/dbus-1/services/fr.giubai.Reprise.service
-  share/icons/hicolor/scalable/apps/fr.giubai.Reprise.svg   (and -symbolic variants; Icon= in the .desktop files)
-  share/metainfo/fr.giubai.Reprise.metainfo.xml   (AppStream: name, description, developer, languages)
-  share/locale/fr/LC_MESSAGES/reprise.mo   (French translation, §4.7)
-  share/doc/reprise-gtk/LICENSE
+bascule-gtk                             (session)
+  bin/bascule
+  share/applications/fr.giubai.Bascule.desktop
+  etc/xdg/autostart/fr.giubai.Bascule.desktop
+  share/dbus-1/services/fr.giubai.Bascule.service
+  share/icons/hicolor/scalable/apps/fr.giubai.Bascule.svg   (and -symbolic variants; Icon= in the .desktop files)
+  share/metainfo/fr.giubai.Bascule.metainfo.xml   (AppStream: name, description, developer, languages)
+  share/locale/fr/LC_MESSAGES/bascule.mo   (French translation, §4.7)
+  share/doc/bascule-gtk/LICENSE
 ```
 - Daemon: `rustPlatform.buildRustPackage` (`daemon/` directory, dependencies checked by the checksums of `Cargo.lock`: `cargoLock.lockFile`, no global hash to maintain); `cargo test` at build time; catalog built into the binary at compile time and installed for `journalctl`, with its French translation.
 - Application: `python3Packages.buildPythonApplication`, `pygobject3`, `wrapGAppsHook4`, `gtk4`, `libadwaita`, `gettext` (build only); application tests (notifications, status icon, translations) at build time.
-- Application texts: `reprise/common/text.py` (dates, durations, messages, English with gettext).
+- Application texts: `bascule/common/text.py` (dates, durations, messages, English with gettext).
 
-## 6. Standalone NixOS module `services.reprise`
+## 6. Standalone NixOS module `services.bascule`
 
 The repository contains the daemon, the application, the module (`nix/module.nix`) and the tests. The module only uses NixOS options; lanzaboote is detected if imported. Supported boot loaders: **systemd-boot** (ESP only) and **lanzaboote** (GRUB and systemd-boot with XBOOTLDR refused by assertion: detection goes through `bootctl` and the check assumes the ESP). **Checked versions**: systemd 262 or later (assertion), libadwaita 1.5 or later (assertion if `ui.enable`); daemon in Rust with no dependency on the host nixpkgs other than the compiler (Rust 1.89 or later (`rust-version` of `Cargo.toml`), edition 2024; dependencies pinned by `Cargo.lock`).
 
 ```nix
 imports = [ <directory>/nix/module.nix ];
-services.reprise = {
+services.bascule = {
   enable = true;              # daemon (+ support tool)
   ui.enable = true;           # application (default with GNOME)
   reboot = { … };             # policy (§6.1)
@@ -59,14 +59,14 @@ services.reprise = {
 | `ui.alwaysShowIcon` | false | status icon kept when nothing is pending (check, "Your computer is up to date"); false: shown only while an update waits for a restart |
 | `ui.lockNotifications` | true | locked dconf database added to the `user` profile of `programs.dconf` (notifications cannot be disabled) |
 
-The module generates: `reprise` user and group, `reprised.service` (§3.1), wake-up timer (§3.13), polkit rules (daemon, timer, support group), `/etc/reprise/config.json` (§6.1), `/etc/reprise/release.json` (§3.12), ESP mount options, dconf database for the notifications, journal catalogs (links in `/usr/local/lib/systemd/catalog/` and `reprise-catalog.service`, §3.14). It does not touch GNOME extensions: the status icon needs a StatusNotifierItem extension enabled by the host.
+The module generates: `bascule` user and group, `basculed.service` (§3.1), wake-up timer (§3.13), polkit rules (daemon, timer, support group), `/etc/bascule/config.json` (§6.1), `/etc/bascule/release.json` (§3.12), ESP mount options, dconf database for the notifications, journal catalogs (links in `/usr/local/lib/systemd/catalog/` and `bascule-catalog.service`, §3.14). It does not touch GNOME extensions: the status icon needs a StatusNotifierItem extension enabled by the host.
 
 ### 6.1 Settings
 
-**Principle**: the settings are **typed Nix options**, written after the nixpkgs conventions (description, `example`, `defaultText`; packages through `lib.mkPackageOption`, overridable with `services.reprise.package` and `services.reprise.ui.package`); the module writes them into a single file, `/etc/reprise/config.json` (Nix store, read-only, owned by root), read by the daemon at start. Durations are written either in seconds (`604800`) or as a string with the units `s`, `min`, `h`, `d` and `w` (`"7d"`, `"1h30min"`); the module converts them to seconds, so `config.json` only holds integers. dconf is only used to lock the notifications of the application, which is a GNOME setting.
+**Principle**: the settings are **typed Nix options**, written after the nixpkgs conventions (description, `example`, `defaultText`; packages through `lib.mkPackageOption`, overridable with `services.bascule.package` and `services.bascule.ui.package`); the module writes them into a single file, `/etc/bascule/config.json` (Nix store, read-only, owned by root), read by the daemon at start. Durations are written either in seconds (`604800`) or as a string with the units `s`, `min`, `h`, `d` and `w` (`"7d"`, `"1h30min"`); the module converts them to seconds, so `config.json` only holds integers. dconf is only used to lock the notifications of the application, which is a GNOME setting.
 
 ```
-options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
+options services.bascule.*  ──►  /etc/bascule/config.json { daemon, ui }
                                               │
                                               ▼
                                        daemon ──(D-Bus property UiSettings)──►  application
@@ -74,7 +74,7 @@ options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
 - **Checks at build time**: Nix types (bounded integers, booleans, enumerations), consistency assertions (`warning-delay < max-deferral`, `active-hours-start ≤ active-hours-end`, `absence-grace = 0 or > warning-delay`). Night active hours (start after end, crossing midnight) not supported: to add if night services use the computers. A typo in an option name makes the evaluation fail.
 - **Check by the daemon** (defense in depth): unreadable file or invalid JSON → built-in defaults for the whole file; unknown key ignored, value out of range → default value for this key; event `config-invalid` in both cases. The daemon always starts: the forced restart never depends on a correct file.
 - **Application**: no configuration of its own, `ui` section received over D-Bus.
-- **Viewing**: `reprisectl config` (effective settings), `cat /etc/reprise/config.json`, event `config` at daemon start.
+- **Viewing**: `basculectl config` (effective settings), `cat /etc/bascule/config.json`, event `config` at daemon start.
 - **Taking effect**: at restart (Comin, boot mode); after a `switch`, daemon restart through `restartTriggers` on this single file.
 - **Security**: file in the store, not modifiable by users; the daemon reads no other source of settings.
 - Kiosks: no dependency on dconf or GNOME.
@@ -143,7 +143,7 @@ options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
 | Displayed version (`release.json`) | 32 characters | |
 | Check before the time (bootability, system account inhibitors) | 10 min before | last check before logind carries it out |
 | Postponement if a system account holds a block inhibitor | 30 min, twice at most | do not interrupt a firmware update |
-| GID of the `reprise` group | 902 | used in the ESP mount; uniqueness checked by NixOS |
+| GID of the `bascule` group | 902 | used in the ESP mount; uniqueness checked by NixOS |
 | Floor once the urgent phase has started | 2 min | repeated sleep no longer pushes the restart back |
 | Clock gap reported | 1 h | event `clock-jump` |
 | Subprocess: duration, output, image size | 30 s, 1 MB, 512 MB | parsers exposed to the ESP |

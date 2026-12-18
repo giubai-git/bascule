@@ -1,8 +1,8 @@
 //! Structured journal events (§3.14) and systemd notification (`sd_notify`).
 //!
-//! The catalog (`data/reprise.catalog`, embedded at compile time) is the single source of
+//! The catalog (`data/bascule.catalog`, embedded at compile time) is the single source of
 //! events: identifier (`MESSAGE_ID`) and subject. `MESSAGE` is a fixed text per type; every
-//! value goes into a `REPRISE_*` field, after removal of non-printable characters.
+//! value goes into a `BASCULE_*` field, after removal of non-printable characters.
 
 use std::collections::HashMap;
 use std::os::unix::net::UnixDatagram;
@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// English catalog of the events, built into the binary.
-pub(crate) const CATALOG: &str = include_str!("../../data/reprise.catalog");
+pub(crate) const CATALOG: &str = include_str!("../../data/bascule.catalog");
 
 /// Declares the events from a single list: variant, name (catalog), syslog priority.
 macro_rules! events {
@@ -28,7 +28,7 @@ macro_rules! events {
             #[cfg(test)]
             pub(crate) const ALL: &[Event] = &[$(Event::$variant),*];
 
-            /// Name of the event (`REPRISE_EVENT`, catalog).
+            /// Name of the event (`BASCULE_EVENT`, catalog).
             pub(crate) fn name(self) -> &'static str {
                 match self {
                     $(Event::$variant => $name,)*
@@ -84,7 +84,7 @@ events! {
 /// (identifier, subject) per event name, read from the catalog.
 pub(crate) static ENTRIES: LazyLock<HashMap<String, (String, String)>> = LazyLock::new(|| {
     let re =
-        Regex::new(r#"(?ms)^-- ([0-9a-f]{32})\nSubject: Reprise: ([^\n]+)\n.*?Event "([a-z-]+)""#).expect("pattern");
+        Regex::new(r#"(?ms)^-- ([0-9a-f]{32})\nSubject: Bascule: ([^\n]+)\n.*?Event "([a-z-]+)""#).expect("pattern");
     re.captures_iter(CATALOG).map(|c| (c[3].to_owned(), (c[1].to_owned(), c[2].to_owned()))).collect()
 });
 
@@ -104,23 +104,23 @@ fn encode(event: Event, fields: &[(&str, String)]) -> Vec<u8> {
     let mut lines = vec![
         format!("MESSAGE={}", if subject.is_empty() { event.name() } else { &subject }),
         format!("PRIORITY={}", event.priority()),
-        "SYSLOG_IDENTIFIER=reprised".to_owned(),
-        format!("REPRISE_EVENT={}", event.name()),
+        "SYSLOG_IDENTIFIER=basculed".to_owned(),
+        format!("BASCULE_EVENT={}", event.name()),
     ];
     if !id.is_empty() {
         lines.push(format!("MESSAGE_ID={id}"));
     }
     for (key, value) in fields {
-        lines.push(format!("REPRISE_{}={}", key.to_uppercase(), clean(value)));
+        lines.push(format!("BASCULE_{}={}", key.to_uppercase(), clean(value)));
     }
     let mut out = lines.join("\n").into_bytes();
     out.push(b'\n');
     out
 }
 
-/// Writes an event; `REPRISE_JOURNAL=stdout` (tests) or journal unavailable: standard output.
+/// Writes an event; `BASCULE_JOURNAL=stdout` (tests) or journal unavailable: standard output.
 pub(crate) fn send(event: Event, fields: &[(&str, String)]) {
-    let stdout = crate::system::test_env("REPRISE_JOURNAL").is_some_and(|v| v == "stdout");
+    let stdout = crate::system::test_env("BASCULE_JOURNAL").is_some_and(|v| v == "stdout");
     if !stdout {
         let sent =
             UnixDatagram::unbound().and_then(|s| s.send_to(&encode(event, fields), "/run/systemd/journal/socket"));
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn every_event_in_both_catalogs() {
-        let french = include_str!("../../data/reprise.fr.catalog");
+        let french = include_str!("../../data/bascule.fr.catalog");
         for (id, _) in ENTRIES.values() {
             assert!(french.contains(&format!("\n-- {id} fr\n")), "{id} missing from the French catalog");
         }
@@ -188,13 +188,13 @@ mod tests {
     #[test]
     fn encoding_without_forged_line() {
         let data = String::from_utf8(encode(Event::Scheduled, &[("reason", "INC-1\nMESSAGE=fake".into())])).unwrap();
-        assert!(data.contains("REPRISE_REASON=INC-1 MESSAGE=fake\n"));
+        assert!(data.contains("BASCULE_REASON=INC-1 MESSAGE=fake\n"));
         assert_eq!(data.matches("\nMESSAGE=").count() + usize::from(data.starts_with("MESSAGE=")), 1);
         assert!(data.contains("PRIORITY=6\n"));
         assert!(data.contains("MESSAGE_ID=4f6c1a2e8b3d4c51a9e07d2f6b1c8a35"));
         // Bidirectional and invisible characters removed (misleading display in journalctl)
         let data = String::from_utf8(encode(Event::Extended, &[("reason", "INC-123456 \u{202E}fdp\u{200B}x".into())]))
             .unwrap();
-        assert!(data.contains("REPRISE_REASON=INC-123456 fdpx\n"), "{data}");
+        assert!(data.contains("BASCULE_REASON=INC-123456 fdpx\n"), "{data}");
     }
 }

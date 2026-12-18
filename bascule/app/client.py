@@ -8,14 +8,14 @@ from typing import Any, Callable
 
 from gi.repository import Gio, GLib
 
-from reprise.common import text
-from reprise.common.contract import ERROR_PREFIX, IFACE, NAME, PATH, PROPERTIES, Snapshot
+from bascule.common import text
+from bascule.common.contract import ERROR_PREFIX, IFACE, NAME, PATH, PROPERTIES, Snapshot
 
 log = logging.getLogger(__name__)
 
 
 def _bus_type() -> Gio.BusType:
-    return Gio.BusType.SESSION if os.environ.get("REPRISE_BUS") == "session" else Gio.BusType.SYSTEM
+    return Gio.BusType.SESSION if os.environ.get("BASCULE_BUS") == "session" else Gio.BusType.SYSTEM
 
 
 class Client:

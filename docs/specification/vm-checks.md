@@ -1,4 +1,4 @@
-# Reprise specification — To check in a VM
+# Bascule specification — To check in a VM
 
 Part of the [specification](../specification.md); section numbers (§) are shared by every part.
 
@@ -14,10 +14,10 @@ Part of the [specification](../specification.md); section numbers (§) are share
 8. Night restart: login screen at 18:00 → restart between 18:10 and 18:40; none with a locked session or SSH; refused during an fwupd update.
 9. Grace period: sleep > 24 h then wake-up after the deadline → `GraceGranted`, +4 h, notification; second sleep → 15 min.
 10. Restart reason present in `history.json` after a forced restart (durable write).
-11. `reprisectl config` and `/etc/reprise/config.json` = options; the application applies the `ui` section received over D-Bus; event `config` at daemon start.
+11. `basculectl config` and `/etc/bascule/config.json` = options; the application applies the `ui` section received over D-Bus; event `config` at daemon start.
 12. Observation mode: no timer, event `would-reboot` at the deadline, "recommended" texts.
 13. Bootability check: image missing → no restart, `BootCheck = failed`, message in the application, `Phase = suspended`; TPM policy check: "TPM check" item below.
-14. `reprisectl extend` / `reboot-soon` over SSH by a member of the support group → accepted and logged; by another account → refused.
+14. `basculectl extend` / `reboot-soon` over SSH by a member of the support group → accepted and logged; by another account → refused.
 15. Security deadline: generation with `maxDeferral = 86400` → deadline brought closer, "Security update".
 16. Wake-up: desktop asleep → woken up at the planned time; laptop → never woken up.
 17. Daemon permissions: reading `/var/lib/sops-nix`, `/run/secrets`, `/etc/shadow`, `/var/lib/sbctl` refused; `StartUnit` of another unit and `StartTransientUnit` refused; ESP readable, not writable; `bootctl` and image reading work.
@@ -40,9 +40,9 @@ Part of the [specification](../specification.md); section numbers (§) are share
 34. Suspended state in the application and the icon: texts, no reminders and no buttons.
 35. Two successive commits without changing `version` or `notes`, deployed by Comin → nothing announced again, window "An update is installed".
 36. ESP readable by group: Secure Boot boot and TPM unlocking without regression; `findmnt -no OPTIONS /boot` shows `fmask=0137,dmask=0027,gid=<gid>` after `umask=0077`.
-37. Catalog: `journalctl --list-catalog` contains the Reprise events; `journalctl -x MESSAGE_ID=<pending>` shows the explanation.
+37. Catalog: `journalctl --list-catalog` contains the Bascule events; `journalctl -x MESSAGE_ID=<pending>` shows the explanation.
 38. Shared GID: second local group on the daemon GID → `gid-shared`, `BootCheck = failed`, no forced restart.
 39. Assertions: `boot.initrd.secrets` not empty, systemd-boot with XBOOTLDR, GRUB → evaluation refused with a clear message.
 40. systemd-boot (without lanzaboote): type 1 entry, kernel or initrd deleted on the ESP → `boot-check-failed`.
-41. Languages: French session → application, notifications, icon menu, polkit prompt and `reprisectl` in French; English session → English; other language → English.
+41. Languages: French session → application, notifications, icon menu, polkit prompt and `basculectl` in French; English session → English; other language → English.
 42. Accessibility: whole path with the keyboard only (window, "Schedule…" dialog, history, notifications) and with the Orca screen reader (names of the day, hour and minutes fields, decorative icons silent); high contrast and large text.

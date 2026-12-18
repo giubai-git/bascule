@@ -1,13 +1,13 @@
-"""The application only uses what the daemon publishes (data/fr.giubai.Reprise1.xml)."""
+"""The application only uses what the daemon publishes (data/fr.giubai.Bascule1.xml)."""
 
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 
-from reprise.common import contract
+from bascule.common import contract
 
-XML = Path(__file__).resolve().parent.parent / "data" / "fr.giubai.Reprise1.xml"
+XML = Path(__file__).resolve().parent.parent / "data" / "fr.giubai.Bascule1.xml"
 
 
 def _iface() -> ET.Element:

@@ -1,14 +1,14 @@
-# Reprise
+# Bascule
 
 *English · [Français](README.fr.md)*
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/giubai-git/reprise/badge)](https://scorecard.dev/viewer/?uri=github.com/giubai-git/reprise)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/giubai-git/bascule/badge)](https://scorecard.dev/viewer/?uri=github.com/giubai-git/bascule)
 
-**Reprise restarts NixOS computers after an update, at a time that suits the people who use them.**
+**Bascule restarts NixOS computers after an update, at a time that suits the people who use them.**
 
 A NixOS computer can install an update on its own, but the new version only takes effect after a restart. On a fleet of shared computers, few people restart on their own, so updates, security fixes included, can wait for weeks.
 
-Reprise works like Windows Update. It tells people that an update is ready and what is new in it. They choose when to restart. If they wait too long, the computer restarts by itself at the deadline, never during working hours and always after a warning.
+Bascule works like Windows Update. It tells people that an update is ready and what is new in it. They choose when to restart. If they wait too long, the computer restarts by itself at the deadline, never during working hours and always after a warning.
 
 <p align="center">
   <img src="docs/screenshots/pending.en.png" width="440" alt="The Updates window: Restart required. NixOS 2026.12 is installed, automatic restart Friday, December 18 at 18:00 (in 4 days). Buttons Restart now and Schedule. What's new, grouped into New features, Improvements and Fixes, each note with a short explanation. Active hours 8:00 to 18:00, link to the update history.">
@@ -46,7 +46,7 @@ The application only informs: closing it does not prevent the restart. It follow
 - **Active hours** (for example 8:00 to 18:00): never an automatic restart during them.
 - **Night restarts** of computers that nobody is using, so that most updates go unnoticed.
 - **No surprise for someone back from leave**: a grace period after a long absence.
-- **Safety first**: before forcing a restart, Reprise checks that the new version can start. If a computer fails to start it, Reprise stops forcing restarts on that computer and tells its user to contact support.
+- **Safety first**: before forcing a restart, Bascule checks that the new version can start. If a computer fails to start it, Bascule stops forcing restarts on that computer and tells its user to contact support.
 - **A pilot mode** (observation): reminders only, no forced restart, while you check the behavior on a few computers.
 - **A tool for support**: postpone the deadline of one computer, or ask for a quick restart, by ticket number.
 - **Everything in the system journal**, ready for your monitoring tools.
@@ -56,7 +56,7 @@ The application only informs: closing it does not prevent the restart. It follow
 
 - NixOS on UEFI, started with **systemd-boot** or **lanzaboote** (GRUB is not supported).
 - nixpkgs 26.11 or later (systemd 262, libadwaita 1.5).
-- For the application: the GNOME desktop. The status icon needs an AppIndicator extension. Without a desktop (servers, kiosks), Reprise works without an interface.
+- For the application: the GNOME desktop. The status icon needs an AppIndicator extension. Without a desktop (servers, kiosks), Bascule works without an interface.
 
 Precise conditions (ESP, XBOOTLDR, disk encryption bound to the TPM) are listed in [Technical details](#technical-details).
 
@@ -66,10 +66,10 @@ With flakes:
 
 ```nix
 {
-  inputs.reprise.url = "github:giubai-git/reprise";
-  outputs = { nixpkgs, reprise, ... }: {
+  inputs.bascule.url = "github:giubai-git/bascule";
+  outputs = { nixpkgs, bascule, ... }: {
     nixosConfigurations.desktop = nixpkgs.lib.nixosSystem {
-      modules = [ reprise.nixosModules.reprise ./configuration.nix ];
+      modules = [ bascule.nixosModules.bascule ./configuration.nix ];
     };
   };
 }
@@ -78,20 +78,20 @@ With flakes:
 Without flakes ([npins](https://github.com/andir/npins), niv):
 
 ```sh
-npins add github giubai-git reprise --branch main
+npins add github giubai-git bascule --branch main
 ```
 
 ```nix
 { sources, ... }:
 {
-  imports = [ (import sources.reprise).nixosModules.reprise ];
+  imports = [ (import sources.bascule).nixosModules.bascule ];
 }
 ```
 
 ## Configuration
 
 ```nix
-services.reprise = {
+services.bascule = {
   enable = true;
   ui.enable = true;                              # the Updates application (default with GNOME)
   reboot = {
@@ -99,7 +99,7 @@ services.reprise = {
     activeHours = { start = 8; end = 18; };      # never an automatic restart during these hours
     enforce = false;                             # pilot mode to begin with
   };
-  support.group = "desktop-support";             # members can use reprisectl extend / reboot-soon
+  support.group = "desktop-support";             # members can use basculectl extend / reboot-soon
   release = {                                    # shown in the window
     version = "2026.12";
     notes = [
@@ -124,10 +124,10 @@ Up to 10 notes, each a plain title or a title with a description, a category and
 
 ### Components
 
-- **`reprised` daemon** (Rust, unprivileged system user, about 8 MB of memory): detects the pending generation with `bootctl`, computes the deadline (active hours, security deadline, grace period after an absence), and schedules the restart with logind, which carries it out even if the daemon stops. It checks that the new generation can boot (image, kernel, initrd; TPM policy with lanzaboote), restarts idle computers at night, and has an observation mode for a pilot.
+- **`basculed` daemon** (Rust, unprivileged system user, about 8 MB of memory): detects the pending generation with `bootctl`, computes the deadline (active hours, security deadline, grace period after an absence), and schedules the restart with logind, which carries it out even if the daemon stops. It checks that the new generation can boot (image, kernel, initrd; TPM policy with lanzaboote), restarts idle computers at night, and has an observation mode for a pilot.
 - **Updates application** (Python, GTK 4, libadwaita): window, progressive reminders, urgent alert 15 min before, status icon, scheduling, history, what's new.
-- **`reprisectl`** (Rust): status, history and settings (text or JSON); extension and quick restart for a support group.
-- **D-Bus interface** `fr.giubai.Reprise1`, with permissions limited by polkit. It is the contract between the daemon and the application.
+- **`basculectl`** (Rust): status, history and settings (text or JSON); extension and quick restart for a support group.
+- **D-Bus interface** `fr.giubai.Bascule1`, with permissions limited by polkit. It is the contract between the daemon and the application.
 
 Typical configurations (pilot, office desktops, kiosk, security update, daemon only): [`docs/configurations.md`](docs/configurations.md).
 
@@ -141,7 +141,7 @@ Full specification: [`docs/specification.md`](docs/specification.md) (index, spl
 
 ### Languages
 
-The application, its `.desktop` file, AppStream metadata, polkit messages, the journal catalog (`journalctl -x`) and `reprisectl` are in English, with a French translation chosen from the session language (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`). Daemon journal messages and the specification are in English only. To add a language: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+The application, its `.desktop` file, AppStream metadata, polkit messages, the journal catalog (`journalctl -x`) and `basculectl` are in English, with a French translation chosen from the session language (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`). Daemon journal messages and the specification are in English only. To add a language: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Security
 
@@ -149,7 +149,7 @@ The daemon has neither root rights nor capabilities: polkit only grants it the s
 
 ### Personal data
 
-Reprise keeps no personal data outside the computer and sends nothing over the network. The system journal records the UID of the person who schedules or cancels a restart, and the UID and ticket number of support actions; the support reason is a ticket number only, so no name can reach the journal. The update history and the per-user state file contain no personal data. The journal retention period is set by the host (`MaxRetentionSec` of journald): choose it with your data protection officer. Details for the register of processing activities: specification, §9.1.
+Bascule keeps no personal data outside the computer and sends nothing over the network. The system journal records the UID of the person who schedules or cancels a restart, and the UID and ticket number of support actions; the support reason is a ticket number only, so no name can reach the journal. The update history and the per-user state file contain no personal data. The journal retention period is set by the host (`MaxRetentionSec` of journald): choose it with your data protection officer. Details for the register of processing activities: specification, §9.1.
 
 ### Accessibility
 
@@ -161,4 +161,4 @@ Building, tests, translations, screenshots and the release process: [`CONTRIBUTI
 
 ## License
 
-MIT, © 2026 Anthony Bailly. See [`LICENSE`](LICENSE). The licenses of the Rust crates built into the binaries are in [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installed with the package in `share/doc/reprise`.
+MIT, © 2026 Anthony Bailly. See [`LICENSE`](LICENSE). The licenses of the Rust crates built into the binaries are in [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installed with the package in `share/doc/bascule`.

@@ -1,4 +1,4 @@
-//! reprisectl: support tool (§3.11).
+//! basculectl: support tool (§3.11).
 //!
 //! Exit codes: 0 success, 1 error, 2 permission denied, 3 nothing pending.
 //! Output in English, or in French when the locale is French (`LC_ALL`, `LC_MESSAGES`, LANG).
@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 use std::process::ExitCode;
 
+use bascule::{iface, settings, state, system};
 use clap::{Parser, Subcommand};
-use reprise::{iface, settings, state, system};
 use serde_json::{Value, json};
 use zbus::{OwnedVariant, Variant};
 
@@ -49,18 +49,18 @@ fn french_error(name: &str) -> Option<&'static str> {
 
 /// Methods of the interface; properties are read in one call (`GetAll`), whatever their list.
 #[zbus::proxy(
-    interface = "fr.giubai.Reprise1",
-    default_service = "fr.giubai.Reprise1",
-    default_path = "/fr/giubai/Reprise1"
+    interface = "fr.giubai.Bascule1",
+    default_service = "fr.giubai.Bascule1",
+    default_path = "/fr/giubai/Bascule1"
 )]
-trait Reprise {
+trait Bascule {
     fn get_history(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
     fn extend(&self, until: u64, reason: &str) -> zbus::Result<()>;
     fn reboot_soon(&self, reason: &str) -> zbus::Result<()>;
 }
 
 #[derive(Parser)]
-#[command(name = "reprisectl", about = "System updates: status and support actions (Reprise).")]
+#[command(name = "basculectl", about = "System updates: status and support actions (Bascule).")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -162,8 +162,8 @@ fn local(ts: u64) -> String {
         .to_string()
 }
 
-async fn proxy() -> zbus::Result<RepriseProxy<'static>> {
-    RepriseProxy::new(&system::connect().await?).await
+async fn proxy() -> zbus::Result<BasculeProxy<'static>> {
+    BasculeProxy::new(&system::connect().await?).await
 }
 
 /// Every published property, in one call (`--json`: property names as keys).
@@ -240,7 +240,7 @@ async fn history(json_out: bool) -> zbus::Result<u8> {
 }
 
 fn config(json_out: bool) -> u8 {
-    let path = system::test_env("REPRISE_CONFIG").unwrap_or_else(|| settings::CONFIG_PATH.into());
+    let path = system::test_env("BASCULE_CONFIG").unwrap_or_else(|| settings::CONFIG_PATH.into());
     let (s, problems) = settings::parse(state::read_bytes(&path, state::MAX_FILE_BYTES).as_deref());
     let data = json!({ "settings": settings::as_json(&s), "invalid": problems });
     if json_out {

@@ -16,7 +16,7 @@ use crate::{detect, settings, state};
 /// Allowed prefix of the links, as an administrator would set it.
 const PREFIX: &str = "https://intranet.example.org/";
 
-/// Release file of a generation (`share/reprise/release.json`).
+/// Release file of a generation (`share/bascule/release.json`).
 pub fn release_file(data: &[u8]) {
     let r = release::parse(data, &[PREFIX.to_owned()]);
     assert!(r.version.len() <= MAX_VERSION_LEN);
@@ -54,7 +54,7 @@ pub fn boot_image(data: &[u8]) {
     }
 }
 
-/// Configuration written by the NixOS module (`/etc/reprise/config.json`).
+/// Configuration written by the NixOS module (`/etc/bascule/config.json`).
 pub fn configuration(data: &[u8]) {
     let (s, _problems) = settings::parse(Some(data));
     assert!(s.active_hours_start <= s.active_hours_end);
@@ -66,7 +66,7 @@ pub fn configuration(data: &[u8]) {
     assert_eq!(problems, Vec::<String>::new(), "faulty key in a configuration written by the daemon");
 }
 
-/// State and history files of the daemon (`/var/lib/reprise`), read back after a write.
+/// State and history files of the daemon (`/var/lib/bascule`), read back after a write.
 pub fn state_files(data: &[u8]) {
     if let Ok(s) = state::state_from_bytes(data) {
         let written = serde_json::to_vec(&state::state_to_json(&s)).expect("JSON of the state");

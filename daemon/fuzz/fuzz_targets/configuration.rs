@@ -1,4 +1,4 @@
-//! Fuzz target: see `reprise::fuzzing::configuration`.
+//! Fuzz target: see `bascule::fuzzing::configuration`.
 #![no_main]
 
-libfuzzer_sys::fuzz_target!(|data: &[u8]| reprise::fuzzing::configuration(data));
+libfuzzer_sys::fuzz_target!(|data: &[u8]| bascule::fuzzing::configuration(data));

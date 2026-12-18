@@ -1,0 +1,193 @@
+# Journal catalog of Bascule, French translation. English: bascule.catalog.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 fr
+Subject: Bascule : Réglages chargés
+Defined-By: Bascule
+
+Événement « config ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a31 fr
+Subject: Bascule : Réglages invalides : valeurs par défaut utilisées pour les clés fautives
+Defined-By: Bascule
+
+Événement « config-invalid ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a32 fr
+Subject: Bascule : Mise à jour en attente de redémarrage
+Defined-By: Bascule
+
+Événement « pending ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a33 fr
+Subject: Bascule : Lecture du chargeur impossible : rien n'est considéré en attente pour ce passage
+Defined-By: Bascule
+
+Événement « detect-failed ». Vérifier `bootctl list` et le montage de /boot (lisible par le groupe bascule). Rien n'est redémarré tant que le chargeur n'est pas lisible.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a34 fr
+Subject: Bascule : Entrée de démarrage par défaut refusée
+Defined-By: Bascule
+
+Événement « invalid-target ». L'entrée de démarrage par défaut ne désigne pas une génération valide du store. Vérifier le dernier déploiement Comin.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a35 fr
+Subject: Bascule : Redémarrage planifié par l'utilisateur
+Defined-By: Bascule
+
+Événement « scheduled ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a36 fr
+Subject: Bascule : Planification annulée par l'utilisateur
+Defined-By: Bascule
+
+Événement « schedule-cancelled ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a37 fr
+Subject: Bascule : Demande de planification refusée
+Defined-By: Bascule
+
+Événement « schedule-refused ».
+
+-- 8ee85eec8dea4dfa88da16dccf629c51 fr
+Subject: Bascule : Action du support refusée
+Defined-By: Bascule
+
+Événement « support-refused ». Une dérogation (basculectl extend) ou un redémarrage demandé par le support (basculectl reboot-soon) a été refusé. BASCULE_UID : qui a demandé ; BASCULE_ACTION : extend ou reboot-soon ; BASCULE_REASON : l'erreur (NotAuthorized : appelant hors du groupe du support ; InvalidReason : motif qui n'est pas un numéro de ticket, non enregistré ; NothingPending, OutOfWindow, AlreadyExtended, TooManyRequests). Des refus NotAuthorized répétés venant d'un compte hors du groupe du support méritent un examen.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a38 fr
+Subject: Bascule : Redémarrage programmé auprès de logind
+Defined-By: Bascule
+
+Événement « reboot ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a39 fr
+Subject: Bascule : Mise à jour appliquée
+Defined-By: Bascule
+
+Événement « applied ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a3a fr
+Subject: Bascule : Mode observation : un redémarrage aurait eu lieu
+Defined-By: Bascule
+
+Événement « would-reboot ». Mode observation : aucun redémarrage n'a eu lieu. Sert au bilan du pilote.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a3b fr
+Subject: Bascule : Contrôle de démarrabilité en échec : redémarrage automatique suspendu
+Defined-By: Bascule
+
+Événement « boot-check-failed ». Le redémarrage automatique est suspendu. Motif dans BASCULE_REASON : image, noyau-initrd ou tpm-policy. Corriger le déploiement (switch-to-configuration boot), puis vérifier par basculectl status.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a3c fr
+Subject: Bascule : Dérogation accordée par le support
+Defined-By: Bascule
+
+Événement « extended ». Action du support (UID, motif). À rapprocher du ticket.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a3d fr
+Subject: Bascule : Redémarrage rapproché par le support
+Defined-By: Bascule
+
+Événement « reboot-soon ». Action du support (UID, motif). À rapprocher du ticket.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a3e fr
+Subject: Bascule : Le poste a démarré sur une génération qui n'est pas l'entrée par défaut
+Defined-By: Bascule
+
+Événement « booted-older-generation ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a3f fr
+Subject: Bascule : La cible n'a pas démarré après un redémarrage du démon : redémarrage forcé suspendu
+Defined-By: Bascule
+
+Événement « target-boot-failed ». La nouvelle génération n'a pas démarré après un redémarrage décidé par le démon (ou l'agent a choisi l'ancienne dans le menu). Contacter l'agent, examiner le démarrage précédent (journalctl -b -1), puis basculectl reboot-soon --reason <ticket> ou attendre une nouvelle génération.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a40 fr
+Subject: Bascule : Seconde situation d'échec en 30 jours : pas de suspension
+Defined-By: Bascule
+
+Événement « target-boot-failed-repeat ». Seconde situation en 30 jours sur ce poste : l'échéance s'applique. Si la génération est réellement en panne, utiliser basculectl extend.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a41 fr
+Subject: Bascule : Lien de la fiche de version refusé
+Defined-By: Bascule
+
+Événement « invalid-url ». Le lien « En savoir plus » (detailsUrl) ne commence par aucun préfixe autorisé, ou une note contient un lien (adresse web, www., domaine/chemin) : GNOME Shell le rendrait cliquable dans la notification, hors des préfixes autorisés. Le lien est retiré, la note écartée. Mettre le lien dans detailsUrl.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a42 fr
+Subject: Bascule : Écart d'horloge détecté
+Defined-By: Bascule
+
+Événement « clock-jump ». L'horloge réelle s'écarte de l'heure de référence : vérifier la synchronisation NTP du poste.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a43 fr
+Subject: Bascule : Heure de référence ajustée à la première synchronisation
+Defined-By: Bascule
+
+Événement « clock-sync ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a44 fr
+Subject: Bascule : Pas de synchronisation de l'heure après 1 h : ancrage initial conservé
+Defined-By: Bascule
+
+Événement « clock-unsynced ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a45 fr
+Subject: Bascule : État illisible ou de format inconnu : état recréé avec des bornes prudentes
+Defined-By: Bascule
+
+Événement « state-reset ». Fichier d'état illisible ou d'un format inconnu (retour à une ancienne génération). Bornes prudentes appliquées ; l'ancien fichier est gardé en .discarded.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a46 fr
+Subject: Bascule : Programmation refusée par logind (verrou bloquant)
+Defined-By: Bascule
+
+Événement « schedule-blocked ». Un verrou bloquant empêche la programmation (systemd-inhibit --list). Le démon réessaie toutes les 5 minutes.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a47 fr
+Subject: Bascule : Redémarrage reporté : un compte système tient un verrou bloquant
+Defined-By: Bascule
+
+Événement « inhibitor-postponed ».
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a48 fr
+Subject: Bascule : Programmation de logind remplacée ou annulée par un administrateur
+Defined-By: Bascule
+
+Événement « schedule-overridden ». Un administrateur a remplacé ou annulé la programmation (shutdown -r / shutdown -c). Elle est respectée pour l'échéance en cours.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a49 fr
+Subject: Bascule : Délai de grâce accordé après une veille de plus de 24 h
+Defined-By: Bascule
+
+Événement « grace ». Le portable a été en veille plus de 24 h : 4 h de plus accordées une fois avant le redémarrage forcé.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a4a fr
+Subject: Bascule : Réveil des postes fixes : minuterie démarrée ou arrêtée
+Defined-By: Bascule
+
+Événement « wake-armed ». Poste fixe : la minuterie de réveil est démarrée (mise à jour en attente) ou arrêtée. Une erreur signale un droit polkit manquant.
+
+-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a4b fr
+Subject: Bascule : Redémarrage de nuit refusé par logind (verrou) : nouvel essai au passage suivant
+Defined-By: Bascule
+
+Événement « night-refused ». Le redémarrage de nuit a été refusé par logind, en général à cause d'un verrou (mise à jour de micrologiciel, sauvegarde). Nouvel essai au passage suivant.
+
+-- c3ae3b98c1be4557ba24c367114dceec fr
+Subject: Bascule : GID du démon partagé avec un autre groupe : redémarrage forcé suspendu
+Defined-By: Bascule
+
+Événement « gid-shared ». Le GID du groupe bascule (champ BASCULE_GID, 902 par défaut) appartient aussi à un autre groupe local (BASCULE_GROUPS). Ce GID est repris dans les options de montage de l'ESP : l'autre groupe pourrait la lire. Le redémarrage forcé est suspendu (BootCheck = failed, motif gid-shared). Choisir un GID libre (option services.bascule.gid) ou renuméroter l'autre groupe, puis redéployer.
+
+-- 83568ca733d64da19d75c994d76de505 fr
+Subject: Bascule : Fuseau horaire illisible : heures calculées en UTC
+Defined-By: Bascule
+
+Événement « tz-fallback » (une fois par démarrage du démon). /etc/localtime est absent ou illisible : les heures d'activité, la fenêtre de planification et le redémarrage de nuit sont calculés en UTC, donc décalés d'une à deux heures en France. Configurer time.timeZone (par exemple "Europe/Paris") ou timedatectl set-timezone. Le fuseau est relu à chaque passage : la correction est prise en compte sans redémarrer le démon.
+
+-- 4a4d62bf7f964ceb8b8d7a99c07fe04c fr
+Subject: Bascule : État impossible à écrire sur le disque
+Defined-By: Bascule
+
+Événement « state-write-failed ». Le démon n'a pas pu écrire /var/lib/bascule/state.json ou history.json (BASCULE_ERROR : disque plein, erreur d'entrée-sortie, droits). Il continue à partir de la mémoire et réessaie à la prochaine modification, mais un redémarrage du démon ou du poste perdrait le dernier état (planification, dérogation, motif du redémarrage). Vérifier l'espace libre et le système de fichiers de /var/lib, puis les droits de /var/lib/bascule (propriétaire bascule, mode 0700).

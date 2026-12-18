@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]  # SPDX license (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "reprise-gtk"
+name = "bascule-gtk"
 version = "0.4.0"
-description = "Reprise: the Updates application (the reprised daemon is in Rust, in daemon/)"
+description = "Bascule: the Updates application (the basculed daemon is in Rust, in daemon/)"
 requires-python = ">=3.11"
 readme = "README.md"
 authors = [{ name = "Anthony Bailly" }]
@@ -13,10 +13,10 @@ license = "MIT"
 license-files = ["LICENSE"]
 
 [project.scripts]
-reprise = "reprise.app.main:main"
+bascule = "bascule.app.main:main"
 
 [tool.setuptools.packages.find]
-include = ["reprise*"]
+include = ["bascule*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -33,7 +33,7 @@ select = ["E", "F", "W", "B", "UP", "S", "I", "SIM", "RUF", "C4", "PTH", "PT", "
 # E501: line length handled by "ruff format" (long strings allowed)
 # D401: summaries say what a function gives ("Local time zone…"), as in the Rust documentation;
 # D105, D107: a constructor or a special method is documented by its class;
-# D403: a summary may start with a lower-case program name (logind, reprisectl)
+# D403: a summary may start with a lower-case program name (logind, basculectl)
 ignore = ["S603", "S101", "UP035", "E501", "D401", "D105", "D107", "D403"]
 # En dash in hour ranges (French typography)
 allowed-confusables = ["–"]
@@ -51,7 +51,7 @@ max-complexity = 12
 [tool.mypy]
 python_version = "3.11"
 # The application, its tests, the screenshot script and the icon generator
-files = ["reprise", "tests", "docs/screenshots", "tools"]
+files = ["bascule", "tests", "docs/screenshots", "tools"]
 strict = true
 ignore_missing_imports = true  # gi (PyGObject) without annotations
 # GTK and libadwaita classes: types unknown to mypy (PyGObject without annotations)

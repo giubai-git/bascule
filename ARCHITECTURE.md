@@ -6,7 +6,7 @@ below point to it.
 
 ## In one paragraph
 
-A system daemon, `reprised` (Rust, unprivileged user `reprise`), takes every decision: it reads
+A system daemon, `basculed` (Rust, unprivileged user `bascule`), takes every decision: it reads
 the default boot entry every 5 minutes, works out when the computer must restart, and asks logind
 to restart it at that time. A session application, "Updates" (Python, GTK 4 and libadwaita), only
 shows what the daemon publishes on the system bus and forwards the user's requests. logind carries
@@ -16,16 +16,16 @@ deadline.
 ```mermaid
 flowchart LR
     bootctl["bootctl --json"] -->|every 5 min| loop
-    config["/etc/reprise/config.json"] --> loop
-    subgraph reprised["reprised (one thread)"]
+    config["/etc/bascule/config.json"] --> loop
+    subgraph basculed["basculed (one thread)"]
         loop["loop: passes, D-Bus requests"]
         guard["guard: sleep and shutdown"]
     end
-    loop <-->|state.json, history.json| disk[("/var/lib/reprise")]
+    loop <-->|state.json, history.json| disk[("/var/lib/bascule")]
     loop -->|ScheduleShutdown| logind
     guard -->|cancel before sleep| logind
     logind -->|PrepareForSleep, PrepareForShutdown| guard
-    loop <-->|"fr.giubai.Reprise1 (system bus)"| app["Updates application"]
+    loop <-->|"fr.giubai.Bascule1 (system bus)"| app["Updates application"]
     app -->|StatusNotifierItem| shell["GNOME Shell (AppIndicator)"]
     app -->|notifications| shell
 ```
@@ -36,7 +36,7 @@ One library crate and two binaries. Everything the binaries do not use is privat
 
 | Where | What |
 |---|---|
-| `src/bin/reprised.rs` | The loop: passes, D-Bus requests, sleep signals and the watchdog, on a single tokio thread. |
+| `src/bin/basculed.rs` | The loop: passes, D-Bus requests, sleep signals and the watchdog, on a single tokio thread. |
 | `src/daemon.rs` | `Daemon`: its state, its two clocks, the start and a pass. The submodules in `src/daemon/` add the logind schedule (`schedule.rs`), the night restart (`night.rs`), the D-Bus actions (`actions.rs`) and the power events (`power.rs`). |
 | `src/policy.rs` | Pure computation: restart time, active hours, night restart, grace period. No I/O; tested with tables and properties (`tests/policy.rs`). |
 | `src/guard.rs` | Next to the loop: holds the delay inhibitors, cancels the daemon's schedule before sleep, confirms the daemon's own shutdown. |
@@ -45,7 +45,7 @@ One library crate and two binaries. Everything the binaries do not use is privat
 | `src/detect.rs`, `src/checks.rs` | What the default boot entry boots, and whether it can boot (systemd-boot, lanzaboote, pcrlock). |
 | `src/iface.rs` | The published D-Bus interface: a view of the state, and requests passed to the loop. |
 | `src/settings.rs`, `src/release.rs`, `src/journal.rs`, `src/time.rs` | Configuration, release notes, journal events, the two time types. |
-| `src/bin/reprisectl.rs` | Support tool: reads the state, asks for an extension or a restart (§3.11). |
+| `src/bin/basculectl.rs` | Support tool: reads the state, asks for an extension or a restart (§3.11). |
 
 ### A pass
 
@@ -78,11 +78,11 @@ in order (`src/daemon.rs`):
 - **Fail towards restarting.** When something cannot be read (logind, the clock, a state file),
   the daemon takes the cautious reading: the deadline stays, the user keeps at least the notice
   delay, and a journal event says why.
-- **Contracts are files.** The D-Bus interface is `data/fr.giubai.Reprise1.xml`, checked against
+- **Contracts are files.** The D-Bus interface is `data/fr.giubai.Bascule1.xml`, checked against
   the daemon (snapshot test) and against the application (`tests/test_contract.py`). The bounds of
   the settings are checked between the NixOS module and the daemon (`nix/tests/limits.py`).
 
-## The application (`reprise/`)
+## The application (`bascule/`)
 
 | Where | What |
 |---|---|
@@ -100,7 +100,7 @@ are tested without GTK and without a bus.
 ## Packaging (`nix/`)
 
 `nix/daemon.nix` and `nix/app.nix` build the two packages; `nix/module.nix` is the NixOS module
-`services.reprise` (§6), which writes `config.json`, the units, the polkit rules and the D-Bus
+`services.bascule` (§6), which writes `config.json`, the units, the polkit rules and the D-Bus
 policy; its options follow the nixpkgs conventions (`mkPackageOption`, an `example` for each
 setting, `meta.maintainers` from `nix/maintainers.nix`). `nix/tests/` holds the NixOS test (a
 virtual machine running the whole chain), the bounds check and the check of the option

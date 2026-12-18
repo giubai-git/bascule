@@ -128,11 +128,11 @@ def bang() -> pathops.Path:
 
 
 ICONS = {
-    "fr.giubai.Reprise-symbolic": (
+    "fr.giubai.Bascule-symbolic": (
         "Restart needed: eight-pointed star (warning)",
         [("", arrow(5.6)), ("warning", star())],
     ),
-    "fr.giubai.Reprise-scheduled-symbolic": (
+    "fr.giubai.Bascule-scheduled-symbolic": (
         "Restart scheduled by the user: clock (success)",
         [
             ("", arrow(5.6)),
@@ -145,15 +145,15 @@ ICONS = {
             ),
         ],
     ),
-    "fr.giubai.Reprise-soon-symbolic": (
+    "fr.giubai.Bascule-soon-symbolic": (
         "Less than 24 h: orange dot, the warning color under the error color at 50 %",
         [("", arrow(5.6)), ("warning", circle(*BADGE, 3.1)), ("error", circle(*BADGE, 3.1))],
     ),
-    "fr.giubai.Reprise-urgent-symbolic": (
+    "fr.giubai.Bascule-urgent-symbolic": (
         'Urgent: red disc with "!" cut out (error)',
         [("", arrow(5.6)), ("error", minus(circle(*BADGE, 3.55), bang()))],
     ),
-    "fr.giubai.Reprise-paused-symbolic": (
+    "fr.giubai.Bascule-paused-symbolic": (
         "Automatic restart suspended: pause (foreground)",
         [
             (
@@ -166,7 +166,7 @@ ICONS = {
             )
         ],
     ),
-    "fr.giubai.Reprise-uptodate-symbolic": (
+    "fr.giubai.Bascule-uptodate-symbolic": (
         "Up to date: check cut out of a disc (success)",
         [
             ("", arrow(5.6)),

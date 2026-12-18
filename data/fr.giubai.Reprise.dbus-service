@@ -1,3 +1,0 @@
-[D-BUS Service]
-Name=fr.giubai.Reprise
-Exec=@out@/bin/reprise --gapplication-service

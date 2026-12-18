@@ -1,14 +1,14 @@
-# Reprise specification — The Updates application
+# Bascule specification — The Updates application
 
 Part of the [specification](../specification.md); section numbers (§) are shared by every part.
 
 ## 4. Updates application (session)
 
-GTK 4 + libadwaita, `Adw.Application`, identifier `fr.giubai.Reprise`, displayed name "Updates" ("Mises à jour" in French), `DBusActivatable=true`, visible in the application grid. The texts quoted below are the English ones; §4.7 describes the translation.
+GTK 4 + libadwaita, `Adw.Application`, identifier `fr.giubai.Bascule`, displayed name "Updates" ("Mises à jour" in French), `DBusActivatable=true`, visible in the application grid. The texts quoted below are the English ones; §4.7 describes the translation.
 
 ### 4.1 Start
 
-- Launched at login without a window (`/etc/xdg/autostart/fr.giubai.Reprise.desktop`, `Exec=reprise --gapplication-service`, `OnlyShowIn=GNOME;`).
+- Launched at login without a window (`/etc/xdg/autostart/fr.giubai.Bascule.desktop`, `Exec=bascule --gapplication-service`, `OnlyShowIn=GNOME;`).
 - **Sessions concerned**: the application asks logind for the graphical session of the user (`GetUser(uid)` → `Display` property → `Class`) and stops if the class is not `user` (the login screen has class `greeter`). No UID bound and no dependency on the UID range of a directory. To check in a VM: reading `Display` from an application placed under `user@.service`.
 - **No configuration of its own**: its only setting (reminder frequency) comes from the `UiSettings` D-Bus property of the daemon, read again at each `PropertiesChanged`. A single source.
 - Notification or icon clicked while it is closed: started again by D-Bus, the window opens.
@@ -76,7 +76,7 @@ No countdown window: the final notice relies on the urgent notification at H −
 
 ### 4.5 "Your computer is up to date"
 
-One line per user: **version** (`release.json`, §3.12) of the last announced version, in `~/.local/state/reprise/last-version`.
+One line per user: **version** (`release.json`, §3.12) of the last announced version, in `~/.local/state/bascule/last-version`.
 - At login: version of the booted generation (current entry of `GetHistory`) different **and** notes not empty → notification; file updated when it is closed. A technical generation (same version) therefore triggers nothing, even for a user who had not logged in since.
 - Different without notes → file updated without notification.
 - File missing (new account, first launch) → version recorded without notification.
@@ -85,30 +85,30 @@ One line per user: **version** (`release.json`, §3.12) of the last announced ve
 
 | State | `Status` | Icon | Tooltip |
 |---|---|---|---|
-| Nothing pending | `Passive` (hidden); with `ui.alwaysShowIcon`: `Active` | — ; with the option: `fr.giubai.Reprise-uptodate-symbolic` (check, `success`) | — ; with the option: "Your computer is up to date", menu: state · "Open Updates" |
-| Normal phase, more than 24 h | `Active` | `fr.giubai.Reprise-symbolic` (eight-pointed star, `warning`) | "Automatic restart Thursday, December 18 at 18:00" |
-| Restart scheduled by the user, more than 24 h | `Active` | `fr.giubai.Reprise-scheduled-symbolic` (clock, `success`) | "Restart scheduled …" |
-| Less than 24 h | `NeedsAttention` | `fr.giubai.Reprise-soon-symbolic` (orange dot: `warning` under `error` at 50 %) | "Automatic restart today at 18:00" (or "Restart scheduled …") |
-| Grace period | `NeedsAttention` | `fr.giubai.Reprise-soon-symbolic` | "Overdue update: restart at 13:10" |
-| Urgent phase | `NeedsAttention` | `fr.giubai.Reprise-urgent-symbolic` (red disc with "!", `error`) | "Restart in 14 minutes" |
-| Suspended (`Phase = suspended`) | `Active` | `fr.giubai.Reprise-paused-symbolic` (pause) | "Update suspended"; menu without "Schedule…" (and without "Restart now" for `target-boot-failed`) |
+| Nothing pending | `Passive` (hidden); with `ui.alwaysShowIcon`: `Active` | — ; with the option: `fr.giubai.Bascule-uptodate-symbolic` (check, `success`) | — ; with the option: "Your computer is up to date", menu: state · "Open Updates" |
+| Normal phase, more than 24 h | `Active` | `fr.giubai.Bascule-symbolic` (eight-pointed star, `warning`) | "Automatic restart Thursday, December 18 at 18:00" |
+| Restart scheduled by the user, more than 24 h | `Active` | `fr.giubai.Bascule-scheduled-symbolic` (clock, `success`) | "Restart scheduled …" |
+| Less than 24 h | `NeedsAttention` | `fr.giubai.Bascule-soon-symbolic` (orange dot: `warning` under `error` at 50 %) | "Automatic restart today at 18:00" (or "Restart scheduled …") |
+| Grace period | `NeedsAttention` | `fr.giubai.Bascule-soon-symbolic` | "Overdue update: restart at 13:10" |
+| Urgent phase | `NeedsAttention` | `fr.giubai.Bascule-urgent-symbolic` (red disc with "!", `error`) | "Restart in 14 minutes" |
+| Suspended (`Phase = suspended`) | `Active` | `fr.giubai.Bascule-paused-symbolic` (pause) | "Update suspended"; menu without "Schedule…" (and without "Restart now" for `target-boot-failed`) |
 
 Menu: state · "Restart now" · "Schedule…" · "Open Updates". Click: opens the window. No "Quit" entry.
 **State icons** (`data/`, symbolic 16 × 16, recolored by the theme): the restart arrow, plus at the bottom right a badge that tells the state by its **shape**, and by its color from the theme palette: eight-pointed star (update pending, class `warning`: yellow), clock (scheduled, class `success`: green), dot (less than 24 h or grace period: orange, drawn as a `warning` disc under an `error` disc at 50 % opacity, since the symbolic palette has no orange), disc with "!" cut out (urgent, class `error`: red; the dot of the previous state, turned red and marked, so the "!" alone tells the two apart without color), pause (suspended, panel color), check in a disc (up to date, class `success`, used by the window). The badge is cut out of the arrow, which stays whole (arrowhead included). Files in the symbolic icon format of GTK (read by its own parser since GTK 4.20): filled `<path>` elements only, colored by their class, no mask, stroke or `<polygon>`; generated by `tools/symbolic_icons.py` (skia-pathops), which turns the strokes into outlines and computes the cut-outs; `tests/test_icons.py` checks the format. One function (`tray.state_icon`) chooses the icon for the status icon and for the 64 px icon at the top of the window, dimmed except for the dot and the disc with "!". Installed by the package (`share/icons/hicolor/symbolic/apps`). Implementation: `app/tray.py` (about 280 lines: `org.kde.StatusNotifierWatcher`, `org.kde.StatusNotifierItem`, `com.canonical.dbusmenu` through `Gio.DBusConnection.register_object`; libayatana-appindicator depends on GTK 3). Without a watcher (extension missing): application without an icon, notifications intact. The extension is to be enabled by the host: the module does not touch the list of GNOME extensions.
 
 ### 4.7 Languages
 
-- **Main language**: English for the code, comments, Nix options and assertions, D-Bus error messages, journal messages, `--help` of `reprisectl` and documentation (`README.md`, this specification).
-- **Application**: every displayed text goes through gettext (`reprise/common/i18n.py`, domain `reprise`; `_()` and `ngettext()` resolved at call time). Catalogs: `po/reprise.pot` (template), `po/<lang>.po`, list `po/LINGUAS` (today `fr`); compiled with `msgfmt --check` by the package into `share/locale/<lang>/LC_MESSAGES/reprise.mo`. Lookup directory: `REPRISE_LOCALEDIR` (tests), otherwise `share/locale` of the package. Language chosen by gettext from the session (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`); English when nothing matches. Dates (`text.py`) are built from translated day and month names and translated formats: "Friday, December 18 at 18:00", French "vendredi 18 décembre à 18:00"; durations with plural forms; hour ranges "8:00 – 18:00", French "8 h – 18 h". Daemon errors are mapped by name to translated texts (`text.daemon_error`); the daemon message is only a fallback for an unknown name. Technical messages of the application (bus unavailable, history unreadable, time zone fallback) go to standard error, hence to the journal of the user session, in English, at the level set by `REPRISE_LOG_LEVEL` (default `WARNING`).
+- **Main language**: English for the code, comments, Nix options and assertions, D-Bus error messages, journal messages, `--help` of `basculectl` and documentation (`README.md`, this specification).
+- **Application**: every displayed text goes through gettext (`bascule/common/i18n.py`, domain `bascule`; `_()` and `ngettext()` resolved at call time). Catalogs: `po/bascule.pot` (template), `po/<lang>.po`, list `po/LINGUAS` (today `fr`); compiled with `msgfmt --check` by the package into `share/locale/<lang>/LC_MESSAGES/bascule.mo`. Lookup directory: `BASCULE_LOCALEDIR` (tests), otherwise `share/locale` of the package. Language chosen by gettext from the session (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`); English when nothing matches. Dates (`text.py`) are built from translated day and month names and translated formats: "Friday, December 18 at 18:00", French "vendredi 18 décembre à 18:00"; durations with plural forms; hour ranges "8:00 – 18:00", French "8 h – 18 h". Daemon errors are mapped by name to translated texts (`text.daemon_error`); the daemon message is only a fallback for an unknown name. Technical messages of the application (bus unavailable, history unreadable, time zone fallback) go to standard error, hence to the journal of the user session, in English, at the level set by `BASCULE_LOG_LEVEL` (default `WARNING`).
 - **Desktop files, AppStream metadata, polkit**: English with `[fr]` keys and `xml:lang="fr"` elements, validated at build time.
-- **Journal catalog**: `reprise.catalog` (English) and `reprise.fr.catalog` (French), §3.14.
-- **`reprisectl`**: English, French when the locale is French (§3.11).
+- **Journal catalog**: `bascule.catalog` (English) and `bascule.fr.catalog` (French), §3.14.
+- **`basculectl`**: English, French when the locale is French (§3.11).
 - **Not translated**: release notes (written by the administrator in the language of the users, §3.12), journal `MESSAGE` fields and structured fields, `--json` outputs, D-Bus names and values.
 - **Updating the catalogs** after a change of texts:
   ```sh
   xgettext --language=Python --keyword=_ --keyword=ngettext:1,2 --add-comments=Translators \
-    --from-code=UTF-8 --package-name=reprise --package-version=0.2.1 \
-    --msgid-bugs-address=https://github.com/giubai-git/reprise/issues -o po/reprise.pot $(git ls-files 'reprise/*.py' | sort)
-  msgmerge -U po/fr.po po/reprise.pot
+    --from-code=UTF-8 --package-name=bascule --package-version=0.2.1 \
+    --msgid-bugs-address=https://github.com/giubai-git/bascule/issues -o po/bascule.pot $(git ls-files 'bascule/*.py' | sort)
+  msgmerge -U po/fr.po po/bascule.pot
   ```
   `tests/test_i18n.py` checks that every text of the sources has a French translation with the same placeholders, that no translation is obsolete, and a sample of French and English renderings. Adding a language: `po/<lang>.po` and a line in `po/LINGUAS`.

@@ -86,7 +86,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix
       - name: Build (cargo test, pytest, .desktop, AppStream and XML validators, bounds of the settings, option docs)
-        run: nix build -L .#reprise .#reprise-gtk .#checks.x86_64-linux.limits .#checks.x86_64-linux.options
+        run: nix build -L .#bascule .#bascule-gtk .#checks.x86_64-linux.limits .#checks.x86_64-linux.options
       # Tools of the locked nixpkgs (flake.lock), the same locally: nix develop
       - name: Rust (format, clippy, cargo deny, documentation, fuzz targets)
         run: |
@@ -141,7 +141,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix
       - name: Build (cargo test, pytest)
-        run: nix build -L .#packages.aarch64-linux.reprise .#packages.aarch64-linux.reprise-gtk
+        run: nix build -L .#packages.aarch64-linux.bascule .#packages.aarch64-linux.bascule-gtk
 
   msrv:
     name: Rust 1.89 (declared minimum version)

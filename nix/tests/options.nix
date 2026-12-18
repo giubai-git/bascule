@@ -17,7 +17,7 @@ let
         { _module.check = false; }
       ];
       specialArgs = { inherit pkgs; };
-    }).options.services.reprise;
+    }).options.services.bascule;
   all = lib.collect lib.isOption options;
   problems =
     map (o: "${o}: no description") (
@@ -28,6 +28,6 @@ let
     );
 in
 assert lib.assertMsg (problems == [ ]) (lib.concatStringsSep "\n" problems);
-pkgs.runCommand "reprise-options" { } ''
+pkgs.runCommand "bascule-options" { } ''
   echo "${toString (builtins.length all)} options documented, examples accepted by their types" > $out
 ''

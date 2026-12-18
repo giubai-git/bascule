@@ -1,6 +1,6 @@
-"""Part of the fr.giubai.Reprise1 interface used by the application.
+"""Part of the fr.giubai.Bascule1 interface used by the application.
 
-Checked against data/fr.giubai.Reprise1.xml (tests/test_contract.py), itself checked against
+Checked against data/fr.giubai.Bascule1.xml (tests/test_contract.py), itself checked against
 the daemon (the daemon's "introspection" test): a rename on either side fails the tests.
 """
 
@@ -17,9 +17,9 @@ from .notes import Note
 
 log = logging.getLogger(__name__)
 
-NAME: Final = "fr.giubai.Reprise1"
-PATH: Final = "/fr/giubai/Reprise1"
-IFACE: Final = "fr.giubai.Reprise1"
+NAME: Final = "fr.giubai.Bascule1"
+PATH: Final = "/fr/giubai/Bascule1"
+IFACE: Final = "fr.giubai.Bascule1"
 ERROR_PREFIX: Final = IFACE + ".Error."
 
 # Property -> D-Bus type

@@ -12,7 +12,7 @@
 //! `Daemon::to_real` and `Daemon::to_ref`, which apply the offset between them.
 //!
 //! ```
-//! use reprise::time::{RealTime, RefTime};
+//! use bascule::time::{RealTime, RefTime};
 //!
 //! let seen = RefTime::from_secs(1_797_000_000);
 //! let deadline = seen + 7 * 86_400; // a time plus a duration is a time
@@ -26,7 +26,7 @@
 //! ```
 //!
 //! ```compile_fail
-//! use reprise::time::{RealTime, RefTime};
+//! use bascule::time::{RealTime, RefTime};
 //! let real: RealTime = RefTime::from_secs(0); // mismatched types
 //! ```
 

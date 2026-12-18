@@ -11,8 +11,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from reprise.app import tray
-from reprise.common.contract import Snapshot
+from bascule.app import tray
+from bascule.common.contract import Snapshot
 
 
 def test_states(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) -> None:
@@ -75,8 +75,8 @@ HELPER = textwrap.dedent("""
     import sys, time
     sys.path.insert(0, sys.argv[1])
     from gi.repository import GLib
-    from reprise.app import tray
-    from reprise.common.contract import Snapshot
+    from bascule.app import tray
+    from bascule.common.contract import Snapshot
     t = tray.Tray(lambda a: print("ACTION", a, flush=True))
     s = Snapshot(pending=True, phase="urgent", reboot_at=int(time.time()) + 840)
     st = tray.tray_state(s, int(time.time()), __import__("zoneinfo").ZoneInfo("UTC"))

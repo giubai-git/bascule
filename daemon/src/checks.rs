@@ -199,11 +199,11 @@ mod tests {
     fn shared_gid() {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("group");
-        std::fs::write(&f, "root:x:0:\nreprise:x:902:\nother:x:902:\nwheel:x:1:\n").unwrap();
-        assert_eq!(gid_shared(902, "reprise", f.to_str().unwrap()), ["other"]);
-        std::fs::write(&f, "root:x:0:\nreprise:x:902:\n").unwrap();
-        assert_eq!(gid_shared(902, "reprise", f.to_str().unwrap()), Vec::<String>::new());
+        std::fs::write(&f, "root:x:0:\nbascule:x:902:\nother:x:902:\nwheel:x:1:\n").unwrap();
+        assert_eq!(gid_shared(902, "bascule", f.to_str().unwrap()), ["other"]);
+        std::fs::write(&f, "root:x:0:\nbascule:x:902:\n").unwrap();
+        assert_eq!(gid_shared(902, "bascule", f.to_str().unwrap()), Vec::<String>::new());
         // daemon group not listed with this GID (tests, other installation): does not apply
-        assert_eq!(gid_shared(0, "reprise", f.to_str().unwrap()), Vec::<String>::new());
+        assert_eq!(gid_shared(0, "bascule", f.to_str().unwrap()), Vec::<String>::new());
     }
 }

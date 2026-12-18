@@ -1,11 +1,11 @@
 //! Restart time computation: tables, properties, night, grace period.
 #![allow(clippy::unwrap_used)] // test helpers: a failure must stop the test
 
+use bascule::policy::{self, Inputs, NightInputs, PendingTarget, Phase, compute_reboot_at};
+use bascule::time::{RealTime, RefTime};
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use proptest::prelude::*;
-use reprise::policy::{self, Inputs, NightInputs, PendingTarget, Phase, compute_reboot_at};
-use reprise::time::{RealTime, RefTime};
 
 /// No time.
 const N: RefTime = RefTime::NONE;

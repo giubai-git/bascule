@@ -1,4 +1,4 @@
-# Reprise — specification
+# Bascule — specification
 
 Restart after an update for NixOS: system daemon and GNOME application.
 
@@ -9,11 +9,11 @@ The specification is split by subject; section numbers (§) are unchanged and sh
 - **[Goals and architecture](specification/overview.md)**
   - §1 Goals
   - §2 Architecture
-- **[The reprised daemon](specification/daemon.md)**
-  - §3 `reprised` daemon (no root privileges)
+- **[The basculed daemon](specification/daemon.md)**
+  - §3 `basculed` daemon (no root privileges)
     - §3.1 Service, identity and permissions
     - §3.2 Detection and loop
-    - §3.3 D-Bus interface `fr.giubai.Reprise1`
+    - §3.3 D-Bus interface `fr.giubai.Bascule1`
     - §3.4 Scheduling and polkit
     - §3.5 Restart carried out by logind
     - §3.6 History
@@ -38,7 +38,7 @@ The specification is split by subject; section numbers (§) are unchanged and sh
     - §4.7 Languages
 - **[Packages and NixOS module](specification/packaging.md)**
   - §5 Packages
-  - §6 Standalone NixOS module `services.reprise`
+  - §6 Standalone NixOS module `services.bascule`
     - §6.1 Settings
 - **[Layout and tests](specification/development.md)**
   - §7 Layout

@@ -1,18 +1,18 @@
 # Entry point without flakes (npins, niv, fetchTarball): no flake evaluation and no
 # download at evaluation time.
 #
-#   reprise = import sources.reprise;
-#   imports = [ reprise.nixosModules.reprise ];
+#   bascule = import sources.bascule;
+#   imports = [ bascule.nixosModules.bascule ];
 rec {
   nixosModules = rec {
-    reprise = ./nix/module.nix;
-    default = reprise;
+    bascule = ./nix/module.nix;
+    default = bascule;
   };
 
   # Packages and NixOS test for a given nixpkgs
   packagesFor = pkgs: {
-    reprise = pkgs.callPackage ./nix/daemon.nix { };
-    reprise-gtk = pkgs.callPackage ./nix/app.nix { };
+    bascule = pkgs.callPackage ./nix/daemon.nix { };
+    bascule-gtk = pkgs.callPackage ./nix/app.nix { };
   };
   testsFor = pkgs: {
     nixos = import ./nix/tests/nixos.nix { inherit pkgs; };

@@ -1,4 +1,4 @@
-//! Release file (`etc/reprise/release.json` of each generation): reading, cleaning,
+//! Release file (`etc/bascule/release.json` of each generation): reading, cleaning,
 //! synthesis (§3.12).
 //!
 //! The content comes from the repository (unsigned): everything is validated again here,
@@ -26,7 +26,7 @@ pub(crate) const MAX_URL_LEN: usize = 512;
 /// Larger release files are ignored.
 pub(crate) const MAX_FILE_BYTES: u64 = 64 * 1024;
 /// Release file, relative to the generation.
-pub(crate) const RELEASE_FILE: &str = "etc/reprise/release.json";
+pub(crate) const RELEASE_FILE: &str = "etc/bascule/release.json";
 /// Smaller security deadlines are ignored.
 pub(crate) const MIN_MAX_DEFERRAL: i64 = 3600;
 

@@ -2,8 +2,8 @@
 Type=Application
 Name=Updates
 Name[fr]=Mises à jour
-Exec=reprise --gapplication-service
-Icon=fr.giubai.Reprise
+Exec=bascule --gapplication-service
+Icon=fr.giubai.Bascule
 OnlyShowIn=GNOME;
 NoDisplay=true
 X-GNOME-AutoRestart=false

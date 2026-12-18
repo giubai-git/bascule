@@ -1,14 +1,14 @@
-# Reprise
+# Bascule
 
 *[English](README.md) · Français*
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/giubai-git/reprise/badge)](https://scorecard.dev/viewer/?uri=github.com/giubai-git/reprise)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/giubai-git/bascule/badge)](https://scorecard.dev/viewer/?uri=github.com/giubai-git/bascule)
 
-**Reprise redémarre les ordinateurs sous NixOS après une mise à jour, au moment qui convient à leurs utilisateurs.**
+**Bascule redémarre les ordinateurs sous NixOS après une mise à jour, au moment qui convient à leurs utilisateurs.**
 
 Un ordinateur sous NixOS peut installer une mise à jour tout seul, mais la nouvelle version ne prend effet qu'au redémarrage. Sur un parc de postes partagés, peu de gens redémarrent d'eux-mêmes : les mises à jour, correctifs de sécurité compris, peuvent attendre des semaines.
 
-Reprise fonctionne comme Windows Update. Il prévient qu'une mise à jour est prête et présente ses nouveautés. Chacun choisit quand redémarrer. Sans action de sa part, le poste redémarre de lui-même à l'échéance, jamais pendant les heures de travail et toujours après un avertissement.
+Bascule fonctionne comme Windows Update. Il prévient qu'une mise à jour est prête et présente ses nouveautés. Chacun choisit quand redémarrer. Sans action de sa part, le poste redémarre de lui-même à l'échéance, jamais pendant les heures de travail et toujours après un avertissement.
 
 <p align="center">
   <img src="docs/screenshots/pending.fr.png" width="440" alt="Fenêtre Mises à jour : Redémarrage nécessaire. NixOS 2026.12 est installé, redémarrage automatique vendredi 18 décembre à 18:00 (dans 4 jours). Boutons Redémarrer maintenant et Planifier. Nouveautés regroupées en Nouvelles fonctions, Améliorations et Corrections, chacune avec une courte explication ; heures d'activité de 8 h à 18 h, lien vers l'historique des mises à jour.">
@@ -48,7 +48,7 @@ L'application ne fait qu'informer : la fermer n'empêche pas le redémarrage. El
 - **Des heures d'activité** (par exemple de 8 h à 18 h) : jamais de redémarrage automatique pendant celles-ci.
 - **Le redémarrage de nuit** des postes que personne n'utilise : la plupart des mises à jour passent inaperçues.
 - **Pas de surprise au retour de congés** : un délai de grâce après une longue absence.
-- **La sûreté d'abord** : avant de forcer un redémarrage, Reprise vérifie que la nouvelle version peut démarrer. Si un poste n'arrive pas à la démarrer, Reprise cesse de forcer les redémarrages sur ce poste et invite son utilisateur à contacter le support.
+- **La sûreté d'abord** : avant de forcer un redémarrage, Bascule vérifie que la nouvelle version peut démarrer. Si un poste n'arrive pas à la démarrer, Bascule cesse de forcer les redémarrages sur ce poste et invite son utilisateur à contacter le support.
 - **Un mode pilote** (observation) : rappels seulement, sans redémarrage forcé, le temps de vérifier le comportement sur quelques postes.
 - **Un outil pour le support** : repousser l'échéance d'un poste, ou demander un redémarrage rapide, sur numéro de ticket.
 - **Tout dans le journal du système**, prêt pour vos outils de supervision.
@@ -58,7 +58,7 @@ L'application ne fait qu'informer : la fermer n'empêche pas le redémarrage. El
 
 - NixOS en UEFI, démarré par **systemd-boot** ou **lanzaboote** (GRUB n'est pas pris en charge).
 - nixpkgs 26.11 ou plus récent (systemd 262, libadwaita 1.5).
-- Pour l'application : le bureau GNOME. L'icône d'état demande une extension AppIndicator. Sans bureau (serveurs, bornes), Reprise fonctionne sans interface.
+- Pour l'application : le bureau GNOME. L'icône d'état demande une extension AppIndicator. Sans bureau (serveurs, bornes), Bascule fonctionne sans interface.
 
 Les conditions précises (ESP, XBOOTLDR, chiffrement du disque lié au TPM) sont dans les [détails techniques](#détails-techniques).
 
@@ -68,10 +68,10 @@ Avec les flakes :
 
 ```nix
 {
-  inputs.reprise.url = "github:giubai-git/reprise";
-  outputs = { nixpkgs, reprise, ... }: {
+  inputs.bascule.url = "github:giubai-git/bascule";
+  outputs = { nixpkgs, bascule, ... }: {
     nixosConfigurations.poste = nixpkgs.lib.nixosSystem {
-      modules = [ reprise.nixosModules.reprise ./configuration.nix ];
+      modules = [ bascule.nixosModules.bascule ./configuration.nix ];
     };
   };
 }
@@ -80,20 +80,20 @@ Avec les flakes :
 Sans flakes ([npins](https://github.com/andir/npins), niv) :
 
 ```sh
-npins add github giubai-git reprise --branch main
+npins add github giubai-git bascule --branch main
 ```
 
 ```nix
 { sources, ... }:
 {
-  imports = [ (import sources.reprise).nixosModules.reprise ];
+  imports = [ (import sources.bascule).nixosModules.bascule ];
 }
 ```
 
 ## Configuration
 
 ```nix
-services.reprise = {
+services.bascule = {
   enable = true;
   ui.enable = true;                              # l'application Mises à jour (par défaut avec GNOME)
   reboot = {
@@ -101,7 +101,7 @@ services.reprise = {
     activeHours = { start = 8; end = 18; };      # jamais de redémarrage automatique pendant ces heures
     enforce = false;                             # mode pilote pour commencer
   };
-  support.group = "support-postes";              # ses membres peuvent utiliser reprisectl extend / reboot-soon
+  support.group = "support-postes";              # ses membres peuvent utiliser basculectl extend / reboot-soon
   release = {                                    # affiché dans la fenêtre
     version = "2026.12";
     notes = [
@@ -126,10 +126,10 @@ Jusqu'à 10 notes, chacune un simple titre, ou un titre avec une description, un
 
 ### Composants
 
-- **Démon `reprised`** (Rust, utilisateur système sans privilège, environ 8 Mo de mémoire) : détecte la génération en attente avec `bootctl`, calcule l'échéance (heures d'activité, échéance de sécurité, délai de grâce après une absence) et programme le redémarrage auprès de logind, qui l'exécute même si le démon s'arrête. Il contrôle que la nouvelle génération peut démarrer (image, noyau, initrd ; politique TPM avec lanzaboote), redémarre la nuit les postes libres et offre un mode observation pour un pilote.
+- **Démon `basculed`** (Rust, utilisateur système sans privilège, environ 8 Mo de mémoire) : détecte la génération en attente avec `bootctl`, calcule l'échéance (heures d'activité, échéance de sécurité, délai de grâce après une absence) et programme le redémarrage auprès de logind, qui l'exécute même si le démon s'arrête. Il contrôle que la nouvelle génération peut démarrer (image, noyau, initrd ; politique TPM avec lanzaboote), redémarre la nuit les postes libres et offre un mode observation pour un pilote.
 - **Application « Mises à jour »** (Updates ; Python, GTK 4, libadwaita) : fenêtre, rappels progressifs, alerte urgente 15 min avant, icône d'état, planification, historique, nouveautés.
-- **`reprisectl`** (Rust) : état, historique et réglages (texte ou JSON) ; dérogation et redémarrage rapide pour un groupe de support.
-- **Interface D-Bus** `fr.giubai.Reprise1`, droits limités par polkit. C'est le contrat entre le démon et l'application.
+- **`basculectl`** (Rust) : état, historique et réglages (texte ou JSON) ; dérogation et redémarrage rapide pour un groupe de support.
+- **Interface D-Bus** `fr.giubai.Bascule1`, droits limités par polkit. C'est le contrat entre le démon et l'application.
 
 Configurations types (en anglais ; pilote, postes de bureau, borne, mise à jour de sécurité, démon seul) : [`docs/configurations.md`](docs/configurations.md).
 
@@ -143,7 +143,7 @@ Spécification complète (en anglais) : [`docs/specification.md`](docs/specifica
 
 ### Langues
 
-L'application, son fichier `.desktop`, la fiche AppStream, les messages polkit, le catalogue du journal (`journalctl -x`) et `reprisectl` sont en anglais, avec une traduction française choisie selon la langue de la session (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`). Les messages du journal du démon et la spécification sont en anglais seulement. Pour ajouter une langue : voir [`CONTRIBUTING.md`](CONTRIBUTING.md).
+L'application, son fichier `.desktop`, la fiche AppStream, les messages polkit, le catalogue du journal (`journalctl -x`) et `basculectl` sont en anglais, avec une traduction française choisie selon la langue de la session (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`). Les messages du journal du démon et la spécification sont en anglais seulement. Pour ajouter une langue : voir [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Sécurité
 
@@ -151,7 +151,7 @@ Le démon n'a ni droits root ni capacités : polkit lui accorde seulement la pro
 
 ### Données personnelles
 
-Reprise ne conserve aucune donnée personnelle hors du poste et n'envoie rien sur le réseau. Le journal du système enregistre l'UID de la personne qui planifie ou annule un redémarrage, ainsi que l'UID et le numéro de ticket des actions du support ; le motif du support se limite à un numéro de ticket, aucun nom ne peut donc arriver dans le journal. L'historique des mises à jour et le fichier d'état par utilisateur ne contiennent aucune donnée personnelle. La durée de conservation du journal est fixée par l'hôte (`MaxRetentionSec` de journald) : choisissez-la avec votre délégué à la protection des données. Détails pour le registre des traitements : spécification, §9.1.
+Bascule ne conserve aucune donnée personnelle hors du poste et n'envoie rien sur le réseau. Le journal du système enregistre l'UID de la personne qui planifie ou annule un redémarrage, ainsi que l'UID et le numéro de ticket des actions du support ; le motif du support se limite à un numéro de ticket, aucun nom ne peut donc arriver dans le journal. L'historique des mises à jour et le fichier d'état par utilisateur ne contiennent aucune donnée personnelle. La durée de conservation du journal est fixée par l'hôte (`MaxRetentionSec` de journald) : choisissez-la avec votre délégué à la protection des données. Détails pour le registre des traitements : spécification, §9.1.
 
 ### Accessibilité
 
@@ -163,4 +163,4 @@ Construction, tests, traductions, captures d'écran et publication des versions 
 
 ## Licence
 
-MIT, © 2026 Anthony Bailly. Voir [`LICENSE`](LICENSE). Les licences des caisses Rust intégrées aux binaires sont dans [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installé avec le paquet dans `share/doc/reprise`.
+MIT, © 2026 Anthony Bailly. Voir [`LICENSE`](LICENSE). Les licences des caisses Rust intégrées aux binaires sont dans [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installé avec le paquet dans `share/doc/bascule`.

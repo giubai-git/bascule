@@ -8,12 +8,12 @@ import string
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from reprise.app import notify
-from reprise.common import i18n, text
+from bascule.app import notify
+from bascule.common import i18n, text
 
 from .conftest import PO_DIR, parse_po
 
-SOURCES = Path(__file__).resolve().parent.parent / "reprise"
+SOURCES = Path(__file__).resolve().parent.parent / "bascule"
 CALL = re.compile(r'\b(?:_|ngettext)\(\s*"((?:[^"\\]|\\.)*)"(?:\s*,\s*"((?:[^"\\]|\\.)*)")?')
 TZ = ZoneInfo("Europe/Paris")
 NOW = int(dt.datetime(2026, 12, 10, 16, 0, tzinfo=TZ).timestamp())  # Thursday

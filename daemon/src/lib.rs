@@ -1,4 +1,4 @@
-//! Reprise: restart-after-update daemon for NixOS (specification: docs/specification.md).
+//! Bascule: restart-after-update daemon for NixOS (specification: docs/specification.md).
 
 #[macro_use]
 pub mod journal;
