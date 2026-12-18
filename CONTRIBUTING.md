@@ -76,6 +76,6 @@ Repository settings (public repository): ruleset on `main` (pull request require
 
 Signed commits: every commit of `main` is a squash commit made by GitHub when a pull request is merged, signed by GitHub (shown "Verified"); commits of a branch need no signature. Tags are signed by the maintainer.
 
-Releases: update `CHANGELOG.md` and the version in `daemon/Cargo.toml`, then create a signed annotated tag (`git tag -s vX.Y.Z`, key declared on GitHub, SSH or GPG: `git config gpg.format ssh` and `user.signingkey` for an SSH key). Systems that pin Reprise with npins pin the commit hash.
+Releases: a pull request sets the version in `daemon/Cargo.toml` (and `Cargo.lock`, `daemon/fuzz/Cargo.lock`, `pyproject.toml`, `THIRD-PARTY-LICENSES`, the `po/` headers), dates its section in `CHANGELOG.md` and adds it to `data/fr.giubai.Reprise.metainfo.xml`. Once merged, create a signed annotated tag on that commit of `main` and push it (`git tag -s vX.Y.Z -m "Reprise X.Y.Z" && git push origin vX.Y.Z`; key declared on GitHub, SSH or GPG: `git config gpg.format ssh` and `user.signingkey` for an SSH key). The `Release` workflow checks that the tag is signed and matches the version and the changelog, then publishes the GitHub release: source archive, `SHA256SUMS`, and a provenance attestation signed with Sigstore (`.sigstore.json`; `gh attestation verify reprise-X.Y.Z.tar.gz --repo giubai-git/reprise`). Systems that pin Reprise with npins pin the commit hash.
 
 Commits written with an assistant carry a `Co-authored-by` trailer.

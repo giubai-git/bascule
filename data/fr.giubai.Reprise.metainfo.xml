@@ -43,6 +43,13 @@
   <content_rating type="oars-1.1"/>
   <launchable type="desktop-id">fr.giubai.Reprise.desktop</launchable>
   <releases>
+    <release version="0.3.0" date="2026-12-18">
+      <description>
+        <p>Clearer state icons and a new application icon; more robust daemon, checked by fuzzing; signed releases.</p>
+        <p xml:lang="fr">Icônes d'état plus lisibles et nouvelle icône d'application ; démon plus robuste, éprouvé par fuzzing ; versions signées.</p>
+      </description>
+      <url type="details">https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md</url>
+    </release>
     <release version="0.2.1" date="2026-12-14">
       <description>
         <p>Release notes with a description, a category and a link per note; fixes for sleep, shutdown and root sessions.</p>
