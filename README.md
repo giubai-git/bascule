@@ -93,7 +93,7 @@ npins add github giubai-git reprise --branch main
 ```nix
 services.reprise = {
   enable = true;
-  ui.enable = true;                              # the Updates application
+  ui.enable = true;                              # the Updates application (default with GNOME)
   reboot = {
     maxDeferral = "7d";                          # forced restart 7 days after the update (or seconds)
     activeHours = { start = 8; end = 18; };      # never an automatic restart during these hours

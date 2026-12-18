@@ -95,7 +95,7 @@ npins add github giubai-git reprise --branch main
 ```nix
 services.reprise = {
   enable = true;
-  ui.enable = true;                              # l'application Mises à jour
+  ui.enable = true;                              # l'application Mises à jour (par défaut avec GNOME)
   reboot = {
     maxDeferral = "7d";                          # redémarrage forcé 7 jours après la mise à jour (ou en secondes)
     activeHours = { start = 8; end = 18; };      # jamais de redémarrage automatique pendant ces heures

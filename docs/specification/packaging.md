@@ -38,7 +38,7 @@ The repository contains the daemon, the application, the module (`nix/module.nix
 imports = [ <directory>/nix/module.nix ];
 services.reprise = {
   enable = true;              # daemon (+ support tool)
-  ui.enable = true;           # application in GNOME sessions
+  ui.enable = true;           # application (default with GNOME)
   reboot = { … };             # policy (§6.1)
   support.group = "…";
   release = { version = "…"; notes = [ … ]; detailsUrl = "…"; learnMore = true; allowedUrlPrefixes = [ … ]; };
@@ -55,6 +55,7 @@ services.reprise = {
 | `boot.espPath` | `boot.loader.efi.efiSysMountPoint` | ESP mount point |
 | `boot.espAccess` | true | adds `fmask=0137,dmask=0027,gid=<gid>` **after** the options of `fileSystems.<espPath>` (`mkAfter`); vfat applies the options in order, they replace a `umask=0077` placed before. No partition module to change. `fileSystems.<espPath>` must be declared; refused if `boot.initrd.secrets` is not empty (§3.1) |
 | `ui.productName` | `system.nixos.distroName` | name shown before versions ("NixOS 2026.12.12") |
+| `ui.enable` | `enable` and `services.desktopManager.gnome.enable` | Updates application; on by default with the daemon on a GNOME desktop |
 | `ui.alwaysShowIcon` | false | status icon kept when nothing is pending (check, "Your computer is up to date"); false: shown only while an update waits for a restart |
 | `ui.lockNotifications` | true | locked dconf database added to the `user` profile of `programs.dconf` (notifications cannot be disabled) |
 

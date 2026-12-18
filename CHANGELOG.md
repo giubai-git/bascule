@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 - Descriptions of the NixOS options rewritten as full sentences: unit, meaning of `null` and of `false`, related options linked. No change of behavior or of the generated configuration.
 - Durations of the NixOS options (`reboot.maxDeferral`, `reboot.warningDelay`, `reboot.night.randomDelay`, `reboot.absenceGrace`, `support.maxExtension`, `ui.reminderInterval`, `release.maxDeferral`) may be written as `"7d"`, `"15min"` or `"1h30min"` as well as in seconds; defaults shown that way. `config.json` keeps integer seconds and is unchanged.
+- `ui.enable` now defaults to true when the daemon is enabled on a GNOME desktop (`services.desktopManager.gnome.enable`); set it to false to keep the daemon alone.
 - Options regrouped and renamed for readability: `reboot.opportunistic.{enable,randomDelay}`, `reboot.wakeDesktops` and `reboot.kioskUser` become `reboot.night.{enable,randomDelay,wakeDesktops,kioskUser}`; `reboot.bootCheck` becomes `boot.checkBeforeRestart`. **Breaking**: the former names are no longer accepted (evaluation fails with "option does not exist"); rename them in the host configuration. The generated configuration is unchanged.
 
 ### Added

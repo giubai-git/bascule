@@ -342,9 +342,10 @@ in
     ui = {
       enable = mkOption {
         type = types.bool;
-        default = false;
-        example = true;
-        description = "Install the Updates application: notifications, status icon and window in the user sessions. Requires {option}`services.reprise.enable`.";
+        default = cfg.enable && config.services.desktopManager.gnome.enable;
+        defaultText = lib.literalExpression "config.services.reprise.enable && config.services.desktopManager.gnome.enable";
+        example = false;
+        description = "Install the Updates application: notifications, status icon and window in the user sessions. Enabled by default with the daemon on a GNOME desktop. Requires {option}`services.reprise.enable`.";
       };
       package = lib.mkPackageOption reprisePkgs "reprise-gtk" {
         pkgsText = "((import <reprise>).packagesFor pkgs)";
