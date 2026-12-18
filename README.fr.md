@@ -131,6 +131,8 @@ Jusqu'à 10 notes, chacune un simple titre, ou un titre avec une description, un
 - **`reprisectl`** (Rust) : état, historique et réglages (texte ou JSON) ; dérogation et redémarrage rapide pour un groupe de support.
 - **Interface D-Bus** `fr.giubai.Reprise1`, droits limités par polkit. C'est le contrat entre le démon et l'application.
 
+Configurations types (en anglais ; pilote, postes de bureau, borne, mise à jour de sécurité, démon seul) : [`docs/configurations.md`](docs/configurations.md).
+
 Spécification complète (en anglais) : [`docs/specification.md`](docs/specification.md) (sommaire, découpée par sujet). Visite du code (en anglais) : [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ### Prérequis précis

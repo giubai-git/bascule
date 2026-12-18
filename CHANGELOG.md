@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- `docs/configurations.md`: typical configurations of the NixOS module (pilot, office desktops, kiosk, security update, daemon only).
 - Option `ui.alwaysShowIcon` (default false): the status icon stays in the panel when nothing is pending, with the check icon, the tooltip "Your computer is up to date" and the "Open Updates" entry (setting `always-show-icon`, forwarded in the `UiSettings` property).
 
 ## [0.3.0] — 2026-12-18
