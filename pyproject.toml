@@ -50,8 +50,8 @@ max-complexity = 12
 
 [tool.mypy]
 python_version = "3.11"
-# The application, its tests and the screenshot script
-files = ["reprise", "tests", "docs/screenshots"]
+# The application, its tests, the screenshot script and the icon generator
+files = ["reprise", "tests", "docs/screenshots", "tools"]
 strict = true
 ignore_missing_imports = true  # gi (PyGObject) without annotations
 # GTK and libadwaita classes: types unknown to mypy (PyGObject without annotations)

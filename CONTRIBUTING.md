@@ -22,6 +22,10 @@ nix flake update                             # once a month: new nixpkgs (flake.
 (cd daemon && cargo about generate --locked about.hbs -o ../THIRD-PARTY-LICENSES)   # after any Cargo.lock change
 ```
 
+### State icons
+
+The symbolic icons of `data/` (`*-symbolic.svg`) are generated: change `tools/symbolic_icons.py`, then run it (`nix-shell -p 'python3.withPackages (p: [ p.skia-pathops ])' --run 'python3 tools/symbolic_icons.py'`) and regenerate the screenshots. GTK 4.20 and later read only filled `<path>`, `<circle>` and `<rect>` elements colored by class (`warning`, `error`, `success`) in these files: no mask, stroke or `<polygon>` (`tests/test_icons.py`).
+
 ### Git hooks
 
 Enable them once per clone: `git config core.hooksPath .githooks` (`nix develop` reminds you until it is done). They run inside `nix develop` when started outside it, so with the tools of the CI.
