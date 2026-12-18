@@ -1,0 +1,65 @@
+name: Fuzzing
+
+# Coverage-guided fuzzing of the readers of outside data (daemon/fuzz, cargo fuzz, libFuzzer with
+# AddressSanitizer), run by ClusterFuzzLite (.clusterfuzzlite/):
+# - on a pull request that changes the daemon: 5 minutes on the targets the change reaches;
+# - every week and on demand: one hour in all, the corpus kept between runs (artifacts).
+# A finding fails the run, with the input that triggers it. Not required for merging.
+on:
+  pull_request:
+    paths:
+      - "daemon/**"
+      - ".clusterfuzzlite/**"
+      - ".github/workflows/fuzzing.yml"
+  schedule:
+    - cron: "37 2 * * 3"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: fuzzing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Fuzzing (changes, ClusterFuzzLite)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read # corpus of the previous runs (artifacts)
+    steps:
+      - uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: rust
+          sanitizer: address
+          github-token: ${{ github.token }}
+      - uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          mode: code-change
+          fuzz-seconds: 300
+          sanitizer: address
+          github-token: ${{ github.token }}
+
+  batch:
+    name: Fuzzing (batch, ClusterFuzzLite)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read # corpus of the previous runs (artifacts)
+    steps:
+      - uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: rust
+          sanitizer: address
+          github-token: ${{ github.token }}
+      - uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          mode: batch
+          fuzz-seconds: 3600
+          sanitizer: address
+          github-token: ${{ github.token }}

@@ -88,10 +88,14 @@ jobs:
       - name: Build (cargo test, pytest, .desktop, AppStream and XML validators, bounds of the settings, option docs)
         run: nix build -L .#reprise .#reprise-gtk .#checks.x86_64-linux.limits .#checks.x86_64-linux.options
       # Tools of the locked nixpkgs (flake.lock), the same locally: nix develop
-      - name: Rust (format, clippy, cargo deny, documentation)
+      - name: Rust (format, clippy, cargo deny, documentation, fuzz targets)
         run: |
           nix develop -c sh -c 'cd daemon && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo deny --locked check'
           nix develop -c sh -c 'cd daemon && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked'
+          # Entry points of the fuzz targets (src/fuzzing.rs, only built with --cfg fuzzing), and
+          # the targets themselves (fuzz/, own Cargo.lock): built by the Fuzzing workflow on nightly
+          nix develop -c sh -c 'cd daemon && RUSTFLAGS="--cfg fuzzing" cargo clippy --lib --locked --target-dir target/fuzzing -- -D warnings'
+          nix develop -c sh -c 'cd daemon/fuzz && cargo fmt --check && RUSTFLAGS="--cfg fuzzing" cargo check --locked'
       # Third-party notices up to date with Cargo.lock (a Dependabot update must regenerate them)
       - name: Third-party notices
         run: |

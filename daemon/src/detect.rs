@@ -208,12 +208,25 @@ fn u32_at(b: &[u8], off: usize) -> u32 {
 ///
 /// Image missing, too large or malformed.
 pub(crate) fn read_pe_sections(path: &str, names: &[&str]) -> Result<HashMap<String, Vec<u8>>, DetectError> {
-    let invalid = |what: &str| DetectError(format!("invalid PE image ({what})"));
     let size = std::fs::metadata(path).map_err(|_| DetectError(format!("missing image: {path}")))?.len();
     if size > MAX_IMAGE_BYTES {
         return err("image too large");
     }
-    let mut f = File::open(path).map_err(|_| DetectError(format!("missing image: {path}")))?;
+    let f = File::open(path).map_err(|_| DetectError(format!("missing image: {path}")))?;
+    pe_sections(f, size, names)
+}
+
+/// Sections `names` of a PE image of `size` bytes read from `f` (file, or bytes for the fuzzer).
+///
+/// # Errors
+///
+/// Not a PE image, or a truncated or inconsistent one.
+pub(crate) fn pe_sections(
+    mut f: impl Read + Seek,
+    size: u64,
+    names: &[&str],
+) -> Result<HashMap<String, Vec<u8>>, DetectError> {
+    let invalid = |what: &str| DetectError(format!("invalid PE image ({what})"));
     let mut read_at = |off: u64, len: usize| -> Result<Vec<u8>, DetectError> {
         let mut buf = vec![0u8; len];
         f.seek(SeekFrom::Start(off)).and_then(|_| f.read_exact(&mut buf)).map_err(|_| invalid("truncated"))?;

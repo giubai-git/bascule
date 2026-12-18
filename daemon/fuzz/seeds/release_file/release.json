@@ -1,0 +1,14 @@
+{
+ "version": "2026.12",
+ "notes": [
+  "Firefox 140",
+  {
+   "title": "Printers",
+   "description": "The printers of the second floor work again.",
+   "category": "fix",
+   "url": "https://intranet.example.org/updates/2026.12"
+  }
+ ],
+ "detailsUrl": "https://intranet.example.org/updates/",
+ "maxDeferral": 86400
+}

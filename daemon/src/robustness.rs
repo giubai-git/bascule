@@ -179,7 +179,9 @@ proptest! {
     #[test]
     fn generation_read_from_a_command_line_is_in_the_store(cmdline in text()) {
         if let Ok(system) = detect::system_from_cmdline(&cmdline) {
-            prop_assert!(system.starts_with("/nix/store/") && !system.contains(".."));
+            // One name directly in the store (a name may hold dots: no other path is reached)
+            let name = system.strip_prefix("/nix/store/");
+            prop_assert!(name.is_some_and(|n| !n.contains('/') && n.contains("-nixos-system-")));
         }
     }
 

@@ -33,6 +33,8 @@ missing_docs = "deny"
 unused_qualifications = "warn"
 # Public only what the binaries and the integration tests use; the rest is pub(crate)
 unreachable_pub = "deny"
+# Set by cargo fuzz (fuzz/): entry points of the fuzz targets, absent from the normal build
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

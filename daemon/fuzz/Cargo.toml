@@ -1,0 +1,58 @@
+# Fuzz targets of the readers of outside data (cargo fuzz, Rust nightly).
+#   cd daemon && cargo +nightly fuzz run release_file
+# Run in CI by ClusterFuzzLite (.clusterfuzzlite/, workflow Fuzzing).
+[package]
+name = "reprise-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+reprise = { path = ".." }
+
+# Outside the workspace of the daemon: its own Cargo.lock, never built by `cargo build` there
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "release_file"
+path = "fuzz_targets/release_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bootctl"
+path = "fuzz_targets/bootctl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "boot_image"
+path = "fuzz_targets/boot_image.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "configuration"
+path = "fuzz_targets/configuration.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "state_files"
+path = "fuzz_targets/state_files.rs"
+test = false
+doc = false
+bench = false

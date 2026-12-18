@@ -114,6 +114,7 @@ documentation. `default.nix` and `flake.nix` expose them for a pinned or a flake
 | Daemon with a fake system | `daemon/src/daemon/tests.rs` | `cargo test` |
 | Examples in the documentation | `///` blocks in `policy.rs`, `time.rs` | `cargo test` |
 | Robustness of the readers (generated inputs) | `daemon/src/robustness.rs` | `cargo test` |
+| Fuzzing of the readers (coverage-guided) | `daemon/fuzz/`, `daemon/src/fuzzing.rs` | workflow `Fuzzing` (ClusterFuzzLite), `cargo fuzz` |
 | Coverage, mutation testing of the computation | workflow `Proofs` | `cargo llvm-cov`, `cargo mutants` |
 | Daemon binary on a private bus | `tests/test_daemon_dbus.py` | pytest, NixOS test |
 | Application (pure decisions, contract, translations) | `tests/` | pytest |
