@@ -52,7 +52,7 @@ def test_snapshot_from_properties() -> None:
             "Release": {"version": "2026.12.12", "notes": ["A"], "security": True, "detailsUrl": "https://x/"},
             "Enforced": False,
             "BootCheck": "ok",
-            "UiSettings": {"reminder-interval": 1800, "product-name": "MonOS"},
+            "UiSettings": {"reminder-interval": 1800, "product-name": "MonOS", "always-show-icon": True},
         }
     )
     assert (s.pending, s.phase, s.reboot_at, s.active_hours, s.can_schedule) == (
@@ -64,7 +64,7 @@ def test_snapshot_from_properties() -> None:
     )
     assert (s.release.version, s.release.security, s.release.details_url) == ("2026.12.12", True, "https://x/")
     assert [n["title"] for n in s.release.notes] == ["A"]
-    assert (s.enforced, s.reminder_interval, s.product_name) == (False, 1800, "MonOS")
+    assert (s.enforced, s.reminder_interval, s.product_name, s.always_show_icon) == (False, 1800, "MonOS", True)
     # A reminder interval of 0 (daemon of an earlier version) keeps the default
     assert contract.Snapshot.from_properties({"UiSettings": {"reminder-interval": 0}}).reminder_interval == 3600
 

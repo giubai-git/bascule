@@ -75,12 +75,20 @@ macro_rules! properties {
             pub(crate) reminder_interval: u64,
             /// Product name shown before versions (`UiSettings`).
             pub(crate) product_name: String,
+            /// Status icon shown when nothing is pending too (`UiSettings`).
+            pub(crate) always_show_icon: bool,
         }
 
         impl Default for View {
             /// Nothing pending.
             fn default() -> Self {
-                View { $($field: $default,)* release: None, reminder_interval: 0, product_name: String::new() }
+                View {
+                    $($field: $default,)*
+                    release: None,
+                    reminder_interval: 0,
+                    product_name: String::new(),
+                    always_show_icon: false,
+                }
             }
         }
 
@@ -94,7 +102,9 @@ macro_rules! properties {
                 if self.release != other.release {
                     out.push("Release");
                 }
-                if (self.reminder_interval, &self.product_name) != (other.reminder_interval, &other.product_name) {
+                if (self.reminder_interval, &self.product_name, self.always_show_icon)
+                    != (other.reminder_interval, &other.product_name, other.always_show_icon)
+                {
                     out.push("UiSettings");
                 }
                 out
@@ -214,6 +224,7 @@ impl View {
         dict(vec![
             ("reminder-interval", Variant::from(self.reminder_interval)),
             ("product-name", Variant::from(self.product_name.as_str())),
+            ("always-show-icon", Variant::from(self.always_show_icon)),
         ])
     }
 }
@@ -367,6 +378,7 @@ mod introspection {
             extended_until: 7,
             reminder_interval: 8,
             product_name: "MonOS".into(),
+            always_show_icon: true,
         };
         let changed = after.changed(&before);
         assert_eq!(changed.len(), 14, "{changed:?}");

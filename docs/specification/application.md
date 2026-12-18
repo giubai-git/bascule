@@ -85,7 +85,7 @@ One line per user: **version** (`release.json`, §3.12) of the last announced ve
 
 | State | `Status` | Icon | Tooltip |
 |---|---|---|---|
-| Nothing pending | `Passive` (hidden) | — | — |
+| Nothing pending | `Passive` (hidden); with `ui.alwaysShowIcon`: `Active` | — ; with the option: `fr.giubai.Reprise-uptodate-symbolic` (check, `success`) | — ; with the option: "Your computer is up to date", menu: state · "Open Updates" |
 | Normal phase, more than 24 h | `Active` | `fr.giubai.Reprise-symbolic` (eight-pointed star, `warning`) | "Automatic restart Thursday, December 18 at 18:00" |
 | Restart scheduled by the user, more than 24 h | `Active` | `fr.giubai.Reprise-scheduled-symbolic` (clock, `success`) | "Restart scheduled …" |
 | Less than 24 h | `NeedsAttention` | `fr.giubai.Reprise-soon-symbolic` (orange dot: `warning` under `error` at 50 %) | "Automatic restart today at 18:00" (or "Restart scheduled …") |

@@ -36,6 +36,16 @@ def test_states(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) -> No
     assert tray.tray_state(snapshot(Enforced=False), now, tz).tooltip.startswith("Restart recommended")
 
 
+def test_icon_always_shown(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) -> None:
+    """Option ui.alwaysShowIcon: nothing pending, the icon stays with the check and "up to date"."""
+    st = tray.tray_state(snapshot(Pending=False, Phase="none", UiSettings={"always-show-icon": True}), now, tz)
+    assert (st.status, st.icon, st.tooltip) == ("Active", tray.ICON_UP_TO_DATE, "Your computer is up to date")
+    assert [i.action for i in st.items if i.action] == ["app.show"]
+    # Pending update: the option changes nothing
+    pending = tray.tray_state(snapshot(UiSettings={"always-show-icon": True}), now, tz)
+    assert (pending.status, pending.icon) == ("Active", tray.ICON_NORMAL)
+
+
 def test_state_icons(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) -> None:
     """One icon per state, shared by the status icon and the window; every icon file exists."""
     icon = tray.state_icon

@@ -169,10 +169,13 @@ def _tooltip(s: Snapshot, icon: str, now: int, tz: dt.tzinfo) -> str:
 
 def tray_state(s: Snapshot, now: int, tz: dt.tzinfo) -> TrayState:
     """Icon state from the daemon properties (pure, testable)."""
-    if _nothing_pending(s):
-        return TrayState("Passive", ICON_NORMAL, "", ())
-    restart = MenuItem(3, _("Restart now"), "app.restart", True)
     open_item = MenuItem(5, _("Open Updates"), "app.show", True)
+    if _nothing_pending(s):
+        if not s.always_show_icon:
+            return TrayState("Passive", ICON_NORMAL, "", ())
+        up_to_date = text.title_up_to_date()
+        return TrayState("Active", ICON_UP_TO_DATE, up_to_date, (MenuItem(1, up_to_date), SEPARATOR, open_item))
+    restart = MenuItem(3, _("Restart now"), "app.restart", True)
     if s.phase == Phase.SUSPENDED:
         paused = _("Update suspended")
         items = [MenuItem(1, paused), SEPARATOR]

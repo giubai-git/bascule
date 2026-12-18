@@ -123,6 +123,7 @@ let
     ui = {
       "reminder-interval" = cfg.ui.reminderInterval;
       "product-name" = cfg.ui.productName;
+      "always-show-icon" = cfg.ui.alwaysShowIcon;
     };
     # Derived from the computer configuration (not from the policy settings)
     system = {
@@ -346,6 +347,12 @@ in
         defaultText = lib.literalExpression "config.system.nixos.distroName";
         example = "MonOS";
         description = "Name shown before versions.";
+      };
+      alwaysShowIcon = mkOption {
+        type = types.bool;
+        default = false;
+        example = true;
+        description = "Keep the status icon in the panel when nothing is pending too (check icon, \"Your computer is up to date\"). False: the icon appears only while an update waits for a restart.";
       };
       lockNotifications = mkOption {
         type = types.bool;

@@ -461,6 +461,7 @@ impl<S: SysApi> Daemon<S> {
             enforced: s.enforce,
             reminder_interval: system::non_negative(s.reminder_interval),
             product_name: s.product_name.clone(),
+            always_show_icon: s.always_show_icon,
             ..View::default()
         }
     }
