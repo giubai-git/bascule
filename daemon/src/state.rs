@@ -360,14 +360,34 @@ fn load<T>(path: &Path, expected: i64, parser: fn(Value) -> Option<T>) -> Result
     let Some(data) = read_bytes(path, MAX_FILE_BYTES) else {
         return Err(path.exists().then_some(LoadProblem::Unreadable));
     };
-    let raw = serde_json::from_slice::<Value>(&data).map_err(|_| Some(LoadProblem::Unreadable))?;
-    let format = raw.get("format").cloned().unwrap_or(Value::Null);
-    if format != expected {
+    let parsed = parse_file(&data, expected, parser);
+    if matches!(parsed, Err(LoadProblem::Format(_))) {
         // Unknown or newer format (back to an older generation): never rewritten downwards
         set_aside(path);
-        return Err(Some(LoadProblem::Format(format.to_string())));
     }
-    parser(raw).ok_or(Some(LoadProblem::Unreadable))
+    parsed.map_err(Some)
+}
+
+/// Content of a state file from its bytes.
+fn parse_file<T>(data: &[u8], expected: i64, parser: fn(Value) -> Option<T>) -> Result<T, LoadProblem> {
+    let raw = serde_json::from_slice::<Value>(data).map_err(|_| LoadProblem::Unreadable)?;
+    let format = raw.get("format").cloned().unwrap_or(Value::Null);
+    if format != expected {
+        return Err(LoadProblem::Format(format.to_string()));
+    }
+    parser(raw).ok_or(LoadProblem::Unreadable)
+}
+
+/// State read from the bytes of a state file (fuzzing: same reading as `load_state`).
+#[cfg(fuzzing)]
+pub(crate) fn state_from_bytes(data: &[u8]) -> Result<State, LoadProblem> {
+    parse_file(data, STATE_FORMAT, state_from_json)
+}
+
+/// History read from the bytes of a history file (fuzzing: same reading as `load_history`).
+#[cfg(fuzzing)]
+pub(crate) fn history_from_bytes(data: &[u8]) -> Result<History, LoadProblem> {
+    parse_file(data, HISTORY_FORMAT, history_from_json)
 }
 
 /// State read from `path`; a missing or unreadable file gives a new state.

@@ -1,0 +1,20 @@
+[
+ {
+  "type": "type2",
+  "id": "nixos-generation-42.efi",
+  "path": "/boot/EFI/Linux/nixos-generation-42.efi",
+  "options": "init=/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-x/init loglevel=4",
+  "isDefault": true,
+  "isSelected": true
+ },
+ {
+  "type": "type1",
+  "id": "nixos-generation-41.conf",
+  "linux": "/EFI/nixos/kernel.efi",
+  "initrd": [
+   "/EFI/nixos/initrd.efi"
+  ],
+  "options": "init=/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-nixos-system-x/init",
+  "isDefault": false
+ }
+]

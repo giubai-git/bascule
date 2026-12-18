@@ -14,5 +14,7 @@ pub mod state;
 pub mod system;
 pub mod time;
 
+#[cfg(fuzzing)]
+pub mod fuzzing;
 #[cfg(test)]
 mod robustness;

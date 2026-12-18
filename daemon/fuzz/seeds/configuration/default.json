@@ -1,0 +1,31 @@
+{
+  "daemon": {
+    "absence-grace": 14400,
+    "active-hours-end": 18,
+    "active-hours-start": 8,
+    "allow-user-schedule": true,
+    "allowed-url-prefixes": [],
+    "boot-check": true,
+    "enforce": true,
+    "kiosk-user": null,
+    "max-deferral": 604800,
+    "max-extension": 1209600,
+    "opportunistic-enabled": true,
+    "opportunistic-random-delay": 1800,
+    "wake-desktops": true,
+    "warning-delay": 900
+  },
+  "system": {
+    "boot-loader": "systemd-boot",
+    "esp-path": "/boot",
+    "pcrlock-dir": "/var/lib/pcrlock.d",
+    "pcrlock-policy": "/var/lib/systemd/pcrlock.json",
+    "pcrlock-unit": "systemd-pcrlock-make-policy.service",
+    "tpm-check": "none"
+  },
+  "ui": {
+    "product-name": "",
+    "reminder-interval": 3600
+  },
+  "version": 1
+}

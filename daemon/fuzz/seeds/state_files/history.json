@@ -1,0 +1,25 @@
+{
+ "format": 1,
+ "entries": [
+  {
+   "time": 1797000000,
+   "id": "g42",
+   "version": "2026.12",
+   "notes": [
+    {
+     "title": "Firefox 140",
+     "description": "",
+     "category": "new",
+     "url": ""
+    }
+   ],
+   "reason": "deadline"
+  }
+ ],
+ "in_progress": {
+  "target": "g43",
+  "reason": "user",
+  "time": 1797003600,
+  "confirmed": false
+ }
+}

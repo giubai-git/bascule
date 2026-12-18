@@ -1,0 +1,1 @@
+init=/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-x/init loglevel=4 quiet
