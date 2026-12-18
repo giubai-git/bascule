@@ -99,7 +99,7 @@ services.bascule = {
     activeHours = { start = 8; end = 18; };      # never an automatic restart during these hours
     enforce = false;                             # pilot mode to begin with
   };
-  support.group = "desktop-support";             # members can use basculectl extend / reboot-soon
+  support.groups = [ "desktop-support" ];        # members can use basculectl extend / reboot-soon
   release = {                                    # shown in the window
     version = "2026.12";
     notes = [

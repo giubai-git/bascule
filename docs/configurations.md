@@ -38,7 +38,7 @@ Restart forced one week after the update, never during working hours; desktops a
       };
     };
     support = {
-      group = "desktop-support";
+      groups = [ "desktop-support" ];
       maxExtension = "14d";
     };
     ui = {
@@ -106,7 +106,7 @@ For a computer without a desktop, or where the application is not wanted: restar
     enable = true;
     ui.enable = false;
     reboot.maxDeferral = null;
-    support.group = "wheel";
+    support.groups = [ "server-support" ];
   };
 }
 ```

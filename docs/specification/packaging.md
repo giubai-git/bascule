@@ -40,7 +40,7 @@ services.bascule = {
   enable = true;              # daemon (+ support tool)
   ui.enable = true;           # application (default with GNOME)
   reboot = { … };             # policy (§6.1)
-  support.group = "…";
+  support.groups = [ "…" ];
   release = { version = "…"; notes = [ … ]; detailsUrl = "…"; learnMore = true; allowedUrlPrefixes = [ … ]; };
 };
 ```
@@ -158,4 +158,4 @@ options services.bascule.*  ──►  /etc/bascule/config.json { daemon, ui }
 | Generations kept in the `targets` section | 5 (the oldest) | |
 | D-Bus and polkit names, paths, `state.json` format, target validation pattern | — | |
 
-`ui.enable` and `support.group` remain Nix-only options (installation, polkit rule). Notes, link and security deadline are version data (`release.json`), not computer settings. Daemon settings are per computer.
+`ui.enable` and `support.groups` remain Nix-only options (installation, polkit rule). Notes, link and security deadline are version data (`release.json`), not computer settings. Daemon settings are per computer.

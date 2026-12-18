@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 ### Changed
 
 - **Breaking**: the project is renamed from Reprise to Bascule. Everything follows: the repository (`giubai-git/bascule`), the executables `basculed` and `basculectl`, the NixOS module `services.bascule` and its user and group, `/etc/bascule`, the state directory `/var/lib/bascule` (the state of the former daemon is not taken over: pending updates are counted again from the first start), the application `fr.giubai.Bascule`, the D-Bus name `fr.giubai.Bascule1`, the polkit actions `fr.giubai.bascule.*`, the Python package, the translation domain and the `BASCULE_*` environment variables. Earlier entries of this file use the new name.
+- **Breaking**: `support.group` (one group or `null`) becomes `support.groups`, a list (empty by default): the members of any listed group may use `basculectl extend` and `reboot-soon`. Replace `support.group = "x";` with `support.groups = [ "x" ];`.
 
 ## [0.4.0] — 2026-12-18
 
