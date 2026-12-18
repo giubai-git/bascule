@@ -43,6 +43,13 @@
   <content_rating type="oars-1.1"/>
   <launchable type="desktop-id">fr.giubai.Reprise.desktop</launchable>
   <releases>
+    <release version="0.4.0" date="2026-12-18">
+      <description>
+        <p>Status icon that can stay in the panel; icons fixed with recent GTK; clearer NixOS options, with durations such as "7d".</p>
+        <p xml:lang="fr">Icône d'état pouvant rester dans le panneau ; icônes corrigées avec les GTK récents ; options NixOS plus claires, avec des durées comme « 7d ».</p>
+      </description>
+      <url type="details">https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md</url>
+    </release>
     <release version="0.3.0" date="2026-12-18">
       <description>
         <p>Clearer state icons and a new application icon; more robust daemon, checked by fuzzing; signed releases.</p>
