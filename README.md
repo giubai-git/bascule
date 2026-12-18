@@ -95,7 +95,7 @@ services.reprise = {
   enable = true;
   ui.enable = true;                              # the Updates application
   reboot = {
-    maxDeferral = 7 * 86400;                     # forced restart 7 days after the update
+    maxDeferral = "7d";                          # forced restart 7 days after the update (or seconds)
     activeHours = { start = 8; end = 18; };      # never an automatic restart during these hours
     enforce = false;                             # pilot mode to begin with
   };

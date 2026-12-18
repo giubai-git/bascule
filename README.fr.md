@@ -97,7 +97,7 @@ services.reprise = {
   enable = true;
   ui.enable = true;                              # l'application Mises à jour
   reboot = {
-    maxDeferral = 7 * 86400;                     # redémarrage forcé 7 jours après la mise à jour
+    maxDeferral = "7d";                          # redémarrage forcé 7 jours après la mise à jour (ou en secondes)
     activeHours = { start = 8; end = 18; };      # jamais de redémarrage automatique pendant ces heures
     enforce = false;                             # mode pilote pour commencer
   };

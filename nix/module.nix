@@ -29,6 +29,23 @@ let
     ;
 
   user = "reprise";
+  # Durations: seconds, or a string such as "7d", "4h", "1h30min" (s, min, h, d, w)
+  durationUnits = {
+    s = 1;
+    min = 60;
+    h = 3600;
+    d = 86400;
+    w = 604800;
+  };
+  durationString = types.strMatching "[0-9]+ ?(s|min|h|d|w)( ?[0-9]+ ?(s|min|h|d|w))*" // {
+    description = "duration such as \"7d\", \"4h\" or \"1h30min\"";
+  };
+  toSeconds =
+    text:
+    lib.foldl' (
+      total: part: total + lib.toIntBase10 (lib.head part) * durationUnits.${lib.last part}
+    ) 0 (lib.filter lib.isList (builtins.split "([0-9]+) ?(s|min|h|d|w)" text));
+  duration = low: high: types.coercedTo durationString toSeconds (types.ints.between low high);
   # null (option unset) -> 0 in config.json (none)
   orZero = v: if v == null then 0 else v;
   # Packages of this repository, for the nixpkgs of the computer (options `package`)
@@ -239,17 +256,16 @@ in
 
     reboot = {
       maxDeferral = mkOption {
-        type = types.nullOr (types.ints.between 3600 (60 * 86400));
-        default = 7 * 86400;
-        defaultText = lib.literalExpression "7 * 86400";
-        example = 3 * 86400;
-        description = "Delay, in seconds, after which an update is applied by a forced restart, counted from the first time the oldest pending generation was seen; the restart then waits for the end of active hours. `null`: never forced (only the night restart and the user's choice remain).";
+        type = types.nullOr (duration 3600 (60 * 86400));
+        default = "7d";
+        example = "3d";
+        description = "Delay after which an update is applied by a forced restart, counted from the first time the oldest pending generation was seen; the restart then waits for the end of active hours. `null`: never forced (only the night restart and the user's choice remain).";
       };
       warningDelay = mkOption {
-        type = types.ints.between 60 14400;
-        default = 900;
-        example = 1800;
-        description = "Notice, in seconds, given to the user before any restart decided by the daemon (urgent notification with a countdown).";
+        type = duration 60 14400;
+        default = "15min";
+        example = "30min";
+        description = "Notice given to the user before any restart decided by the daemon (urgent notification with a countdown).";
       };
       activeHours = {
         start = mkOption {
@@ -277,10 +293,10 @@ in
           description = "Restart a computer at night, outside active hours, when no session blocks it (no open session, or only an idle kiosk session).";
         };
         randomDelay = mkOption {
-          type = types.ints.between 0 14400;
-          default = 1800;
-          example = 3600;
-          description = "Random delay, in seconds, drawn for each computer before its night restart and its wake-up, so that the computers of a fleet do not restart at the same time.";
+          type = duration 0 14400;
+          default = "30min";
+          example = "1h";
+          description = "Random delay drawn for each computer before its night restart and its wake-up, so that the computers of a fleet do not restart at the same time.";
         };
         wakeDesktops = mkOption {
           type = types.bool;
@@ -295,10 +311,10 @@ in
         };
       };
       absenceGrace = mkOption {
-        type = types.ints.between 0 86400;
-        default = 14400;
+        type = duration 0 86400;
+        default = "4h";
         example = 0;
-        description = "Grace period, in seconds, given after more than 24 h of sleep when the restart was already due, so that the computer does not restart as soon as the user comes back. `0`: no grace period.";
+        description = "Grace period given after more than 24 h of sleep when the restart was already due, so that the computer does not restart as soon as the user comes back. `0`: no grace period.";
       };
       enforce = mkOption {
         type = types.bool;
@@ -316,11 +332,10 @@ in
         description = "Local group allowed to extend a deadline (`reprisectl extend`) and to ask for a restart soon (`reprisectl reboot-soon`). `null`: nobody, not even root through polkit.";
       };
       maxExtension = mkOption {
-        type = types.ints.between 0 (60 * 86400);
-        default = 14 * 86400;
-        defaultText = lib.literalExpression "14 * 86400";
-        example = 7 * 86400;
-        description = "Longest extension, in seconds after the deadline, that the support may grant with `reprisectl extend`.";
+        type = duration 0 (60 * 86400);
+        default = "14d";
+        example = "7d";
+        description = "Longest extension after the deadline that the support may grant with `reprisectl extend`.";
       };
     };
 
@@ -336,10 +351,10 @@ in
         extraDescription = "The Updates application.";
       };
       reminderInterval = mkOption {
-        type = types.ints.between 300 86400;
-        default = 3600;
-        example = 7200;
-        description = "Interval, in seconds, between the reminders of the last 24 hours before the restart and of the grace period.";
+        type = duration 300 86400;
+        default = "1h";
+        example = "2h";
+        description = "Interval between the reminders of the last 24 hours before the restart and of the grace period.";
       };
       productName = mkOption {
         type = types.strMatching "^[[:print:]]{0,40}$";
@@ -395,10 +410,10 @@ in
         description = "Show the \"Learn more\" buttons. False: no link at all is written in the generation, whatever `detailsUrl` and the `url` of the notes say.";
       };
       maxDeferral = mkOption {
-        type = types.nullOr (types.ints.between 3600 (60 * 86400));
+        type = types.nullOr (duration 3600 (60 * 86400));
         default = null;
-        example = 86400;
-        description = "Shorter delay, in seconds, before the forced restart for this version only: set it on a security update. Replaces {option}`services.reprise.reboot.maxDeferral` when it is shorter. `null`: the usual delay.";
+        example = "1d";
+        description = "Shorter delay before the forced restart for this version only: set it on a security update. Replaces {option}`services.reprise.reboot.maxDeferral` when it is shorter. `null`: the usual delay.";
       };
       allowedUrlPrefixes = mkOption {
         type = types.listOf (types.strMatching "^https://[^[:space:]]+/$");
