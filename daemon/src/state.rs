@@ -541,6 +541,8 @@ mod tests {
         let mut s = State::default();
         note(&mut s, "g1", 100, 0, &["a"]);
         s.boot.scheduled = t(5);
+        // Found by fuzzing: a float must read back exactly (serde_json, float_roundtrip)
+        s.boot.anchor_boottime = 4.444_444_144_444_446e40;
         write_atomic(&path, &encode(&state_to_json(&s))).unwrap();
         assert_eq!(load_state(&path, RefTime::NONE), s);
         assert!(!dir.path().read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".tmp")));

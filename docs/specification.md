@@ -2,7 +2,7 @@
 
 Restart after an update for NixOS: system daemon and GNOME application.
 
-Version of 2026-12-14. This document describes the current behavior. It exists in English only; the user interface is in English with a French translation (§4.7).
+Version of 2026-12-18. This document describes the current behavior. It exists in English only; the user interface is in English with a French translation (§4.7).
 
 The specification is split by subject; section numbers (§) are unchanged and shared by every part, so a reference such as §3.3 finds its part below. For a short tour of the code, read [`ARCHITECTURE.md`](../ARCHITECTURE.md) first.
 
