@@ -107,6 +107,7 @@ class Snapshot:
     boot_check: BootCheck = BootCheck.UNKNOWN
     reminder_interval: int = 3600
     product_name: str = ""
+    always_show_icon: bool = False
 
     @property
     def can_schedule(self) -> bool:
@@ -141,4 +142,5 @@ class Snapshot:
             boot_check=_member(BootCheck, props.get("BootCheck", d.boot_check), BootCheck.UNKNOWN),
             reminder_interval=int(ui.get("reminder-interval") or d.reminder_interval),
             product_name=str(ui.get("product-name", d.product_name)),
+            always_show_icon=bool(ui.get("always-show-icon", d.always_show_icon)),
         )

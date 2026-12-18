@@ -55,6 +55,7 @@ services.reprise = {
 | `boot.espPath` | `boot.loader.efi.efiSysMountPoint` | ESP mount point |
 | `boot.espAccess` | true | adds `fmask=0137,dmask=0027,gid=<gid>` **after** the options of `fileSystems.<espPath>` (`mkAfter`); vfat applies the options in order, they replace a `umask=0077` placed before. No partition module to change. `fileSystems.<espPath>` must be declared; refused if `boot.initrd.secrets` is not empty (§3.1) |
 | `ui.productName` | `system.nixos.distroName` | name shown before versions ("NixOS 2026.12.12") |
+| `ui.alwaysShowIcon` | false | status icon kept when nothing is pending (check, "Your computer is up to date"); false: shown only while an update waits for a restart |
 | `ui.lockNotifications` | true | locked dconf database added to the `user` profile of `programs.dconf` (notifications cannot be disabled) |
 
 The module generates: `reprise` user and group, `reprised.service` (§3.1), wake-up timer (§3.13), polkit rules (daemon, timer, support group), `/etc/reprise/config.json` (§6.1), `/etc/reprise/release.json` (§3.12), ESP mount options, dconf database for the notifications, journal catalogs (links in `/usr/local/lib/systemd/catalog/` and `reprise-catalog.service`, §3.14). It does not touch GNOME extensions: the status icon needs a StatusNotifierItem extension enabled by the host.
@@ -103,6 +104,7 @@ options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
 |---|---|---|---|---|
 | `reminder-interval` | integer | 3600 | `ui.reminderInterval` | reminders of the last 24 h and of the grace period |
 | `product-name` | text (40 char.) | `""` | `ui.productName` (default `system.nixos.distroName`) | name shown before versions |
+| `always-show-icon` | boolean | false | `ui.alwaysShowIcon` | status icon kept when nothing is pending |
 
 **`system` section** (derived from the computer configuration, not from the policy)
 

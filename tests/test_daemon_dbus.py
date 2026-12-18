@@ -263,7 +263,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert items[2]["url"] == ""  # outside the allowed prefixes: link dropped, note kept
         assert p.BootCheck == "ok"
         assert p.Enforced
-        assert p.UiSettings["reminder-interval"] == 1800
+        assert (p.UiSettings["reminder-interval"], p.UiSettings["always-show-icon"]) == (1800, False)
         self.wait_for(lambda: self.scheduled()[0])
         kind, usec = self.scheduled()
         assert kind == "reboot"

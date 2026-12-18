@@ -97,6 +97,7 @@ settings! {
         reminder_interval: i64 = 3600, "reminder-interval" => |v| int(v, 300, DAY);
         product_name: String = String::new(), "product-name" =>
             |v| text(v, |t| t.chars().count() <= 40 && printable(t)).map(str::to_owned);
+        always_show_icon: bool = false, "always-show-icon" => Value::as_bool;
     }
     // Derived from the NixOS configuration
     "system" {
