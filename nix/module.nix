@@ -325,11 +325,14 @@ in
     };
 
     support = {
-      group = mkOption {
-        type = types.nullOr name;
-        default = null;
-        example = "helpdesk";
-        description = "Local group allowed to extend a deadline (`basculectl extend`) and to ask for a restart soon (`basculectl reboot-soon`). `null`: nobody, not even root through polkit.";
+      groups = mkOption {
+        type = types.listOf name;
+        default = [ ];
+        example = [
+          "desktop-support"
+          "helpdesk"
+        ];
+        description = "Groups whose members may extend a deadline (`basculectl extend`) and ask for a restart soon (`basculectl reboot-soon`), without a password, over SSH too. Membership of any one of them is enough; groups are resolved by NSS (local or from the directory). Prefer groups dedicated to support: a group as wide as `wheel` lets every administrator, or a compromised account, delay the fixes of the computers or restart them. Empty: nobody, not even root.";
       };
       maxExtension = mkOption {
         type = duration 0 (60 * 86400);
@@ -573,10 +576,12 @@ in
             return polkit.Result.NOT_HANDLED;
           });
         ''
-        + optionalString (cfg.support.group != null) ''
+        + optionalString (cfg.support.groups != [ ]) ''
           polkit.addRule(function (action, subject) {
             if (action.id == "fr.giubai.bascule.manage" &&
-                subject.isInGroup(${builtins.toJSON cfg.support.group})) {
+                ${builtins.toJSON cfg.support.groups}.some(function (group) {
+                  return subject.isInGroup(group);
+                })) {
               return polkit.Result.YES;
             }
             return polkit.Result.NOT_HANDLED;

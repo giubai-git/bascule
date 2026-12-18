@@ -101,7 +101,7 @@ services.bascule = {
     activeHours = { start = 8; end = 18; };      # jamais de redémarrage automatique pendant ces heures
     enforce = false;                             # mode pilote pour commencer
   };
-  support.group = "support-postes";              # ses membres peuvent utiliser basculectl extend / reboot-soon
+  support.groups = [ "support-postes" ];         # leurs membres peuvent utiliser basculectl extend / reboot-soon
   release = {                                    # affiché dans la fenêtre
     version = "2026.12";
     notes = [
