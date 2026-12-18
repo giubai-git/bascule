@@ -4,6 +4,9 @@
 cd "$SRC/reprise/daemon"
 cargo fuzz build --release --debug-assertions
 built=fuzz/target/x86_64-unknown-linux-gnu/release
+# Seed boot image kept as base64 text: no binary file in the repository
+mkdir -p fuzz/seeds/boot_image
+base64 -d fuzz/seeds/boot_image.b64 > fuzz/seeds/boot_image/uki.efi
 for src in fuzz/fuzz_targets/*.rs; do
     name=$(basename "$src" .rs)
     cp "$built/$name" "$OUT/"

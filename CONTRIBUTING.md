@@ -13,7 +13,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items   # docu
 REPRISE_UPDATE_INTROSPECTION=1 cargo test introspection   # after an intended change of the D-Bus interface
 cargo llvm-cov --lib --tests --summary-only               # coverage by the tests, in daemon/
 cargo mutants --in-place -f src/policy.rs -f src/time.rs  # each mutant must be caught (git stash first)
-cargo +nightly fuzz run release_file fuzz/seeds/release_file  # a fuzz target (fuzz/), Ctrl-C to stop
+cargo +nightly fuzz run release_file fuzz/seeds/release_file  # a fuzz target (fuzz/), Ctrl-C to stop; boot_image: seed in fuzz/seeds/boot_image.b64
 ruff check . && ruff format --check . && mypy          # mypy: application, tests, screenshot script
 python -m pytest tests                       # application; D-Bus test of the binary if python-dbusmock is present
 nix fmt                                      # formatting of the Nix files
