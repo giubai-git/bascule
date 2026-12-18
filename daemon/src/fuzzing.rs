@@ -63,7 +63,7 @@ pub fn configuration(data: &[u8]) {
     again["version"] = serde_json::json!(1);
     let (s2, problems) = settings::parse(Some(&serde_json::to_vec(&again).expect("JSON of the settings")));
     assert_eq!(s2, s);
-    assert!(problems.is_empty());
+    assert_eq!(problems, Vec::<String>::new(), "faulty key in a configuration written by the daemon");
 }
 
 /// State and history files of the daemon (`/var/lib/reprise`), read back after a write.
