@@ -110,14 +110,14 @@ let
       "active-hours-start" = orZero cfg.reboot.activeHours.start;
       "active-hours-end" = orZero cfg.reboot.activeHours.end;
       "allow-user-schedule" = cfg.reboot.allowUserSchedule;
-      "opportunistic-enabled" = cfg.reboot.opportunistic.enable;
-      "opportunistic-random-delay" = cfg.reboot.opportunistic.randomDelay;
+      "opportunistic-enabled" = cfg.reboot.night.enable;
+      "opportunistic-random-delay" = cfg.reboot.night.randomDelay;
       "absence-grace" = cfg.reboot.absenceGrace;
       "enforce" = cfg.reboot.enforce;
-      "boot-check" = cfg.reboot.bootCheck;
+      "boot-check" = cfg.boot.checkBeforeRestart;
       "max-extension" = cfg.support.maxExtension;
-      "wake-desktops" = cfg.reboot.wakeDesktops;
-      "kiosk-user" = cfg.reboot.kioskUser;
+      "wake-desktops" = cfg.reboot.night.wakeDesktops;
+      "kiosk-user" = cfg.reboot.night.kioskUser;
       "allowed-url-prefixes" = cfg.release.allowedUrlPrefixes;
     };
     ui = {
@@ -173,7 +173,7 @@ let
       20
     else
       lib.mod cfg.reboot.activeHours.end 24;
-  wakeEnabled = cfg.reboot.wakeDesktops && cfg.reboot.opportunistic.enable;
+  wakeEnabled = cfg.reboot.night.wakeDesktops && cfg.reboot.night.enable;
 in
 
 {
@@ -225,6 +225,11 @@ in
         example = "/efi";
         description = "Mount point of the EFI system partition, where the daemon reads the boot entries.";
       };
+      checkBeforeRestart = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Check, before a restart, that the new generation can boot (kernel and initrd on the ESP, boot entry valid). Disable only for troubleshooting.";
+      };
       espAccess = mkOption {
         type = types.bool;
         default = true;
@@ -265,7 +270,7 @@ in
         default = true;
         description = "Let the user of the active local session choose the restart time, between the end of the notice and the deadline.";
       };
-      opportunistic = {
+      night = {
         enable = mkOption {
           type = types.bool;
           default = true;
@@ -276,6 +281,17 @@ in
           default = 1800;
           example = 3600;
           description = "Random delay, in seconds, drawn for each computer before its night restart and its wake-up, so that the computers of a fleet do not restart at the same time.";
+        };
+        wakeDesktops = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Wake desktops at the end of active hours when an update is pending, so that they can restart at night. Laptops are never woken up.";
+        };
+        kioskUser = mkOption {
+          type = types.nullOr name;
+          default = null;
+          example = "kiosk";
+          description = "Name of the auto-login account of a kiosk: an idle session of this account does not block the night restart. `null`: every session blocks it.";
         };
       };
       absenceGrace = mkOption {
@@ -289,22 +305,6 @@ in
         default = true;
         example = false;
         description = "Let the daemon restart the computer. False: observation mode, nothing is restarted and every restart the daemon would have made is logged (`would-reboot` event); notifications are shown as usual.";
-      };
-      bootCheck = mkOption {
-        type = types.bool;
-        default = true;
-        description = "Check, before a restart, that the new generation can boot (kernel and initrd on the ESP, boot entry valid). Disable only for troubleshooting.";
-      };
-      wakeDesktops = mkOption {
-        type = types.bool;
-        default = true;
-        description = "Wake desktops at the end of active hours when an update is pending, so that they can restart at night. Laptops are never woken up.";
-      };
-      kioskUser = mkOption {
-        type = types.nullOr name;
-        default = null;
-        example = "kiosk";
-        description = "Name of the auto-login account of a kiosk: an idle session of this account does not block the night restart. `null`: every session blocks it.";
       };
     };
 
@@ -643,7 +643,7 @@ in
           description = "Desktop wake-up for the night restart after an update";
           timerConfig = {
             OnCalendar = "*-*-* ${lib.fixedWidthNumber 2 wakeHour}:00:00";
-            RandomizedDelaySec = cfg.reboot.opportunistic.randomDelay;
+            RandomizedDelaySec = cfg.reboot.night.randomDelay;
             WakeSystem = true;
             Persistent = false;
             AccuracySec = "1min";

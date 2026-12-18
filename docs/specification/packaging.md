@@ -88,14 +88,14 @@ options services.reprise.*  ──►  /etc/reprise/config.json { daemon, ui }
 | `active-hours-start` | integer | 8 | `reboot.activeHours.start` (`null` → 0) | `start = end`: no active hours |
 | `active-hours-end` | integer | 18 | `reboot.activeHours.end` (`null` → 0) | |
 | `allow-user-schedule` | boolean | true | `reboot.allowUserSchedule` | scheduling methods allowed |
-| `opportunistic-enabled` | boolean | true | `reboot.opportunistic.enable` | §3.7 |
-| `opportunistic-random-delay` | integer | 1800 | `reboot.opportunistic.randomDelay` | spread over the fleet |
+| `opportunistic-enabled` | boolean | true | `reboot.night.enable` | §3.7 |
+| `opportunistic-random-delay` | integer | 1800 | `reboot.night.randomDelay` | spread over the fleet |
 | `absence-grace` | integer | 14400 | `reboot.absenceGrace` | §3.8, 0 = disabled |
 | `enforce` | boolean | true | `reboot.enforce` | false = observation mode (§3.9) |
-| `boot-check` | boolean | true | `reboot.bootCheck` | bootability check (§3.10), to disable only for troubleshooting |
+| `boot-check` | boolean | true | `boot.checkBeforeRestart` | bootability check (§3.10), to disable only for troubleshooting |
 | `max-extension` | integer | 1209600 | `support.maxExtension` | maximum extension (14 d) |
-| `wake-desktops` | boolean | true | `reboot.wakeDesktops` | desktop wake-up (§3.13) |
-| `kiosk-user` | text or `null` | `null` | `reboot.kioskUser` (Unix name pattern) | auto-login account of a kiosk (§3.15) |
+| `wake-desktops` | boolean | true | `reboot.night.wakeDesktops` | desktop wake-up (§3.13) |
+| `kiosk-user` | text or `null` | `null` | `reboot.night.kioskUser` (Unix name pattern) | auto-login account of a kiosk (§3.15) |
 | `allowed-url-prefixes` | list of texts | `[]` | `release.allowedUrlPrefixes` | allowed prefixes for "Learn more" (§3.12) |
 
 **`ui` section** (2 settings, passed on to the application)
