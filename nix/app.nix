@@ -13,7 +13,7 @@
 
 # Updates application (GNOME session).
 python3Packages.buildPythonApplication {
-  pname = "reprise-gtk";
+  pname = "bascule-gtk";
   # Single version source: daemon/Cargo.toml (pyproject.toml checked by tests/test_version.py)
   version = (lib.importTOML ../daemon/Cargo.toml).package.version;
   pyproject = true;
@@ -24,12 +24,12 @@ python3Packages.buildPythonApplication {
       ../pyproject.toml
       ../README.md
       ../LICENSE
-      ../reprise
+      ../bascule
       ../data
       ../daemon/Cargo.toml
       # Error names of the daemon, checked against the translations (tests/test_errors.py)
       ../daemon/src/iface.rs
-      ../daemon/src/bin/reprisectl.rs
+      ../daemon/src/bin/basculectl.rs
       # Phase and check state values of the daemon, checked against the application (tests/test_contract.py)
       ../daemon/src/policy.rs
       ../daemon/src/checks.rs
@@ -69,25 +69,25 @@ python3Packages.buildPythonApplication {
       "''${gappsWrapperArgs[@]}"
       --set PYTHONNOUSERSITE 1
       --set PYTHONSAFEPATH 1
-      --set REPRISE_ICON_PATH "$out/share/icons"
+      --set BASCULE_ICON_PATH "$out/share/icons"
     )
   '';
 
   postInstall = ''
-    install -Dm644 data/fr.giubai.Reprise.desktop $out/share/applications/fr.giubai.Reprise.desktop
-    install -Dm644 data/fr.giubai.Reprise-autostart.desktop $out/etc/xdg/autostart/fr.giubai.Reprise.desktop
-    install -Dm644 data/fr.giubai.Reprise.metainfo.xml $out/share/metainfo/fr.giubai.Reprise.metainfo.xml
-    install -Dm644 data/fr.giubai.Reprise.svg $out/share/icons/hicolor/scalable/apps/fr.giubai.Reprise.svg
-    for icon in data/fr.giubai.Reprise*-symbolic.svg; do
+    install -Dm644 data/fr.giubai.Bascule.desktop $out/share/applications/fr.giubai.Bascule.desktop
+    install -Dm644 data/fr.giubai.Bascule-autostart.desktop $out/etc/xdg/autostart/fr.giubai.Bascule.desktop
+    install -Dm644 data/fr.giubai.Bascule.metainfo.xml $out/share/metainfo/fr.giubai.Bascule.metainfo.xml
+    install -Dm644 data/fr.giubai.Bascule.svg $out/share/icons/hicolor/scalable/apps/fr.giubai.Bascule.svg
+    for icon in data/fr.giubai.Bascule*-symbolic.svg; do
       install -Dm644 "$icon" "$out/share/icons/hicolor/symbolic/apps/$(basename "$icon")"
     done
-    install -Dm644 data/fr.giubai.Reprise.dbus-service $out/share/dbus-1/services/fr.giubai.Reprise.service
-    substituteInPlace $out/share/dbus-1/services/fr.giubai.Reprise.service --replace-fail "@out@" "$out"
-    install -Dm644 -t $out/share/doc/reprise-gtk LICENSE
-    # Translations (found by reprise/common/i18n.py in $out/share/locale)
+    install -Dm644 data/fr.giubai.Bascule.dbus-service $out/share/dbus-1/services/fr.giubai.Bascule.service
+    substituteInPlace $out/share/dbus-1/services/fr.giubai.Bascule.service --replace-fail "@out@" "$out"
+    install -Dm644 -t $out/share/doc/bascule-gtk LICENSE
+    # Translations (found by bascule/common/i18n.py in $out/share/locale)
     for lang in $(cat po/LINGUAS); do
       mkdir -p $out/share/locale/$lang/LC_MESSAGES
-      msgfmt --check -o $out/share/locale/$lang/LC_MESSAGES/reprise.mo po/$lang.po
+      msgfmt --check -o $out/share/locale/$lang/LC_MESSAGES/bascule.mo po/$lang.po
     done
   '';
 
@@ -99,10 +99,10 @@ python3Packages.buildPythonApplication {
 
   meta = {
     description = "Updates application (restart after an update, what's new)";
-    homepage = "https://github.com/giubai-git/reprise";
-    changelog = "https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md";
+    homepage = "https://github.com/giubai-git/bascule";
+    changelog = "https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md";
     license = lib.licenses.mit;
-    mainProgram = "reprise";
+    mainProgram = "bascule";
     platforms = lib.platforms.linux;
     maintainers = [ (import ./maintainers.nix).giubai-git ];
   };

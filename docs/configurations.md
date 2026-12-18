@@ -1,14 +1,14 @@
 # Typical configurations
 
-Examples for the NixOS module `services.reprise`, to copy and adapt. Each one is a complete module; durations take seconds or strings such as `"7d"` or `"1h30min"`. Every option is described in the option documentation and in [the specification](specification/packaging.md#6-standalone-nixos-module-servicesreprise).
+Examples for the NixOS module `services.bascule`, to copy and adapt. Each one is a complete module; durations take seconds or strings such as `"7d"` or `"1h30min"`. Every option is described in the option documentation and in [the specification](specification/packaging.md#6-standalone-nixos-module-servicesbascule).
 
 ## Pilot: observe before enforcing
 
-The daemon follows the updates and notifies the users, but never restarts: each restart it would have made is logged as a `would-reboot` event (`journalctl -u reprised`).
+The daemon follows the updates and notifies the users, but never restarts: each restart it would have made is logged as a `would-reboot` event (`journalctl -u basculed`).
 
 ```nix
 {
-  services.reprise = {
+  services.bascule = {
     enable = true;
     reboot.enforce = false;
   };
@@ -23,7 +23,7 @@ Restart forced one week after the update, never during working hours; desktops a
 
 ```nix
 {
-  services.reprise = {
+  services.bascule = {
     enable = true;
     reboot = {
       maxDeferral = "7d";
@@ -55,7 +55,7 @@ The idle session of the kiosk account does not block the night restart; no user 
 
 ```nix
 {
-  services.reprise = {
+  services.bascule = {
     enable = true;
     reboot = {
       maxDeferral = "2d";
@@ -76,7 +76,7 @@ Announce what's new and shorten the deadline for this version only. Change `vers
 
 ```nix
 {
-  services.reprise = {
+  services.bascule = {
     enable = true;
     release = {
       version = "2026.12.2";
@@ -98,11 +98,11 @@ Announce what's new and shorten the deadline for this version only. Change `vers
 
 ## Daemon only, no forced restart
 
-For a computer without a desktop, or where the application is not wanted: restarts happen only at night or when an administrator asks (`reprisectl reboot-soon`).
+For a computer without a desktop, or where the application is not wanted: restarts happen only at night or when an administrator asks (`basculectl reboot-soon`).
 
 ```nix
 {
-  services.reprise = {
+  services.bascule = {
     enable = true;
     ui.enable = false;
     reboot.maxDeferral = null;

@@ -1,9 +1,9 @@
 """Integration test of the daemon (Rust binary) on a private session bus (fake logind and polkit).
 
 Independent of the daemon language: only the D-Bus contract and the state files are checked.
-Needs python-dbusmock, dbus-daemon, the `reprised` binary (REPRISE_DAEMON, otherwise
-daemon/target/debug/reprised) and the right to create directories under /nix/store (disposable
-test machine); otherwise the test is skipped, except with REPRISE_DBUS_TEST_REQUIRED=1 (NixOS
+Needs python-dbusmock, dbus-daemon, the `basculed` binary (BASCULE_DAEMON, otherwise
+daemon/target/debug/basculed) and the right to create directories under /nix/store (disposable
+test machine); otherwise the test is skipped, except with BASCULE_DBUS_TEST_REQUIRED=1 (NixOS
 test), where it fails.
 """
 
@@ -46,47 +46,47 @@ def make_pe(path: Path, sections: dict[str, bytes]) -> None:
 
 
 HERE = Path(__file__).resolve().parent
-DAEMON = Path(os.environ.get("REPRISE_DAEMON") or HERE.parent / "daemon" / "target" / "debug" / "reprised")
-CTL = Path(os.environ.get("REPRISE_CTL") or DAEMON.parent / "reprisectl")
+DAEMON = Path(os.environ.get("BASCULE_DAEMON") or HERE.parent / "daemon" / "target" / "debug" / "basculed")
+CTL = Path(os.environ.get("BASCULE_CTL") or DAEMON.parent / "basculectl")
 MANAGER = "org.freedesktop.login1.Manager"
 G1 = "/nix/store/" + "1" * 32 + "-nixos-system-test-g1"
 G2 = "/nix/store/" + "2" * 32 + "-nixos-system-test-g2"
 
 
 def _make_system(path: str, version: str, notes: list[object]) -> None:
-    release = Path(path, "etc/reprise/release.json")
+    release = Path(path, "etc/bascule/release.json")
     release.parent.mkdir(parents=True, exist_ok=True)
     release.write_text(json.dumps({"version": version, "notes": notes}))
 
 
 class Proxy:
-    """Properties and methods of fr.giubai.Reprise1 (dbus-python, no cache)."""
+    """Properties and methods of fr.giubai.Bascule1 (dbus-python, no cache)."""
 
     def __init__(self) -> None:
-        obj = dbus.SessionBus().get_object("fr.giubai.Reprise1", "/fr/giubai/Reprise1")
+        obj = dbus.SessionBus().get_object("fr.giubai.Bascule1", "/fr/giubai/Bascule1")
         self._props = dbus.Interface(obj, "org.freedesktop.DBus.Properties")
-        self._iface = dbus.Interface(obj, "fr.giubai.Reprise1")
+        self._iface = dbus.Interface(obj, "fr.giubai.Bascule1")
 
     def __getattr__(self, name: str) -> Any:  # noqa: ANN401 (D-Bus value or method of dbus-python)
         if name[0].isupper() and name not in ("Schedule", "CancelSchedule", "GetHistory", "Extend", "RebootSoon"):
-            return self._props.Get("fr.giubai.Reprise1", name)
+            return self._props.Get("fr.giubai.Bascule1", name)
         return getattr(self._iface, name)
 
 
 def check_error(excinfo: pytest.ExceptionInfo[dbus.exceptions.DBusException], error: str) -> None:
-    assert excinfo.value.get_dbus_name() == f"fr.giubai.Reprise1.Error.{error}", excinfo.value.get_dbus_name()
+    assert excinfo.value.get_dbus_name() == f"fr.giubai.Bascule1.Error.{error}", excinfo.value.get_dbus_name()
 
 
 @pytest.fixture(scope="module")
 def env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Path]]:
-    stop = pytest.fail if os.environ.get("REPRISE_DBUS_TEST_REQUIRED") == "1" else pytest.skip
+    stop = pytest.fail if os.environ.get("BASCULE_DBUS_TEST_REQUIRED") == "1" else pytest.skip
     if not DAEMON.exists():
         stop(f"daemon missing: {DAEMON}")
     if not CTL.exists():
-        stop(f"reprisectl missing: {CTL}")
+        stop(f"basculectl missing: {CTL}")
     if not os.access("/nix/store", os.W_OK):
         stop("/nix/store not writable")
-    tmp = tmp_path_factory.mktemp("reprise")
+    tmp = tmp_path_factory.mktemp("bascule")
     _make_system(G1, "2026.12.01", ["Ancienne"])
     _make_system(
         G2,
@@ -172,7 +172,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         self.polkit, self.polkit_obj = self.spawn_server_template(
             "polkitd", {}, stdout=subprocess.DEVNULL, system_bus=False
         )
-        dbus.Interface(self.polkit_obj, dbusmock.MOCK_IFACE).SetAllowed(["fr.giubai.reprise.schedule"])
+        dbus.Interface(self.polkit_obj, dbusmock.MOCK_IFACE).SetAllowed(["fr.giubai.bascule.schedule"])
         self.daemon: subprocess.Popen[str] | None = None
 
     def tearDown(self) -> None:
@@ -184,12 +184,12 @@ class TestDaemon(dbusmock.DBusTestCase):
     def start_daemon(self) -> None:
         env = dict(
             os.environ,
-            REPRISE_BUS="session",
-            REPRISE_CONFIG=str(self.env["config"]),
-            REPRISE_STATE_DIR=str(self.env["state"]),
-            REPRISE_BOOTCTL=str(self.env["bootctl"]),
-            REPRISE_BOOTED_SYSTEM=str(self.env["booted"]),
-            REPRISE_JOURNAL="stdout",
+            BASCULE_BUS="session",
+            BASCULE_CONFIG=str(self.env["config"]),
+            BASCULE_STATE_DIR=str(self.env["state"]),
+            BASCULE_BOOTCTL=str(self.env["bootctl"]),
+            BASCULE_BOOTED_SYSTEM=str(self.env["booted"]),
+            BASCULE_JOURNAL="stdout",
         )
         # Under systemd (run from the NixOS test), the daemon would ignore the test variables
         env.pop("INVOCATION_ID", None)
@@ -199,8 +199,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         return Proxy()
 
     def ctl(self, *args: str) -> tuple[int, str]:
-        """reprisectl on the private bus, English output: (exit code, standard output)."""
-        env = dict(os.environ, REPRISE_BUS="session", LANGUAGE="en")
+        """basculectl on the private bus, English output: (exit code, standard output)."""
+        env = dict(os.environ, BASCULE_BUS="session", LANGUAGE="en")
         env.pop("INVOCATION_ID", None)
         r = subprocess.run([CTL, *args], env=env, capture_output=True, text=True, timeout=30)
         return r.returncode, r.stdout
@@ -237,7 +237,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         """One scenario, step by step: each step starts from the state the previous one left."""
         self.start_daemon()
         p, release = self._detection_published()
-        self._reprisectl_reads_the_same_state(p, release)
+        self._basculectl_reads_the_same_state(p, release)
         when = self._user_schedule(p)
         self._sleep_and_confirmed_shutdown(when)
         self._next_boot_into_the_old_generation()
@@ -270,8 +270,8 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert abs(usec / 1e6 - p.RebootAt) <= 1
         return p, release
 
-    def _reprisectl_reads_the_same_state(self, p: Proxy, release: dict[str, Any]) -> None:
-        """reprisectl reads the same state (asynchronous D-Bus client)."""
+    def _basculectl_reads_the_same_state(self, p: Proxy, release: dict[str, Any]) -> None:
+        """basculectl reads the same state (asynchronous D-Bus client)."""
         code, out = self.ctl("status", "--json")
         status = json.loads(out)
         assert code == 0
@@ -372,7 +372,7 @@ class TestDaemon(dbusmock.DBusTestCase):
         state.mkdir(exist_ok=True)
         self.env = dict(self.env, config=config, state=state)
         dbus.Interface(self.polkit_obj, dbusmock.MOCK_IFACE).SetAllowed(
-            ["fr.giubai.reprise.schedule", "fr.giubai.reprise.manage"]
+            ["fr.giubai.bascule.schedule", "fr.giubai.bascule.manage"]
         )
         self.start_daemon()
         p = self.wait_for(lambda: (pr := self.proxy()) and pr.Pending and pr)

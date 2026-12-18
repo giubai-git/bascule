@@ -1,4 +1,4 @@
-# Reprise specification — Names and status
+# Bascule specification — Names and status
 
 Part of the [specification](../specification.md); section numbers (§) are shared by every part.
 
@@ -6,17 +6,17 @@ Part of the [specification](../specification.md); section numbers (§) are share
 
 | Element | Name |
 |---|---|
-| Project name | **Reprise** (technical name, understood in French and English, written with a capital letter in any text read by a person: documentation, journal catalog, polkit); name shown to users: "Updates" ("Mises à jour" in French, through the `.desktop` file, AppStream and gettext), with "Reprise" as a search keyword and in the description |
-| Application (identifier, `.desktop`, notifications) | `fr.giubai.Reprise` (GNOME usage: domain in lower case, application name as it is written); notifications under `…/application/fr-giubai-reprise` (derived in lower case by GNOME) |
-| Application command | `reprise` |
-| Daemon (service, executable, journal) | `reprised`, system user and group `reprise` (GID 902) |
-| Timer | `reprise-wake.timer` (static, desktop wake-up); restart scheduled by logind |
-| Support tool | `reprisectl` |
-| D-Bus | `fr.giubai.Reprise1`, object `/fr/giubai/Reprise1`, errors `…Error.*`; systemd alias `dbus-fr.giubai.Reprise1.service` |
-| polkit | `fr.giubai.reprise.schedule`, `fr.giubai.reprise.manage` (lower case: polkit usage, the only form accepted by its older versions); file `fr.giubai.reprise.policy` |
-| Configuration file | `/etc/reprise/config.json` (sections `daemon`, `ui`, `system`); state `/var/lib/reprise`; release file `etc/reprise/release.json` |
-| Gettext domain | `reprise` (`share/locale/<lang>/LC_MESSAGES/reprise.mo`) |
-| Nix packages and module | `reprise` (daemon and `reprisectl`), `reprise-gtk` (application, command `reprise`), module `services.reprise` (the repository, standalone) |
+| Project name | **Bascule** (technical name, understood in French and English, written with a capital letter in any text read by a person: documentation, journal catalog, polkit); name shown to users: "Updates" ("Mises à jour" in French, through the `.desktop` file, AppStream and gettext), with "Bascule" as a search keyword and in the description |
+| Application (identifier, `.desktop`, notifications) | `fr.giubai.Bascule` (GNOME usage: domain in lower case, application name as it is written); notifications under `…/application/fr-giubai-bascule` (derived in lower case by GNOME) |
+| Application command | `bascule` |
+| Daemon (service, executable, journal) | `basculed`, system user and group `bascule` (GID 902) |
+| Timer | `bascule-wake.timer` (static, desktop wake-up); restart scheduled by logind |
+| Support tool | `basculectl` |
+| D-Bus | `fr.giubai.Bascule1`, object `/fr/giubai/Bascule1`, errors `…Error.*`; systemd alias `dbus-fr.giubai.Bascule1.service` |
+| polkit | `fr.giubai.bascule.schedule`, `fr.giubai.bascule.manage` (lower case: polkit usage, the only form accepted by its older versions); file `fr.giubai.bascule.policy` |
+| Configuration file | `/etc/bascule/config.json` (sections `daemon`, `ui`, `system`); state `/var/lib/bascule`; release file `etc/bascule/release.json` |
+| Gettext domain | `bascule` (`share/locale/<lang>/LC_MESSAGES/bascule.mo`) |
+| Nix packages and module | `bascule` (daemon and `basculectl`), `bascule-gtk` (application, command `bascule`), module `services.bascule` (the repository, standalone) |
 
 ## 12. Status
 

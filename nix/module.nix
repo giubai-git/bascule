@@ -5,20 +5,20 @@
   ...
 }:
 
-# Standalone NixOS module of Reprise: restart-after-update daemon (unprivileged system
+# Standalone NixOS module of Bascule: restart-after-update daemon (unprivileged system
 # user, restart scheduled by logind) and the Updates application (GNOME). Depends on no
 # module other than those of NixOS; lanzaboote is detected if imported. Supported boot
 # loaders: systemd-boot (ESP only, no XBOOTLDR) and lanzaboote. Checked versions: systemd 262
 # (logind, bootctl), libadwaita 1.5 or later; daemon in Rust (1.89 or later), application in
 # Python (English, French translation).
 #
-#   imports = [ (import <reprise repository>).nixosModules.reprise ];   # or the flake input
-#   services.reprise.enable = true;
+#   imports = [ (import <bascule repository>).nixosModules.bascule ];   # or the flake input
+#   services.bascule.enable = true;
 #
 # Specification: docs/specification.md (§6 for this module).
 
 let
-  cfg = config.services.reprise;
+  cfg = config.services.bascule;
 
   inherit (lib)
     mkIf
@@ -28,7 +28,7 @@ let
     types
     ;
 
-  user = "reprise";
+  user = "bascule";
   # Durations: seconds, or a string such as "7d", "4h", "1h30min" (s, min, h, d, w)
   durationUnits = {
     s = 1;
@@ -49,7 +49,7 @@ let
   # null (option unset) -> 0 in config.json (none)
   orZero = v: if v == null then 0 else v;
   # Packages of this repository, for the nixpkgs of the computer (options `package`)
-  reprisePkgs = (import ../default.nix).packagesFor pkgs;
+  basculePkgs = (import ../default.nix).packagesFor pkgs;
 
   # One entry of what's new: a plain string (title only), or a title with a description,
   # a category and a "Learn more" link (same limits as the daemon, release.rs)
@@ -81,7 +81,7 @@ let
         url = mkOption {
           type = types.nullOr (types.strMatching "^https://[^[:space:]]{1,504}$");
           default = null;
-          description = "\"Learn more\" link of this note. Must start with one of {option}`services.reprise.release.allowedUrlPrefixes`; ignored when {option}`services.reprise.release.learnMore` is false.";
+          description = "\"Learn more\" link of this note. Must start with one of {option}`services.bascule.release.allowedUrlPrefixes`; ignored when {option}`services.bascule.release.learnMore` is false.";
         };
       };
     }
@@ -119,7 +119,7 @@ let
 
   json = pkgs.formats.json { };
 
-  configJson = json.generate "reprise-config.json" {
+  configJson = json.generate "bascule-config.json" {
     version = 1;
     daemon = {
       "max-deferral" = orZero cfg.reboot.maxDeferral;
@@ -175,8 +175,8 @@ let
 
   # Journal catalogs of the package (English, French)
   catalogs = [
-    "reprise.catalog"
-    "reprise.fr.catalog"
+    "bascule.catalog"
+    "bascule.fr.catalog"
   ];
   # Same pattern as the daemon (release.rs, LINK_RE), case-insensitive
   linkPattern = ".*(([hH][tT][tT][pP][sS]?|[fF][tT][pP])://|[wW][wW][wW][0-9]{0,3}[.]|([a-zA-Z0-9-]+[.])+[a-zA-Z]{2,4}/).*";
@@ -196,17 +196,17 @@ in
 {
   meta.maintainers = [ (import ./maintainers.nix).giubai-git ];
 
-  options.services.reprise = {
-    enable = lib.mkEnableOption "the reprised daemon (restart after an update)";
-    package = lib.mkPackageOption reprisePkgs "reprise" {
-      pkgsText = "((import <reprise>).packagesFor pkgs)";
-      extraDescription = "Daemon `reprised` and support tool `reprisectl`.";
+  options.services.bascule = {
+    enable = lib.mkEnableOption "the basculed daemon (restart after an update)";
+    package = lib.mkPackageOption basculePkgs "bascule" {
+      pkgsText = "((import <bascule>).packagesFor pkgs)";
+      extraDescription = "Daemon `basculed` and support tool `basculectl`.";
     };
     gid = mkOption {
       type = types.ints.between 1 65535;
       default = 902;
       example = 990;
-      description = "GID of the `reprise` group, fixed because it is written in the mount options of the ESP (see {option}`services.reprise.boot.espAccess`). Pick a GID that no other group uses (`getent group <gid>`); the daemon logs `gid-shared` at start if another group has it.";
+      description = "GID of the `bascule` group, fixed because it is written in the mount options of the ESP (see {option}`services.bascule.boot.espAccess`). Pick a GID that no other group uses (`getent group <gid>`); the daemon logs `gid-shared` at start if another group has it.";
     };
 
     boot = {
@@ -228,7 +228,7 @@ in
         ];
         default = "auto";
         example = "none";
-        description = "Check, before any restart, that the TPM will still unlock the disk with the new generation. `auto`: `pcrlock` when lanzaboote measured boot is enabled (`boot.lanzaboote.measuredBoot.enable`), otherwise `none`. With systemd-boot there is no check: if the disk is bound to PCRs that change with the generation, keep {option}`services.reprise.reboot.enforce` false.";
+        description = "Check, before any restart, that the TPM will still unlock the disk with the new generation. `auto`: `pcrlock` when lanzaboote measured boot is enabled (`boot.lanzaboote.measuredBoot.enable`), otherwise `none`. With systemd-boot there is no check: if the disk is bound to PCRs that change with the generation, keep {option}`services.bascule.reboot.enforce` false.";
       };
       pcrlockUnit = mkOption {
         type = types.strMatching "^[A-Za-z0-9@_.-]+\\.service$";
@@ -250,7 +250,7 @@ in
       espAccess = mkOption {
         type = types.bool;
         default = true;
-        description = "Make the ESP readable (never writable) by the daemon: adds `fmask=0137,dmask=0027,gid=<gid>` after the mount options of `fileSystems.<espPath>`, which must be declared. Refused with `boot.initrd.secrets`, whose secrets would become readable. False: make the ESP readable by the `reprise` group another way.";
+        description = "Make the ESP readable (never writable) by the daemon: adds `fmask=0137,dmask=0027,gid=<gid>` after the mount options of `fileSystems.<espPath>`, which must be declared. Refused with `boot.initrd.secrets`, whose secrets would become readable. False: make the ESP readable by the `bascule` group another way.";
       };
     };
 
@@ -329,13 +329,13 @@ in
         type = types.nullOr name;
         default = null;
         example = "helpdesk";
-        description = "Local group allowed to extend a deadline (`reprisectl extend`) and to ask for a restart soon (`reprisectl reboot-soon`). `null`: nobody, not even root through polkit.";
+        description = "Local group allowed to extend a deadline (`basculectl extend`) and to ask for a restart soon (`basculectl reboot-soon`). `null`: nobody, not even root through polkit.";
       };
       maxExtension = mkOption {
         type = duration 0 (60 * 86400);
         default = "14d";
         example = "7d";
-        description = "Longest extension after the deadline that the support may grant with `reprisectl extend`.";
+        description = "Longest extension after the deadline that the support may grant with `basculectl extend`.";
       };
     };
 
@@ -343,12 +343,12 @@ in
       enable = mkOption {
         type = types.bool;
         default = cfg.enable && config.services.desktopManager.gnome.enable;
-        defaultText = lib.literalExpression "config.services.reprise.enable && config.services.desktopManager.gnome.enable";
+        defaultText = lib.literalExpression "config.services.bascule.enable && config.services.desktopManager.gnome.enable";
         example = false;
-        description = "Install the Updates application: notifications, status icon and window in the user sessions. Enabled by default with the daemon on a GNOME desktop. Requires {option}`services.reprise.enable`.";
+        description = "Install the Updates application: notifications, status icon and window in the user sessions. Enabled by default with the daemon on a GNOME desktop. Requires {option}`services.bascule.enable`.";
       };
-      package = lib.mkPackageOption reprisePkgs "reprise-gtk" {
-        pkgsText = "((import <reprise>).packagesFor pkgs)";
+      package = lib.mkPackageOption basculePkgs "bascule-gtk" {
+        pkgsText = "((import <bascule>).packagesFor pkgs)";
         extraDescription = "The Updates application.";
       };
       reminderInterval = mkOption {
@@ -382,7 +382,7 @@ in
         type = types.nullOr (types.strMatching "^[A-Za-z0-9.-]{1,32}$");
         default = null;
         example = "2026.12";
-        description = "Version of the system shown to the users. What's new is announced once per version: change it together with {option}`services.reprise.release.notes`. Required when notes are declared.";
+        description = "Version of the system shown to the users. What's new is announced once per version: change it together with {option}`services.bascule.release.notes`. Required when notes are declared.";
       };
       notes = mkOption {
         type = types.addCheck (types.listOf noteType) (l: builtins.length l <= 10);
@@ -402,7 +402,7 @@ in
         type = types.nullOr (types.strMatching "^https://[^[:space:]]{1,504}$");
         default = null;
         example = "https://intranet.example.org/updates/2026.12";
-        description = "\"Learn more\" link of the version. Must start with one of {option}`services.reprise.release.allowedUrlPrefixes`.";
+        description = "\"Learn more\" link of the version. Must start with one of {option}`services.bascule.release.allowedUrlPrefixes`.";
       };
       learnMore = mkOption {
         type = types.bool;
@@ -414,7 +414,7 @@ in
         type = types.nullOr (duration 3600 (60 * 86400));
         default = null;
         example = "1d";
-        description = "Shorter delay before the forced restart for this version only: set it on a security update. Replaces {option}`services.reprise.reboot.maxDeferral` when it is shorter. `null`: the usual delay.";
+        description = "Shorter delay before the forced restart for this version only: set it on a security update. Replaces {option}`services.bascule.reboot.maxDeferral` when it is shorter. `null`: the usual delay.";
       };
       allowedUrlPrefixes = mkOption {
         type = types.listOf (types.strMatching "^https://[^[:space:]]+/$");
@@ -431,32 +431,32 @@ in
         # Time zone may be set outside Nix (timedatectl): warning, not refusal
         warnings =
           lib.optional (config.time.timeZone == null)
-            "services.reprise: time.timeZone is not set; without /etc/localtime, active hours are computed in UTC (event tz-fallback).";
+            "services.bascule: time.timeZone is not set; without /etc/localtime, active hours are computed in UTC (event tz-fallback).";
         assertions = [
           {
             assertion = loader != null;
-            message = "services.reprise: unsupported boot loader (systemd-boot or lanzaboote required, detection by bootctl).";
+            message = "services.bascule: unsupported boot loader (systemd-boot or lanzaboote required, detection by bootctl).";
           }
           {
             assertion = !cfg.boot.espAccess || config.boot.initrd.secrets == { };
-            message = "services.reprise.boot.espAccess: an ESP readable by the daemon would expose the secrets of boot.initrd.secrets (added to the initrds on the ESP). Remove these secrets, or set boot.espAccess = false and make the ESP readable another way.";
+            message = "services.bascule.boot.espAccess: an ESP readable by the daemon would expose the secrets of boot.initrd.secrets (added to the initrds on the ESP). Remove these secrets, or set boot.espAccess = false and make the ESP readable another way.";
           }
           {
             assertion =
               loader != "systemd-boot" || (config.boot.loader.systemd-boot.xbootldrMountPoint or null) == null;
-            message = "services.reprise: systemd-boot with an XBOOTLDR partition is not supported (entries and kernels outside the ESP).";
+            message = "services.bascule: systemd-boot with an XBOOTLDR partition is not supported (entries and kernels outside the ESP).";
           }
           {
             assertion = lib.versionAtLeast config.systemd.package.version "262";
-            message = "services.reprise: systemd 262 or later required (logind behavior and bootctl JSON output checked on 262.2).";
+            message = "services.bascule: systemd 262 or later required (logind behavior and bootctl JSON output checked on 262.2).";
           }
           {
             assertion = tpmCheck != "pcrlock" || loader == "lanzaboote";
-            message = "services.reprise.boot.tpmCheck = \"pcrlock\" requires lanzaboote.";
+            message = "services.bascule.boot.tpmCheck = \"pcrlock\" requires lanzaboote.";
           }
           {
             assertion = cfg.release.notes == [ ] || cfg.release.version != null;
-            message = "services.reprise.release.version is required as soon as notes are declared (what's new is announced only when the version changes).";
+            message = "services.bascule.release.version is required as soon as notes are declared (what's new is announced only when the version changes).";
           }
           {
             # GNOME Shell makes links in notification bodies clickable (Util.findUrls):
@@ -464,24 +464,24 @@ in
             assertion = lib.all (t: builtins.match linkPattern t == null) (
               lib.concatMap noteTexts cfg.release.notes
             );
-            message = "services.reprise.release.notes: no link in the titles and descriptions (web address, www., domain/path); use the url of the note or release.detailsUrl.";
+            message = "services.bascule.release.notes: no link in the titles and descriptions (web address, www., domain/path); use the url of the note or release.detailsUrl.";
           }
           {
             assertion = !cfg.release.learnMore || lib.all hasPrefixIn noteUrls;
-            message = "services.reprise.release.notes: the url of a note must start with one of the prefixes of release.allowedUrlPrefixes.";
+            message = "services.bascule.release.notes: the url of a note must start with one of the prefixes of release.allowedUrlPrefixes.";
           }
           {
             assertion =
               !cfg.release.learnMore || cfg.release.detailsUrl == null || hasPrefixIn cfg.release.detailsUrl;
-            message = "services.reprise.release.detailsUrl must start with one of the prefixes of release.allowedUrlPrefixes.";
+            message = "services.bascule.release.detailsUrl must start with one of the prefixes of release.allowedUrlPrefixes.";
           }
           {
             assertion = cfg.release.maxDeferral == null || cfg.release.maxDeferral > cfg.reboot.warningDelay;
-            message = "services.reprise.release.maxDeferral must be greater than reboot.warningDelay.";
+            message = "services.bascule.release.maxDeferral must be greater than reboot.warningDelay.";
           }
           {
             assertion = cfg.reboot.maxDeferral == null || cfg.reboot.warningDelay < cfg.reboot.maxDeferral;
-            message = "services.reprise.reboot.warningDelay must be lower than maxDeferral.";
+            message = "services.bascule.reboot.warningDelay must be lower than maxDeferral.";
           }
           {
             assertion =
@@ -489,14 +489,14 @@ in
               && (
                 cfg.reboot.activeHours.start == null || cfg.reboot.activeHours.start <= cfg.reboot.activeHours.end
               );
-            message = "services.reprise.reboot.activeHours: start and end together, start <= end (night hours not supported).";
+            message = "services.bascule.reboot.activeHours: start and end together, start <= end (night hours not supported).";
           }
         ];
 
         # Release file of the generation (read by the daemon in the store)
-        environment.etc."reprise/release.json".source = releaseJson;
+        environment.etc."bascule/release.json".source = releaseJson;
         # Daemon settings: a single file, generated from the typed options
-        environment.etc."reprise/config.json".source = configJson;
+        environment.etc."bascule/config.json".source = configJson;
 
         environment.systemPackages = [ cfg.package ];
         services.dbus.packages = [ cfg.package ];
@@ -508,8 +508,8 @@ in
         systemd.tmpfiles.rules = map (
           f: "L+ /usr/local/lib/systemd/catalog/${f} - - - - ${cfg.package}/lib/systemd/catalog/${f}"
         ) catalogs;
-        systemd.services.reprise-catalog = {
-          description = "Event catalog of Reprise (journalctl -x)";
+        systemd.services.bascule-catalog = {
+          description = "Event catalog of Bascule (journalctl -x)";
           wantedBy = [ "multi-user.target" ];
           after = [
             "systemd-journald.service"
@@ -528,7 +528,7 @@ in
         users.users.${user} = {
           isSystemUser = true;
           group = user;
-          description = "Reprise daemon";
+          description = "Bascule daemon";
         };
 
         # ESP readable (never writable) by the daemon group, after the existing options
@@ -542,7 +542,7 @@ in
             # ESP not declared: clear message instead of the NixOS one on fsType (lowest
             # priority, used only when no other module defines it)
             fsType = lib.mkOverride 1500 (
-              throw "services.reprise.boot.espAccess: fileSystems.\"${cfg.boot.espPath}\" (the ESP) must be declared, or set boot.espAccess = false and make the ESP readable another way."
+              throw "services.bascule.boot.espAccess: fileSystems.\"${cfg.boot.espPath}\" (the ESP) must be declared, or set boot.espAccess = false and make the ESP readable another way."
             );
           };
         };
@@ -564,7 +564,7 @@ in
         + optionalString wakeEnabled ''
           // Wake-up timer only, start and stop verbs only
           if (action.id == "org.freedesktop.systemd1.manage-units" &&
-              action.lookup("unit") == "reprise-wake.timer" &&
+              action.lookup("unit") == "bascule-wake.timer" &&
               (action.lookup("verb") == "start" || action.lookup("verb") == "stop")) {
             return polkit.Result.YES;
           }
@@ -575,7 +575,7 @@ in
         ''
         + optionalString (cfg.support.group != null) ''
           polkit.addRule(function (action, subject) {
-            if (action.id == "fr.giubai.reprise.manage" &&
+            if (action.id == "fr.giubai.bascule.manage" &&
                 subject.isInGroup(${builtins.toJSON cfg.support.group})) {
               return polkit.Result.YES;
             }
@@ -583,7 +583,7 @@ in
           });
         '';
 
-        systemd.services.reprised = {
+        systemd.services.basculed = {
           description = "Restart after a system update";
           wantedBy = [ "multi-user.target" ];
           after = [
@@ -593,14 +593,14 @@ in
           restartTriggers = [ configJson ];
           startLimitIntervalSec = 0;
           environment = {
-            REPRISE_BOOTCTL = "${config.systemd.package}/bin/bootctl";
+            BASCULE_BOOTCTL = "${config.systemd.package}/bin/bootctl";
           };
           serviceConfig = {
             Type = "dbus";
-            BusName = "fr.giubai.Reprise1";
+            BusName = "fr.giubai.Bascule1";
             User = user;
             Group = user;
-            ExecStart = "${cfg.package}/libexec/reprised";
+            ExecStart = "${cfg.package}/libexec/basculed";
             WorkingDirectory = "/";
             Restart = "always";
             RestartSec = 5;
@@ -609,7 +609,7 @@ in
             WatchdogSec = "2min";
             NotifyAccess = "main";
 
-            StateDirectory = "reprise";
+            StateDirectory = "bascule";
             StateDirectoryMode = "0700";
             UMask = "0077";
 
@@ -646,7 +646,7 @@ in
             ];
             MemoryMax = "64M";
             TasksMax = 32;
-            SyslogIdentifier = "reprised";
+            SyslogIdentifier = "basculed";
           };
         };
       }
@@ -655,7 +655,7 @@ in
       # on a desktop. It wakes the computer up; its service does nothing: the night restart is
       # decided by the daemon (§3.7, §3.13).
       (mkIf wakeEnabled {
-        systemd.timers.reprise-wake = {
+        systemd.timers.bascule-wake = {
           description = "Desktop wake-up for the night restart after an update";
           timerConfig = {
             OnCalendar = "*-*-* ${lib.fixedWidthNumber 2 wakeHour}:00:00";
@@ -665,7 +665,7 @@ in
             AccuracySec = "1min";
           };
         };
-        systemd.services.reprise-wake = {
+        systemd.services.bascule-wake = {
           description = "Desktop wake-up (no action)";
           serviceConfig = {
             Type = "oneshot";
@@ -682,11 +682,11 @@ in
         assertions = [
           {
             assertion = cfg.enable;
-            message = "services.reprise.ui.enable requires services.reprise.enable.";
+            message = "services.bascule.ui.enable requires services.bascule.enable.";
           }
           {
             assertion = lib.versionAtLeast pkgs.libadwaita.version "1.5";
-            message = "services.reprise.ui: libadwaita 1.5 or later required (Adw.Dialog).";
+            message = "services.bascule.ui: libadwaita 1.5 or later required (Adw.Dialog).";
           }
         ];
         environment.systemPackages = [ cfg.ui.package ];
@@ -701,7 +701,7 @@ in
           profiles.user.databases = [
             {
               lockAll = true;
-              settings."org/gnome/desktop/notifications/application/fr-giubai-reprise" = {
+              settings."org/gnome/desktop/notifications/application/fr-giubai-bascule" = {
                 enable = true;
                 show-banners = true;
               };

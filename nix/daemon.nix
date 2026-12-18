@@ -4,9 +4,9 @@
   libxml2,
 }:
 
-# reprised daemon and reprisectl tool (Rust, no GTK, no Python).
+# basculed daemon and basculectl tool (Rust, no GTK, no Python).
 rustPlatform.buildRustPackage {
-  pname = "reprise";
+  pname = "bascule";
   version = (lib.importTOML ../daemon/Cargo.toml).package.version;
 
   src = lib.fileset.toSource {
@@ -37,23 +37,23 @@ rustPlatform.buildRustPackage {
 
   postInstall = ''
     mkdir -p $out/libexec
-    mv $out/bin/reprised $out/libexec/reprised
-    install -Dm644 data/fr.giubai.Reprise1.conf $out/share/dbus-1/system.d/fr.giubai.Reprise1.conf
-    install -Dm644 data/fr.giubai.Reprise1.service $out/share/dbus-1/system-services/fr.giubai.Reprise1.service
-    install -Dm644 data/fr.giubai.Reprise1.xml $out/share/dbus-1/interfaces/fr.giubai.Reprise1.xml
-    install -Dm644 data/fr.giubai.reprise.policy $out/share/polkit-1/actions/fr.giubai.reprise.policy
-    install -Dm644 data/reprise.catalog $out/lib/systemd/catalog/reprise.catalog
-    install -Dm644 data/reprise.fr.catalog $out/lib/systemd/catalog/reprise.fr.catalog
+    mv $out/bin/basculed $out/libexec/basculed
+    install -Dm644 data/fr.giubai.Bascule1.conf $out/share/dbus-1/system.d/fr.giubai.Bascule1.conf
+    install -Dm644 data/fr.giubai.Bascule1.service $out/share/dbus-1/system-services/fr.giubai.Bascule1.service
+    install -Dm644 data/fr.giubai.Bascule1.xml $out/share/dbus-1/interfaces/fr.giubai.Bascule1.xml
+    install -Dm644 data/fr.giubai.bascule.policy $out/share/polkit-1/actions/fr.giubai.bascule.policy
+    install -Dm644 data/bascule.catalog $out/lib/systemd/catalog/bascule.catalog
+    install -Dm644 data/bascule.fr.catalog $out/lib/systemd/catalog/bascule.fr.catalog
     # License and notices of the Rust crates built into the binaries
-    install -Dm644 -t $out/share/doc/reprise LICENSE THIRD-PARTY-LICENSES
+    install -Dm644 -t $out/share/doc/bascule LICENSE THIRD-PARTY-LICENSES
   '';
 
   meta = {
     description = "Restart-after-update daemon for NixOS";
-    homepage = "https://github.com/giubai-git/reprise";
-    changelog = "https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md";
+    homepage = "https://github.com/giubai-git/bascule";
+    changelog = "https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md";
     license = lib.licenses.mit;
-    mainProgram = "reprisectl";
+    mainProgram = "basculectl";
     platforms = lib.platforms.linux;
     maintainers = [ (import ./maintainers.nix).giubai-git ];
   };

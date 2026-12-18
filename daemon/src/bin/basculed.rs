@@ -1,4 +1,4 @@
-//! reprised: daemon loop (single thread).
+//! basculed: daemon loop (single thread).
 //!
 //! A pass every 5 min (and at useful instants); D-Bus requests are handled by the same loop;
 //! `bootctl` runs while the loop keeps answering. Sleep and shutdown signals go first to the
@@ -9,12 +9,12 @@
 use std::pin::Pin;
 use std::time::Duration;
 
+use bascule::daemon::{Daemon, PASS_INTERVAL, WATCHDOG_INTERVAL};
+use bascule::guard::Guard;
+use bascule::iface::{self, Action, BUS_NAME, Iface, OBJECT_PATH, Request};
+use bascule::journal::sd_notify;
+use bascule::system::{self, ZbusSys};
 use futures_util::StreamExt;
-use reprise::daemon::{Daemon, PASS_INTERVAL, WATCHDOG_INTERVAL};
-use reprise::guard::Guard;
-use reprise::iface::{self, Action, BUS_NAME, Iface, OBJECT_PATH, Request};
-use reprise::journal::sd_notify;
-use reprise::system::{self, ZbusSys};
 use tokio::sync::{mpsc, watch};
 
 type Bootctl = Pin<Box<dyn Future<Output = Result<String, system::CommandError>>>>;

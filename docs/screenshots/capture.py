@@ -3,8 +3,8 @@
 The application runs against a fake daemon (same D-Bus interface, values chosen per scene) at a
 fixed date, and each window is rendered to a PNG file by GTK itself. Run from the repository root:
 
-    msgfmt po/fr.po -o /tmp/locale/fr/LC_MESSAGES/reprise.mo
-    REPRISE_LOCALEDIR=/tmp/locale xvfb-run -s "-screen 0 1600x1200x24" \
+    msgfmt po/fr.po -o /tmp/locale/fr/LC_MESSAGES/bascule.mo
+    BASCULE_LOCALEDIR=/tmp/locale xvfb-run -s "-screen 0 1600x1200x24" \
         dbus-run-session -- python3 docs/screenshots/capture.py
 
 Needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons and the Inter font.
@@ -108,7 +108,7 @@ def fake_daemon(scene: str, lang: str) -> None:
             "items": items(notes),
         }
 
-    with (ROOT / "data" / "fr.giubai.Reprise1.xml").open() as f:
+    with (ROOT / "data" / "fr.giubai.Bascule1.xml").open() as f:
         iface = Gio.DBusNodeInfo.new_for_xml(f.read()).interfaces[0]
 
     def call(
@@ -123,18 +123,18 @@ def fake_daemon(scene: str, lang: str) -> None:
         if method == "GetHistory":
             invocation.return_value(GLib.Variant("(aa{sv})", ([entry(*h) for h in history],)))
         else:
-            invocation.return_dbus_error("fr.giubai.Reprise1.Error.NotAuthorized", "screenshots")
+            invocation.return_dbus_error("fr.giubai.Bascule1.Error.NotAuthorized", "screenshots")
 
     def get(_c: Gio.DBusConnection, _s: str, _p: str, _i: str, name: str) -> GLib.Variant | None:
         return props.get(name)
 
     def acquired(conn: Gio.DBusConnection, _name: str) -> None:
-        conn.register_object("/fr/giubai/Reprise1", iface, call, get, None)
+        conn.register_object("/fr/giubai/Bascule1", iface, call, get, None)
 
     def owned(_conn: Gio.DBusConnection, _name: str) -> None:
         print("ready", flush=True)
 
-    Gio.bus_own_name(Gio.BusType.SESSION, "fr.giubai.Reprise1", Gio.BusNameOwnerFlags.NONE, acquired, owned, None)
+    Gio.bus_own_name(Gio.BusType.SESSION, "fr.giubai.Bascule1", Gio.BusNameOwnerFlags.NONE, acquired, owned, None)
     GLib.MainLoop().run()
 
 
@@ -154,8 +154,8 @@ def application(scene: str, out: str) -> None:
     gi.require_version("Graphene", "1.0")
     from gi.repository import Gdk, GLib, Graphene, Gtk
 
-    from reprise.app import main as app_main
-    from reprise.app import session
+    from bascule.app import main as app_main
+    from bascule.app import session
 
     session.local_tz = lambda: TZ
 
@@ -188,7 +188,7 @@ def application(scene: str, out: str) -> None:
         settings.set_property("gtk-icon-theme-name", "Adwaita")
         # State icons of the application, as installed by the package
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(ROOT / "data"))
-        from reprise.app.window import MainWindow
+        from bascule.app.window import MainWindow
 
         win = app.window = MainWindow(app)
         win.connect("close-request", app._on_close)
@@ -219,8 +219,8 @@ def main() -> None:
             os.environ,
             LANGUAGE=lang,
             LANG="fr_FR.UTF-8" if lang == "fr" else "en_US.UTF-8",
-            REPRISE_BUS="session",
-            REPRISE_SKIP_SESSION_CHECK="1",
+            BASCULE_BUS="session",
+            BASCULE_SKIP_SESSION_CHECK="1",
             GTK_A11Y="none",
         )
         for scene in SCENES:

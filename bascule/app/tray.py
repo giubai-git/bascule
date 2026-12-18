@@ -24,12 +24,12 @@ MENU_PATH: Final = "/MenuBar"
 
 # State icons (data/): restart arrow, and a badge whose shape, not only its color, tells the
 # state (star, check, clock, dot, disc with "!", pause), colored by the theme palette
-ICON_UP_TO_DATE: Final = "fr.giubai.Reprise-uptodate-symbolic"
-ICON_NORMAL: Final = "fr.giubai.Reprise-symbolic"
-ICON_SCHEDULED: Final = "fr.giubai.Reprise-scheduled-symbolic"
-ICON_SOON: Final = "fr.giubai.Reprise-soon-symbolic"
-ICON_URGENT: Final = "fr.giubai.Reprise-urgent-symbolic"
-ICON_PAUSED: Final = "fr.giubai.Reprise-paused-symbolic"
+ICON_UP_TO_DATE: Final = "fr.giubai.Bascule-uptodate-symbolic"
+ICON_NORMAL: Final = "fr.giubai.Bascule-symbolic"
+ICON_SCHEDULED: Final = "fr.giubai.Bascule-scheduled-symbolic"
+ICON_SOON: Final = "fr.giubai.Bascule-soon-symbolic"
+ICON_URGENT: Final = "fr.giubai.Bascule-urgent-symbolic"
+ICON_PAUSED: Final = "fr.giubai.Bascule-paused-symbolic"
 
 SNI_XML: Final = """
 <node>
@@ -246,7 +246,7 @@ class Tray:
         st = self.state
         values = {
             "Category": GLib.Variant("s", "SystemServices"),
-            "Id": GLib.Variant("s", "fr.giubai.Reprise"),
+            "Id": GLib.Variant("s", "fr.giubai.Bascule"),
             "Title": GLib.Variant("s", text.app_title()),
             "Status": GLib.Variant("s", st.status),
             "WindowId": GLib.Variant("i", 0),

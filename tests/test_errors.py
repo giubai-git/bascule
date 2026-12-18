@@ -1,7 +1,7 @@
 """Every named error of the daemon has its message in the language of the user.
 
 The daemon answers in English (iface.rs, ReprError). The application translates the errors of
-Schedule and CancelSchedule (text.daemon_error, gettext); reprisectl translates the errors of
+Schedule and CancelSchedule (text.daemon_error, gettext); basculectl translates the errors of
 the support actions into French (french_error). A new error must be put in one of the two lists
 below, and then translated where it can arrive.
 """
@@ -9,12 +9,12 @@ below, and then translated where it can arrive.
 import re
 from pathlib import Path
 
-from reprise.common import text
+from bascule.common import text
 
 DAEMON = Path(__file__).resolve().parent.parent / "daemon" / "src"
 # Errors of Schedule and CancelSchedule (application)
 APPLICATION = {"TooManyRequests", "Disabled", "NotAuthorized", "OtherSessions", "NothingPending", "OutOfWindow"}
-# Errors of Extend and RebootSoon (reprisectl)
+# Errors of Extend and RebootSoon (basculectl)
 SUPPORT = {"TooManyRequests", "NotAuthorized", "InvalidReason", "NothingPending", "OutOfWindow", "AlreadyExtended"}
 
 
@@ -33,7 +33,7 @@ def test_application_messages() -> None:
         assert text.daemon_error(name, "<raw>") != "<raw>", name
 
 
-def test_reprisectl_french_messages() -> None:
-    source = (DAEMON / "bin" / "reprisectl.rs").read_text()
+def test_basculectl_french_messages() -> None:
+    source = (DAEMON / "bin" / "basculectl.rs").read_text()
     body = source[source.index("fn french_error(") : source.index("_ => return None")]
     assert set(re.findall(r'"(\w+)" =>', body)) >= SUPPORT

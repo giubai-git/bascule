@@ -39,8 +39,8 @@ pub(crate) fn whole_seconds(x: f64) -> i64 {
 /// Reference time: real time at the anchor + time elapsed on `CLOCK_BOOTTIME`.
 ///
 /// ```
-/// use reprise::policy::{Anchor, reference_now};
-/// use reprise::time::{RealTime, RefTime};
+/// use bascule::policy::{Anchor, reference_now};
+/// use bascule::time::{RealTime, RefTime};
 ///
 /// // Anchored at 12:00:00 when the computer had been up 100 s; 60 s later on CLOCK_BOOTTIME:
 /// let anchor = Anchor { real: RealTime::from_secs(1_797_000_000), boottime: 100.0, is_final: true };
@@ -119,8 +119,8 @@ fn at_hour(day: Date, hour: i64, tz: &TimeZone) -> RefTime {
 ///
 /// ```
 /// use jiff::tz::TimeZone;
-/// use reprise::policy::outside_active_hours;
-/// use reprise::time::RefTime;
+/// use bascule::policy::outside_active_hours;
+/// use bascule::time::RefTime;
 ///
 /// let ten = RefTime::from_secs(1_797_242_400); // 2026-12-14 10:00 UTC
 /// let six_pm = RefTime::from_secs(1_797_271_200); // 2026-12-14 18:00 UTC
@@ -257,8 +257,8 @@ impl Outcome {
 ///
 /// ```
 /// use jiff::tz::TimeZone;
-/// use reprise::policy::{Inputs, PendingTarget, Phase, compute_reboot_at};
-/// use reprise::time::RefTime;
+/// use bascule::policy::{Inputs, PendingTarget, Phase, compute_reboot_at};
+/// use bascule::time::RefTime;
 ///
 /// let day = 86_400;
 /// let now = RefTime::from_secs(1_797_242_400); // Monday 2026-12-14 10:00 UTC
@@ -409,8 +409,8 @@ pub fn night_reboot_due(i: &NightInputs) -> (bool, RefTime) {
 /// `absence_grace` in seconds.
 ///
 /// ```
-/// use reprise::policy::grace_until;
-/// use reprise::time::RefTime;
+/// use bascule::policy::grace_until;
+/// use bascule::time::RefTime;
 ///
 /// let now = RefTime::from_secs(1_797_000_000);
 /// let (week, hour) = (7 * 86_400, 3_600);

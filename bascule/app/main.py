@@ -23,8 +23,8 @@ from .client import Client  # noqa: E402
 
 log = logging.getLogger(__name__)
 
-APP_ID: Final = "fr.giubai.Reprise"
-STATE_FILE: Final = Path(GLib.get_user_state_dir()) / "reprise" / "last-version"
+APP_ID: Final = "fr.giubai.Bascule"
+STATE_FILE: Final = Path(GLib.get_user_state_dir()) / "bascule" / "last-version"
 PRIORITIES: Final = {
     notify.Priority.NORMAL: Gio.NotificationPriority.NORMAL,
     notify.Priority.HIGH: Gio.NotificationPriority.HIGH,
@@ -67,7 +67,7 @@ class App(Adw.Application):
     def do_startup(self) -> None:
         """Start the session service, unless the session is not a user one."""
         Adw.Application.do_startup(self)
-        if os.environ.get("REPRISE_SKIP_SESSION_CHECK") != "1" and session.graphical_session_class() != "user":
+        if os.environ.get("BASCULE_SKIP_SESSION_CHECK") != "1" and session.graphical_session_class() != "user":
             # Login screen or session without the "user" class: nothing to do
             GLib.idle_add(self.quit)
             return
@@ -81,7 +81,7 @@ class App(Adw.Application):
         try:
             from .tray import Tray
 
-            self.tray = Tray(self._tray_action, os.environ.get("REPRISE_ICON_PATH", ""))
+            self.tray = Tray(self._tray_action, os.environ.get("BASCULE_ICON_PATH", ""))
         except GLib.Error as e:
             log.info("no status icon (session bus unavailable), notifications only: %s", e.message)
             self.tray = None
@@ -248,9 +248,9 @@ class App(Adw.Application):
 
 
 def main() -> int:
-    """Run the application (entry point of `reprise`)."""
+    """Run the application (entry point of `bascule`)."""
     # Messages go to standard error, hence to the journal of the user session
-    logging.basicConfig(level=os.environ.get("REPRISE_LOG_LEVEL", "WARNING").upper(), format="%(name)s: %(message)s")
+    logging.basicConfig(level=os.environ.get("BASCULE_LOG_LEVEL", "WARNING").upper(), format="%(name)s: %(message)s")
     GLib.set_application_name(text.app_title())
     return int(App().run(sys.argv))
 

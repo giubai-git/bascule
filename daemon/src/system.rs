@@ -26,7 +26,7 @@ pub(crate) const SUBPROCESS_TIMEOUT: Duration = Duration::from_secs(30);
 /// Largest output read from `bootctl`.
 pub(crate) const MAX_OUTPUT: u64 = 1024 * 1024;
 /// Static timer that wakes desktops up for the night restart.
-pub(crate) const WAKE_TIMER: &str = "reprise-wake.timer";
+pub(crate) const WAKE_TIMER: &str = "bascule-wake.timer";
 
 /// logind inhibitor: (what, who, why, mode, UID, PID).
 pub(crate) type Inhibitor = (String, String, String, String, u32, u32);
@@ -191,10 +191,10 @@ fn test_value(under_systemd: bool, value: Option<String>) -> Option<String> {
     if under_systemd { None } else { value }
 }
 
-/// Connection bus: system, or session for tests (`REPRISE_BUS=session`).
+/// Connection bus: system, or session for tests (`BASCULE_BUS=session`).
 #[must_use]
 pub(crate) fn session_bus_for_tests() -> bool {
-    test_env("REPRISE_BUS").is_some_and(|v| v == "session")
+    test_env("BASCULE_BUS").is_some_and(|v| v == "session")
 }
 
 /// Connection to the system bus, or to the session bus for tests.
@@ -520,7 +520,7 @@ impl SysApi for ZbusSys {
     }
 
     async fn inhibit_delay(&self, what: &str, why: &str) -> Result<OwnedFd, SysError> {
-        call(self.login.inhibit(what, "reprise", why, "delay")).await.map(OwnedFd::from)
+        call(self.login.inhibit(what, "bascule", why, "delay")).await.map(OwnedFd::from)
     }
 
     async fn blocking_shutdown_inhibitors(&self) -> Result<Vec<(String, u32)>, SysError> {
@@ -618,7 +618,7 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn missing_program() {
-        let argv = vec!["/nonexistent/reprise-test".to_owned()];
+        let argv = vec!["/nonexistent/bascule-test".to_owned()];
         assert!(matches!(super::run_command(&argv).await, Err(super::CommandError::Start(_))));
     }
 

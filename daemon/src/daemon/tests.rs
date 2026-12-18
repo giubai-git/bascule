@@ -440,7 +440,7 @@ async fn guard_waits_for_a_request_under_way() {
 async fn guard_is_not_held_up_by_a_long_pass() {
     let dir = tempfile::tempdir().unwrap();
     let (mut g, _) = guard_with_schedule(dir.path(), true);
-    // Pass waiting on a slow service (8 s) next to the guard, as in reprised
+    // Pass waiting on a slow service (8 s) next to the guard, as in basculed
     let pass = tokio::time::sleep(std::time::Duration::from_secs(8));
     let started = Instant::now();
     tokio::select! {

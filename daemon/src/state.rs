@@ -1,8 +1,8 @@
 //! Persistent state and history of the daemon (§3.2, §3.6).
 //!
-//! - `/var/lib/reprise/state.json`: sections `targets` (persistent) and `boot` (emptied when
+//! - `/var/lib/bascule/state.json`: sections `targets` (persistent) and `boot` (emptied when
 //!   the boot identifier changes);
-//! - `/var/lib/reprise/history.json`: history and "in progress" entry.
+//! - `/var/lib/bascule/history.json`: history and "in progress" entry.
 //!
 //! Atomic and durable writes; versioned formats; an unreadable state is never in the user's
 //! favor (deadline never later).
@@ -34,7 +34,7 @@ pub(crate) const MIN_DEFERRAL_AFTER_MERGE: i64 = 1;
 /// Larger state files are refused.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// Directory of the state.
-pub(crate) const STATE_DIR: &str = "/var/lib/reprise";
+pub(crate) const STATE_DIR: &str = "/var/lib/bascule";
 
 /// Pending generation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

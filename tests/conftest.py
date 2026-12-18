@@ -15,8 +15,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from reprise.common import i18n
-from reprise.common.contract import Snapshot
+from bascule.common import i18n
+from bascule.common.contract import Snapshot
 
 PO_DIR = Path(__file__).resolve().parent.parent / "po"
 

@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking**: the project is renamed from Reprise to Bascule. Everything follows: the repository (`giubai-git/bascule`), the executables `basculed` and `basculectl`, the NixOS module `services.bascule` and its user and group, `/etc/bascule`, the state directory `/var/lib/bascule` (the state of the former daemon is not taken over: pending updates are counted again from the first start), the application `fr.giubai.Bascule`, the D-Bus name `fr.giubai.Bascule1`, the polkit actions `fr.giubai.bascule.*`, the Python package, the translation domain and the `BASCULE_*` environment variables. Earlier entries of this file use the new name.
+
 ## [0.4.0] — 2026-12-18
 
 ### Fixed
@@ -39,19 +43,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 ### Changed
 
 - Rules of writing enforced by the CI (`CONTRIBUTING.md`): Clippy `pedantic` lints, every public Rust item documented and `cargo doc` without warnings; Ruff docstring and annotation rules, mypy strict on the tests and the screenshot script too; `statix` and `deadnix` on the Nix files. No change of behavior.
-- State icons redrawn as one set, shared by the status icon and the window: the restart arrow stays whole, and a badge tells the state by its shape and by its color (yellow eight-pointed star: restart needed; green clock: scheduled; orange dot: less than 24 h; red disc with "!" cut out: urgent; pause: suspended; green check: up to date). The window no longer uses generic Adwaita icons; new icons `fr.giubai.Reprise-scheduled-symbolic` and `fr.giubai.Reprise-uptodate-symbolic`.
+- State icons redrawn as one set, shared by the status icon and the window: the restart arrow stays whole, and a badge tells the state by its shape and by its color (yellow eight-pointed star: restart needed; green clock: scheduled; orange dot: less than 24 h; red disc with "!" cut out: urgent; pause: suspended; green check: up to date). The window no longer uses generic Adwaita icons; new icons `fr.giubai.Bascule-scheduled-symbolic` and `fr.giubai.Bascule-uptodate-symbolic`.
 - New application icon: two blue arrows chasing each other on a white disc, in place of the arrow on a blue square.
 - CI: Nix and its store cache prepared by one local composite action (`.github/actions/setup-nix`, followed by Dependabot) instead of the same steps in three jobs; job names unchanged.
 - Code: `overlays.default` built from `packagesFor`; D-Bus integration test split into named steps; repeated set-ups of the Rust tests in helpers (no duplicated block left in the repository).
 - Code of the application: the daemon properties are read once into a typed `Snapshot` (checked by mypy) instead of dictionary lookups in every module; notification decisions split into short functions; status icon menu items named; `pathlib` everywhere; stricter Ruff rules (pathlib, pytest style, complexity). A test checks that every daemon error is translated where it can arrive. No visible change.
 - The daemon sends one `PropertiesChanged` signal per change, with every changed property, instead of one signal per property.
-- `reprisectl status --json` reads every property in one call (`GetAll`): `ScheduleWindow` and `UiSettings` now appear too.
+- `basculectl status --json` reads every property in one call (`GetAll`): `ScheduleWindow` and `UiSettings` now appear too.
 - Code: events of the journal, D-Bus properties and settings are each declared once in the daemon (a single list generates the rest); no change to the D-Bus interface, the files or the settings.
 - Code: closed types instead of free text in the daemon (restart reason, check state, boot loader, TPM check, anchor revision), shorter signatures, numeric conversions checked (Clippy lints `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss`); files and settings unchanged.
 - Code: the two clocks of the daemon have their own types (`RefTime`, reference time; `RealTime`, wall-clock time), so one can no longer be used for the other; they are converted only at the D-Bus, logind and history boundary. The phase and the check state stay typed up to D-Bus. State and history files, journal fields and the D-Bus interface unchanged.
 - Code: errors of the daemon are types instead of text (`SysError` for system services, `CommandError` for `bootctl`, `TzError` for the time zone, `LoadProblem` for state files), each implementing `std::error::Error`; journal fields keep the same text.
 - Code: public surface of the daemon library reduced to what the binaries and the integration tests use (everything else `pub(crate)`, enforced by the `unreachable_pub` lint; `checks`, `detect` and `release` private modules; test-only helpers under `#[cfg(test)]`, one unused method removed). `daemon.rs` split by subject: `daemon/schedule.rs`, `night.rs`, `actions.rs`, `power.rs`, and the tests in `daemon/tests.rs`. No change of behavior.
-- Code of the application: phase, check state and notification priority are `StrEnum`s (a value unknown to this version is logged and read safely: a new phase counts as a pending restart), module constants are `Final`; failures that were ignored without a trace (system bus, status icon, history, time zone, state file, restart refused) are logged to the user journal (`REPRISE_LOG_LEVEL`, default `WARNING`), checked by the Ruff `LOG` and `G` rules; tests share the fixtures `now`, `tz` and `snapshot`; a test checks the enum values against the daemon. No visible change.
+- Code of the application: phase, check state and notification priority are `StrEnum`s (a value unknown to this version is logged and read safely: a new phase counts as a pending restart), module constants are `Final`; failures that were ignored without a trace (system bus, status icon, history, time zone, state file, restart refused) are logged to the user journal (`BASCULE_LOG_LEVEL`, default `WARNING`), checked by the Ruff `LOG` and `G` rules; tests share the fixtures `now`, `tz` and `snapshot`; a test checks the enum values against the daemon. No visible change.
 - NixOS module after the nixpkgs conventions: options written with `mkOption` and named arguments, `package` and `ui.package` declared with `lib.mkPackageOption`, an `example` for each setting, `meta.maintainers` for the module and both packages (`nix/maintainers.nix`). New check `options` (CI): every option documented, every example accepted by its type. The generated configuration, units and packages are unchanged (same derivations).
 
 ### Fixed
@@ -76,8 +80,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Fixed
 
-- `reprisectl history` showed no release note any more, and `status --json` and `history --json` gave `"items": null`: D-Bus values of any shape are now converted (dictionaries and lists of dictionaries included).
-- Sleep and shutdown are handled by a task of their own (guard), next to the loop: the schedule is cancelled before sleep and the confirmation written before shutdown even while a pass waits for a slow system service (the loop could miss the 5 s logind delay, and logind would then restart at once on wake-up after the time). The confirmation now goes to `/var/lib/reprise/shutdown-confirmed`, read at the next start.
+- `basculectl history` showed no release note any more, and `status --json` and `history --json` gave `"items": null`: D-Bus values of any shape are now converted (dictionaries and lists of dictionaries included).
+- Sleep and shutdown are handled by a task of their own (guard), next to the loop: the schedule is cancelled before sleep and the confirmation written before shutdown even while a pass waits for a slow system service (the loop could miss the 5 s logind delay, and logind would then restart at once on wake-up after the time). The confirmation now goes to `/var/lib/bascule/shutdown-confirmed`, read at the next start.
 - A cancelled shutdown (`PrepareForShutdown(false)`) withdraws the confirmation and takes the inhibitor again (it could later be taken for a failed boot of the target).
 - Watchdog sent by the loop itself (a stuck loop is now restarted by systemd).
 - History entries dated with the start of the computer, not of the daemon.
@@ -98,19 +102,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Changed
 
-- `reprised` daemon and `reprisectl` tool rewritten in Rust (zbus 6, tokio): same D-Bus interface, state files and journal events; memory from 32 to 8 MB; `MemoryDenyWriteExecute` enabled. The application stays in Python.
-- English is the main language (code, Nix options, journal, documentation); French translation of the application (gettext), `.desktop` files, AppStream metadata, polkit messages, journal catalog and `reprisectl` output; `README.fr.md`. The application state file is now `last-version`.
-- Identifiers moved to `fr.giubai.*`: application `fr.giubai.Reprise`, D-Bus name `fr.giubai.Reprise1` (path `/fr/giubai/Reprise1`), polkit actions `fr.giubai.reprise.schedule` and `.manage`, dconf key `fr-giubai-reprise`.
-- Packages renamed: `reprise` (daemon and `reprisectl`, formerly `reprise-daemon`) and `reprise-gtk` (application, formerly `reprise`).
+- `basculed` daemon and `basculectl` tool rewritten in Rust (zbus 6, tokio): same D-Bus interface, state files and journal events; memory from 32 to 8 MB; `MemoryDenyWriteExecute` enabled. The application stays in Python.
+- English is the main language (code, Nix options, journal, documentation); French translation of the application (gettext), `.desktop` files, AppStream metadata, polkit messages, journal catalog and `basculectl` output; `README.fr.md`. The application state file is now `last-version`.
+- Identifiers moved to `fr.giubai.*`: application `fr.giubai.Bascule`, D-Bus name `fr.giubai.Bascule1` (path `/fr/giubai/Bascule1`), polkit actions `fr.giubai.bascule.schedule` and `.manage`, dconf key `fr-giubai-bascule`.
+- Packages renamed: `bascule` (daemon and `basculectl`, formerly `bascule-daemon`) and `bascule-gtk` (application, formerly `bascule`).
 - Journal catalogs linked into `/usr/local/lib/systemd/catalog` (the systemd of nixpkgs does not read `/etc/systemd/catalog`).
 - Support reason reduced to a ticket number (no free text in the journal).
 - Syslog priority per journal event (failures at error or warning level); `config` event split per section.
 
 ### Added
 
-- D-Bus interface frozen in `data/fr.giubai.Reprise1.xml`, checked on both sides; D-Bus integration test (daemon and `reprisectl`) run inside the NixOS test.
-- Events `tz-fallback` and `state-write-failed`; "Time zone" line of `reprisectl status`; module warning without `time.timeZone`.
-- `THIRD-PARTY-LICENSES` (notices of the Rust crates in the binaries, checked by the CI, installed in `share/doc/reprise`); personal data described (specification §9.1, README); accessibility of the scheduling dialog.
+- D-Bus interface frozen in `data/fr.giubai.Bascule1.xml`, checked on both sides; D-Bus integration test (daemon and `basculectl`) run inside the NixOS test.
+- Events `tz-fallback` and `state-write-failed`; "Time zone" line of `basculectl status`; module warning without `time.timeZone`.
+- `THIRD-PARTY-LICENSES` (notices of the Rust crates in the binaries, checked by the CI, installed in `share/doc/bascule`); personal data described (specification §9.1, README); accessibility of the scheduling dialog.
 - CI: read-only token, actions pinned by hash, `cargo deny`, Dependabot, weekly RustSec check, NixOS test; `flake.lock` and `nix develop`.
 
 ### Fixed
@@ -125,10 +129,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [0.1.0] — 2026-12-13
 
-First version: `reprised` daemon, Updates application, `reprisectl` tool, NixOS module `services.reprise` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
+First version: `basculed` daemon, Updates application, `basculectl` tool, NixOS module `services.bascule` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
 
-[Unreleased]: https://github.com/giubai-git/reprise/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/giubai-git/reprise/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/giubai-git/reprise/compare/v0.2.1...v0.3.0
-[0.2.1]: https://github.com/giubai-git/reprise/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/giubai-git/reprise/releases/tag/v0.2.0
+[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/giubai-git/bascule/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/giubai-git/bascule/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/giubai-git/bascule/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/giubai-git/bascule/releases/tag/v0.2.0

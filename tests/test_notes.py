@@ -1,6 +1,6 @@
 """What's new: notes read from the daemon and grouped by category."""
 
-from reprise.common import notes
+from bascule.common import notes
 
 
 def test_items_and_earlier_daemon() -> None:

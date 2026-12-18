@@ -1,4 +1,4 @@
-//! D-Bus interface `fr.giubai.Reprise1` (§3.3).
+//! D-Bus interface `fr.giubai.Bascule1` (§3.3).
 //!
 //! The published object holds no logic: properties read the view published by the loop,
 //! methods forward the request to it and wait for its answer. Times are exposed and
@@ -18,15 +18,15 @@ use crate::release::{self, Note, Synthesis};
 use crate::state::HistoryEntry;
 
 /// Well-known name of the daemon on the system bus.
-pub const BUS_NAME: &str = "fr.giubai.Reprise1";
+pub const BUS_NAME: &str = "fr.giubai.Bascule1";
 /// Path of the published object.
-pub const OBJECT_PATH: &str = "/fr/giubai/Reprise1";
+pub const OBJECT_PATH: &str = "/fr/giubai/Bascule1";
 /// Name of the published interface.
-pub const INTERFACE: &str = "fr.giubai.Reprise1";
+pub const INTERFACE: &str = "fr.giubai.Bascule1";
 
-/// Named errors of the interface (`fr.giubai.Reprise1.Error.<name>`), English message.
+/// Named errors of the interface (`fr.giubai.Bascule1.Error.<name>`), English message.
 #[derive(Debug, zbus::DBusError)]
-#[zbus(prefix = "fr.giubai.Reprise1.Error")]
+#[zbus(prefix = "fr.giubai.Bascule1.Error")]
 pub enum ReprError {
     /// D-Bus failure (daemon stopped, caller unknown).
     #[zbus(error)]
@@ -121,7 +121,7 @@ macro_rules! properties {
             }
         }
 
-        #[interface(name = "fr.giubai.Reprise1")]
+        #[interface(name = "fr.giubai.Bascule1")]
         impl Iface {
             // --- state
             $(
@@ -187,7 +187,7 @@ macro_rules! text_properties {
 
 text_properties!(Phase, CheckState);
 
-// The order is the one of the introspection file (data/fr.giubai.Reprise1.xml).
+// The order is the one of the introspection file (data/fr.giubai.Bascule1.xml).
 properties! {
     pending: bool = false => "Pending",
     phase: Phase = Phase::None => "Phase",
@@ -338,11 +338,11 @@ pub async fn emit_changed(view: &View, emitter: &SignalEmitter<'_>, names: &[&st
     zbus::fdo::Properties::properties_changed(emitter, iface, changed, Cow::Borrowed(&[])).await
 }
 
-/// Snapshot of the published interface: `data/fr.giubai.Reprise1.xml`, contract with the
+/// Snapshot of the published interface: `data/fr.giubai.Bascule1.xml`, contract with the
 /// application (Python) and the specification. A difference fails the test;
-/// `REPRISE_UPDATE_INTROSPECTION=1 cargo test` rewrites the file after an intended change.
+/// `BASCULE_UPDATE_INTROSPECTION=1 cargo test` rewrites the file after an intended change.
 #[cfg(test)]
-const INTROSPECTION_HEADER: &str = "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n<!-- D-Bus contract of Reprise, checked by the daemon \"introspection\" test. Do not edit by hand. -->\n<node name=\"/fr/giubai/Reprise1\">\n";
+const INTROSPECTION_HEADER: &str = "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n<!-- D-Bus contract of Bascule, checked by the daemon \"introspection\" test. Do not edit by hand. -->\n<node name=\"/fr/giubai/Bascule1\">\n";
 
 /// Introspection of the published interface, as in the contract file.
 #[cfg(test)]
@@ -395,14 +395,14 @@ mod introspection {
         let (_view_tx, view) = watch::channel(view);
         let (_history_tx, history) = watch::channel(Vec::new());
         let xml = introspection_xml(&Iface { view, history, tx });
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/fr.giubai.Reprise1.xml");
-        if std::env::var_os("REPRISE_UPDATE_INTROSPECTION").is_some() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/fr.giubai.Bascule1.xml");
+        if std::env::var_os("BASCULE_UPDATE_INTROSPECTION").is_some() {
             std::fs::write(path, &xml).unwrap();
         }
         let saved = std::fs::read_to_string(path).unwrap_or_default();
         assert!(
             saved == xml,
-            "D-Bus interface differs from {path}: run again with REPRISE_UPDATE_INTROSPECTION=1 if the change is intended"
+            "D-Bus interface differs from {path}: run again with BASCULE_UPDATE_INTROSPECTION=1 if the change is intended"
         );
     }
 }

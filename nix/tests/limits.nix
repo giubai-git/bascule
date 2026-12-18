@@ -18,7 +18,7 @@ let
         { _module.check = false; }
       ];
       specialArgs = { inherit pkgs; };
-    }).options.services.reprise;
+    }).options.services.bascule;
   # Key of config.json -> option of the module that writes it
   options = {
     max-deferral = o.reboot.maxDeferral;
@@ -31,7 +31,7 @@ let
     reminder-interval = o.ui.reminderInterval;
   };
 in
-pkgs.runCommand "reprise-limits"
+pkgs.runCommand "bascule-limits"
   {
     nativeBuildInputs = [ pkgs.python3 ];
     module = builtins.toJSON (lib.mapAttrs (_: opt: opt.type.description) options);

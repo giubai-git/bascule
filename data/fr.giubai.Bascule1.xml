@@ -1,8 +1,8 @@
 <!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
-<!-- D-Bus contract of Reprise, checked by the daemon "introspection" test. Do not edit by hand. -->
-<node name="/fr/giubai/Reprise1">
- <interface name="fr.giubai.Reprise1">
+<!-- D-Bus contract of Bascule, checked by the daemon "introspection" test. Do not edit by hand. -->
+<node name="/fr/giubai/Bascule1">
+ <interface name="fr.giubai.Bascule1">
    <method name="Schedule">
      <arg name="when" type="t" direction="in"/>
    </method>

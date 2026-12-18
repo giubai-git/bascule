@@ -242,7 +242,7 @@ def history_reason(reason: str) -> str:
 
 
 def daemon_error(name: str, fallback: str) -> str:
-    """Message of a named daemon error (fr.giubai.Reprise1.Error.<name>), in the session language."""
+    """Message of a named daemon error (fr.giubai.Bascule1.Error.<name>), in the session language."""
     messages = {
         "TooManyRequests": _("Too many requests: try again in a minute."),
         "Disabled": _("Scheduling is disabled on this computer."),

@@ -1,9 +1,9 @@
 from collections.abc import Callable
 from zoneinfo import ZoneInfo
 
-from reprise.app import notify
-from reprise.common import text
-from reprise.common.contract import Snapshot
+from bascule.app import notify
+from bascule.common import text
+from bascule.common.contract import Snapshot
 
 
 def ids(plan: notify.Plan) -> list[str]:

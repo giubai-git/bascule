@@ -1,4 +1,4 @@
-//! reprised daemon: passes, reconciliation with logind, D-Bus actions, sleep and shutdown.
+//! basculed daemon: passes, reconciliation with logind, D-Bus actions, sleep and shutdown.
 //!
 //! This file holds the state of the daemon, its clocks, the start and the passes; the
 //! submodules add the logind schedule, the night restart, the D-Bus actions and the power
@@ -41,9 +41,9 @@ pub(crate) const RATE_LIMIT: usize = 10;
 /// `reboot-soon`: once per hour at most (seconds).
 pub(crate) const REBOOT_SOON_INTERVAL: i64 = 3600;
 /// polkit action of scheduling (active local session).
-pub(crate) const ACTION_SCHEDULE: &str = "fr.giubai.reprise.schedule";
+pub(crate) const ACTION_SCHEDULE: &str = "fr.giubai.bascule.schedule";
 /// polkit action of the support (extension, restart within the notice delay).
-pub(crate) const ACTION_MANAGE: &str = "fr.giubai.reprise.manage";
+pub(crate) const ACTION_MANAGE: &str = "fr.giubai.bascule.manage";
 /// Marks of the observation mode kept (one per restart that would have happened).
 pub(crate) const MAX_WOULD_REBOOT: usize = 20;
 /// reboot-soon request abandoned when its time is this far behind (restart did not happen).
@@ -55,7 +55,7 @@ pub(crate) const POSTPONE: i64 = 1800;
 /// Postponements for a system account inhibitor, at most.
 pub(crate) const MAX_POSTPONES: i64 = 2;
 /// Group of the daemon, whose GID must not be shared (§3.1).
-pub(crate) const GROUP_NAME: &str = "reprise";
+pub(crate) const GROUP_NAME: &str = "bascule";
 
 static REASON_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Z]{2,5}-?[0-9]{3,10}$").expect("pattern"));
 
@@ -125,10 +125,10 @@ pub struct Daemon<S: SysApi> {
 }
 
 impl<S: SysApi> Daemon<S> {
-    /// Daemon with the paths of the environment (`REPRISE_CONFIG`, `REPRISE_STATE_DIR`) or the defaults.
+    /// Daemon with the paths of the environment (`BASCULE_CONFIG`, `BASCULE_STATE_DIR`) or the defaults.
     pub fn new(sys: S) -> Self {
-        let config_path = env("REPRISE_CONFIG", settings::CONFIG_PATH);
-        let state_dir = PathBuf::from(env("REPRISE_STATE_DIR", st::STATE_DIR));
+        let config_path = env("BASCULE_CONFIG", settings::CONFIG_PATH);
+        let state_dir = PathBuf::from(env("BASCULE_STATE_DIR", st::STATE_DIR));
         Self::open(sys, &config_path, &state_dir)
     }
 
@@ -143,7 +143,7 @@ impl<S: SysApi> Daemon<S> {
         }
         // GID used in the ESP mount options: it must belong to the daemon only
         let gid = rustix::process::getgid().as_raw();
-        let gid_others = checks::gid_shared(gid, GROUP_NAME, &env("REPRISE_GROUP_FILE", "/etc/group"));
+        let gid_others = checks::gid_shared(gid, GROUP_NAME, &env("BASCULE_GROUP_FILE", "/etc/group"));
         if !gid_others.is_empty() {
             journal!(Event::GidShared, gid = gid, groups = gid_others.join(","));
         }
@@ -176,8 +176,8 @@ impl<S: SysApi> Daemon<S> {
             state_path: state_dir.join("state.json"),
             history_path: state_dir.join("history.json"),
             // Only variable read in production: bootctl path set by the NixOS module
-            bootctl: std::env::var("REPRISE_BOOTCTL").unwrap_or_else(|_| "/run/current-system/sw/bin/bootctl".into()),
-            booted_link: env("REPRISE_BOOTED_SYSTEM", "/run/booted-system"),
+            bootctl: std::env::var("BASCULE_BOOTCTL").unwrap_or_else(|_| "/run/current-system/sw/bin/bootctl".into()),
+            booted_link: env("BASCULE_BOOTED_SYSTEM", "/run/booted-system"),
             booted: String::new(),
             booted_release: Release::default(),
             target: None,

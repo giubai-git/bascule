@@ -1,4 +1,4 @@
-//! Fuzz target: see `reprise::fuzzing::state_files`.
+//! Fuzz target: see `bascule::fuzzing::state_files`.
 #![no_main]
 
-libfuzzer_sys::fuzz_target!(|data: &[u8]| reprise::fuzzing::state_files(data));
+libfuzzer_sys::fuzz_target!(|data: &[u8]| bascule::fuzzing::state_files(data));

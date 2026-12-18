@@ -1,7 +1,7 @@
-"""Translations (gettext domain "reprise"): English source strings, French in po/fr.po.
+"""Translations (gettext domain "bascule"): English source strings, French in po/fr.po.
 
 The language follows the session locale (LANGUAGE, LC_ALL, LC_MESSAGES, LANG). Catalogs are
-looked up in REPRISE_LOCALEDIR, then in <prefix>/share/locale next to the installed package.
+looked up in BASCULE_LOCALEDIR, then in <prefix>/share/locale next to the installed package.
 """
 
 from __future__ import annotations
@@ -11,14 +11,14 @@ import os
 from pathlib import Path
 from typing import Final
 
-DOMAIN: Final = "reprise"
+DOMAIN: Final = "bascule"
 
 
 def _localedir() -> str | None:
-    env = os.environ.get("REPRISE_LOCALEDIR")
+    env = os.environ.get("BASCULE_LOCALEDIR")
     if env:
         return env
-    # <prefix>/lib/pythonX.Y/site-packages/reprise/common/i18n.py -> <prefix>/share/locale
+    # <prefix>/lib/pythonX.Y/site-packages/bascule/common/i18n.py -> <prefix>/share/locale
     parents = Path(__file__).resolve().parents
     if len(parents) > 5:
         candidate = parents[5] / "share" / "locale"

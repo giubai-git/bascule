@@ -1,5 +1,5 @@
 {
-  description = "Reprise: restart after an update for NixOS (system daemon and GNOME application)";
+  description = "Bascule: restart after an update for NixOS (system daemon and GNOME application)";
 
   # Exact version pinned in flake.lock (updated by hand once a month: `nix flake update`; Dependabot
   # only updates Cargo.lock and the GitHub actions)
@@ -18,7 +18,7 @@
     {
       inherit (entry) nixosModules overlays;
 
-      packages = forAll (pkgs: entry.packagesFor pkgs // { default = (entry.packagesFor pkgs).reprise; });
+      packages = forAll (pkgs: entry.packagesFor pkgs // { default = (entry.packagesFor pkgs).bascule; });
 
       # Build (cargo test, pytest, validators) and NixOS test
       checks = forAll (pkgs: entry.packagesFor pkgs // entry.testsFor pkgs);

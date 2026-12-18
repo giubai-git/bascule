@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>fr.giubai.Reprise</id>
+  <id>fr.giubai.Bascule</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>Updates</name>
@@ -12,64 +12,64 @@
     lets you schedule the restart and lists past updates.</p>
     <p xml:lang="fr">Indique qu'une nouvelle version du système est installée, présente ses nouveautés,
     permet de planifier le redémarrage et affiche l'historique des mises à jour.</p>
-    <p>Front end of Reprise for NixOS, in English and French.</p>
-    <p xml:lang="fr">Interface de Reprise pour NixOS, en anglais et en français.</p>
+    <p>Front end of Bascule for NixOS, in English and French.</p>
+    <p xml:lang="fr">Interface de Bascule pour NixOS, en anglais et en français.</p>
   </description>
   <keywords>
-    <keyword>Reprise</keyword>
+    <keyword>Bascule</keyword>
     <keyword>NixOS</keyword>
   </keywords>
   <screenshots>
     <screenshot type="default">
       <caption>Restart required, with what's new</caption>
       <caption xml:lang="fr">Redémarrage nécessaire, avec les nouveautés</caption>
-      <image>https://raw.githubusercontent.com/giubai-git/reprise/main/docs/screenshots/pending.en.png</image>
+      <image>https://raw.githubusercontent.com/giubai-git/bascule/main/docs/screenshots/pending.en.png</image>
     </screenshot>
     <screenshot>
       <caption>Choosing the time of the restart</caption>
       <caption xml:lang="fr">Choix du moment du redémarrage</caption>
-      <image>https://raw.githubusercontent.com/giubai-git/reprise/main/docs/screenshots/schedule.en.png</image>
+      <image>https://raw.githubusercontent.com/giubai-git/bascule/main/docs/screenshots/schedule.en.png</image>
     </screenshot>
     <screenshot>
       <caption>Update history</caption>
       <caption xml:lang="fr">Historique des mises à jour</caption>
-      <image>https://raw.githubusercontent.com/giubai-git/reprise/main/docs/screenshots/history.en.png</image>
+      <image>https://raw.githubusercontent.com/giubai-git/bascule/main/docs/screenshots/history.en.png</image>
     </screenshot>
   </screenshots>
-  <url type="homepage">https://github.com/giubai-git/reprise</url>
+  <url type="homepage">https://github.com/giubai-git/bascule</url>
   <developer id="fr.giubai">
     <name>Anthony Bailly</name>
   </developer>
   <content_rating type="oars-1.1"/>
-  <launchable type="desktop-id">fr.giubai.Reprise.desktop</launchable>
+  <launchable type="desktop-id">fr.giubai.Bascule.desktop</launchable>
   <releases>
     <release version="0.4.0" date="2026-12-18">
       <description>
         <p>Status icon that can stay in the panel; icons fixed with recent GTK; clearer NixOS options, with durations such as "7d".</p>
         <p xml:lang="fr">Icône d'état pouvant rester dans le panneau ; icônes corrigées avec les GTK récents ; options NixOS plus claires, avec des durées comme « 7d ».</p>
       </description>
-      <url type="details">https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md</url>
+      <url type="details">https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md</url>
     </release>
     <release version="0.3.0" date="2026-12-18">
       <description>
         <p>Clearer state icons and a new application icon; more robust daemon, checked by fuzzing; signed releases.</p>
         <p xml:lang="fr">Icônes d'état plus lisibles et nouvelle icône d'application ; démon plus robuste, éprouvé par fuzzing ; versions signées.</p>
       </description>
-      <url type="details">https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md</url>
+      <url type="details">https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md</url>
     </release>
     <release version="0.2.1" date="2026-12-14">
       <description>
         <p>Release notes with a description, a category and a link per note; fixes for sleep, shutdown and root sessions.</p>
         <p xml:lang="fr">Notes de version avec description, catégorie et lien par note ; corrections pour la veille, l'arrêt et les sessions root.</p>
       </description>
-      <url type="details">https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md</url>
+      <url type="details">https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md</url>
     </release>
     <release version="0.2.0" date="2026-12-14">
       <description>
         <p>Daemon rewritten in Rust; English interface with a French translation.</p>
         <p xml:lang="fr">Démon réécrit en Rust ; interface en anglais avec traduction française.</p>
       </description>
-      <url type="details">https://github.com/giubai-git/reprise/blob/main/CHANGELOG.md</url>
+      <url type="details">https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md</url>
     </release>
     <release version="0.1.0" date="2026-12-13"/>
   </releases>

@@ -1,4 +1,4 @@
-# Reprise specification — Security
+# Bascule specification — Security
 
 Part of the [specification](../specification.md); section numbers (§) are shared by every part.
 
@@ -28,7 +28,7 @@ Part of the [specification](../specification.md); section numbers (§) are share
 | Secrets read on the ESP | ESP reading refused by assertion if `boot.initrd.secrets` is not empty; daemon GID checked at start (`gid-shared`) |
 | Module used on an unsupported system | assertions: boot loader (GRUB, XBOOTLDR), systemd and libadwaita versions |
 | ESP random seed readable by the daemon | accepted residual risk (low impact) |
-| Deliberate choice of an old generation after a forced restart | suspension only after a confirmed restart by the daemon, one per computer and per 30 days; visible (journal, `reprisectl status`, notification); lifted by support |
+| Deliberate choice of an old generation after a forced restart | suspension only after a confirmed restart by the daemon, one per computer and per 30 days; visible (journal, `basculectl status`, notification); lifted by support |
 | Link of the release file to an external site | allowed prefixes (none by default), checked by Nix and by the daemon |
 | Member removed from the support group | depends on the directory cache (NSS); emergency removal by a generation |
 | Misleading text in the notes (Unicode) | control, direction override and invisible characters removed |
@@ -49,8 +49,8 @@ Out of this component, by design: local administrators (sudo) can stop the daemo
 |---|---|---|---|
 | UID of the caller (events `scheduled`, `schedule-cancelled`, `schedule-refused`, `extended`, `reboot-soon`, `support-refused`) | system journal | root and the groups allowed to read the system journal | yes (indirect identifier) |
 | Support reason: ticket number only (§3.11) | system journal | same | no in itself (links to a ticket) |
-| Update history (date, generation, version, notes, technical reason) | `/var/lib/reprise/history.json`, `GetHistory` | every account of the computer | no |
-| Last announced version | `~/.local/state/reprise/last-version` (per user, XDG state directory) | the user | no |
+| Update history (date, generation, version, notes, technical reason) | `/var/lib/bascule/history.json`, `GetHistory` | every account of the computer | no |
+| Last announced version | `~/.local/state/bascule/last-version` (per user, XDG state directory) | the user | no |
 
 - **Purpose**: traceability of the actions on the restart (scheduling, support actions) and security of the fleet. No other use.
 - **No transfer**: nothing leaves the computer (`PrivateNetwork = true`, no telemetry); no user name on D-Bus.

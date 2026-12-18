@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Updates
+Name[fr]=Mises à jour
+GenericName=Restart after update
+GenericName[fr]=Redémarrage après mise à jour
+Comment=Restart after a system update, and what's new (Bascule)
+Comment[fr]=Redémarrage après mise à jour du système et nouveautés (Bascule)
+Exec=bascule
+Icon=fr.giubai.Bascule
+Categories=System;
+Keywords=Bascule;update;restart;reboot;what's new;
+Keywords[fr]=Bascule;mise à jour;redémarrage;nouveautés;
+DBusActivatable=true
+StartupNotify=true

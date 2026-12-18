@@ -220,7 +220,7 @@ proptest! {
         prop_assert!(s.active_hours_start <= s.active_hours_end);
         prop_assert!((0..=23).contains(&s.active_hours_start) && (0..=24).contains(&s.active_hours_end));
         prop_assert!((60..=4 * 3600).contains(&s.warning_delay));
-        // What the daemon reports (event config, reprisectl config) is a valid file of the same settings
+        // What the daemon reports (event config, basculectl config) is a valid file of the same settings
         let mut again = settings::as_json(&s);
         again["version"] = json!(1);
         let (s2, problems) = settings::parse(Some(&serde_json::to_vec(&again).unwrap()));

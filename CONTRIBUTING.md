@@ -1,4 +1,4 @@
-# Contributing to Reprise
+# Contributing to Bascule
 
 Contributions are welcome through pull requests on `main`. The CI must pass; fill in the checklist of the pull request template. Start with [`ARCHITECTURE.md`](ARCHITECTURE.md) (tour of the code), then the part of the [specification](docs/specification.md) you change.
 
@@ -6,11 +6,11 @@ Contributions are welcome through pull requests on `main`. The CI must pass; fil
 
 ```sh
 nix develop                                  # tools at the versions of the locked nixpkgs (those of the CI)
-nix build .#reprise .#reprise-gtk           # builds; cargo test, pytest, .desktop, AppStream and XML validators
+nix build .#bascule .#bascule-gtk           # builds; cargo test, pytest, .desktop, AppStream and XML validators
 nix build .#checks.x86_64-linux.nixos        # NixOS test in a virtual machine (KVM), D-Bus test included
 cd daemon && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo deny check
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items   # documentation, in daemon/
-REPRISE_UPDATE_INTROSPECTION=1 cargo test introspection   # after an intended change of the D-Bus interface
+BASCULE_UPDATE_INTROSPECTION=1 cargo test introspection   # after an intended change of the D-Bus interface
 cargo llvm-cov --lib --tests --summary-only               # coverage by the tests, in daemon/
 cargo mutants --in-place -f src/policy.rs -f src/time.rs  # each mutant must be caught (git stash first)
 cargo +nightly fuzz run release_file fuzz/seeds/release_file  # a fuzz target (fuzz/), Ctrl-C to stop; boot_image: seed in fuzz/seeds/boot_image.b64
@@ -42,7 +42,7 @@ Enable them once per clone: `git config core.hooksPath .githooks` (`nix develop`
 
 One subject per pull request, on a branch from an up-to-date `main`; merged by squash, so the title of the pull request is the commit that stays. A change of behavior comes with its tests; the pull request template lists what else to update.
 
-The `REPRISE_*` test variables (session bus, paths, journal on standard output) are ignored when the daemon runs under systemd; only `REPRISE_BOOTCTL` is read in production.
+The `BASCULE_*` test variables (session bus, paths, journal on standard output) are ignored when the daemon runs under systemd; only `BASCULE_BOOTCTL` is read in production.
 
 ## Rules of writing
 
@@ -52,23 +52,23 @@ The CI enforces them; a deliberate exception is written next to the code, with i
 - **Python** (PEP 8, PEP 257): Ruff with the docstring (`D`) and annotation (`ANN`) rules, `pathlib`, pytest style, complexity at most 12 per function; mypy in strict mode on the application, the tests and the screenshot script. Docstring summaries say what a function gives (as in the Rust documentation); tests are named after what they check. A closed set of values is a `StrEnum` (`Phase`, `BootCheck`, `Priority`), module constants are `Final`; errors that are handled are logged through a module logger (`logging.getLogger(__name__)`, rules `LOG` and `G`), never swallowed silently; shared test setup is a pytest fixture in `tests/conftest.py` (`now`, `tz`, `snapshot`).
 - **Nix** (nixpkgs conventions): `nixfmt`, `statix` (forms to avoid; `repeated_keys` left out, see `statix.toml`) and `deadnix` (unused code). Module options written with `mkOption` and named arguments, packages with `lib.mkPackageOption`; every option has a description, every setting an `example` that its type accepts, a computed default a `defaultText` (check `options`); `meta.maintainers` of the module and the packages from `nix/maintainers.nix`.
 
-Layout: `daemon/` (daemon and `reprisectl`, Rust), `reprise/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus), `docs/` (specification, screenshots). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Reprise1`.
+Layout: `daemon/` (daemon and `basculectl`, Rust), `bascule/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus), `docs/` (specification, screenshots). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Bascule1`.
 
 ## Translations
 
-- Application: gettext catalogs in `po/` (domain `reprise`), compiled at build time into `share/locale`. English is used when no translation matches.
+- Application: gettext catalogs in `po/` (domain `bascule`), compiled at build time into `share/locale`. English is used when no translation matches.
 - `.desktop` files, AppStream metadata and polkit messages: English with French entries (`[fr]`, `xml:lang="fr"`).
-- Journal catalog: `data/reprise.catalog` (English) and `data/reprise.fr.catalog` (French).
+- Journal catalog: `data/bascule.catalog` (English) and `data/bascule.fr.catalog` (French).
 
-To add a language: copy `po/reprise.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/reprise.pot`. `tests/test_i18n.py` fails if a text has no French translation.
+To add a language: copy `po/bascule.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/bascule.pot`. `tests/test_i18n.py` fails if a text has no French translation.
 
 ## Screenshots
 
 The images of the README (`docs/screenshots/`) are made by the real application, against a fake daemon, at a fixed date. After a visible change of the window or of the texts:
 
 ```sh
-mkdir -p /tmp/locale/fr/LC_MESSAGES && msgfmt po/fr.po -o /tmp/locale/fr/LC_MESSAGES/reprise.mo
-REPRISE_LOCALEDIR=/tmp/locale xvfb-run -a -s "-screen 0 1600x1200x24" \
+mkdir -p /tmp/locale/fr/LC_MESSAGES && msgfmt po/fr.po -o /tmp/locale/fr/LC_MESSAGES/bascule.mo
+BASCULE_LOCALEDIR=/tmp/locale xvfb-run -a -s "-screen 0 1600x1200x24" \
     dbus-run-session -- python3 docs/screenshots/capture.py
 ```
 
@@ -80,6 +80,6 @@ Repository settings (public repository): ruleset on `main` (pull request require
 
 Signed commits: every commit of `main` is a squash commit made by GitHub when a pull request is merged, signed by GitHub (shown "Verified"); commits of a branch need no signature. Tags are signed by the maintainer.
 
-Releases: a pull request sets the version in `daemon/Cargo.toml` (and `Cargo.lock`, `daemon/fuzz/Cargo.lock`, `pyproject.toml`, `THIRD-PARTY-LICENSES`, the `po/` headers), dates its section in `CHANGELOG.md` and adds it to `data/fr.giubai.Reprise.metainfo.xml`. Once merged, publish the release on GitHub (web: Releases, Draft a new release, new tag `vX.Y.Z` on `main`, notes left empty, Publish release); or push a signed annotated tag first (`git tag -s vX.Y.Z -m "Reprise X.Y.Z"`, key declared on GitHub, SSH or GPG: `git config gpg.format ssh` and `user.signingkey` for an SSH key) and publish the release from it. The `Release` workflow checks that the tag names a signed commit of `main` (the squash merge), the version and a section of the changelog, and that an annotated tag has a valid signature; then it adds to the release the source archive, `SHA256SUMS` and a provenance attestation signed with Sigstore (`.sigstore.json`; `gh attestation verify reprise-X.Y.Z.tar.gz --repo giubai-git/reprise`), and the notes of the changelog if none were written. Keep "immutable releases" off in the repository settings: the files are added just after publication. Systems that pin Reprise with npins pin the commit hash.
+Releases: a pull request sets the version in `daemon/Cargo.toml` (and `Cargo.lock`, `daemon/fuzz/Cargo.lock`, `pyproject.toml`, `THIRD-PARTY-LICENSES`, the `po/` headers), dates its section in `CHANGELOG.md` and adds it to `data/fr.giubai.Bascule.metainfo.xml`. Once merged, publish the release on GitHub (web: Releases, Draft a new release, new tag `vX.Y.Z` on `main`, notes left empty, Publish release); or push a signed annotated tag first (`git tag -s vX.Y.Z -m "Bascule X.Y.Z"`, key declared on GitHub, SSH or GPG: `git config gpg.format ssh` and `user.signingkey` for an SSH key) and publish the release from it. The `Release` workflow checks that the tag names a signed commit of `main` (the squash merge), the version and a section of the changelog, and that an annotated tag has a valid signature; then it adds to the release the source archive, `SHA256SUMS` and a provenance attestation signed with Sigstore (`.sigstore.json`; `gh attestation verify bascule-X.Y.Z.tar.gz --repo giubai-git/bascule`), and the notes of the changelog if none were written. Keep "immutable releases" off in the repository settings: the files are added just after publication. Systems that pin Bascule with npins pin the commit hash.
 
 Commits written with an assistant carry a `Co-authored-by` trailer.

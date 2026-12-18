@@ -1,4 +1,4 @@
-# Reprise specification — Layout and tests
+# Bascule specification — Layout and tests
 
 Part of the [specification](../specification.md); section numbers (§) are shared by every part.
 
@@ -11,14 +11,14 @@ daemon/                (Rust)
     lib.rs
     time.rs          RefTime and RealTime: the two clocks, kept apart by their types (0: none)
     policy.rs        reference time, deadline, active hours, window, grace, night (pure, tested with tables and properties)
-    settings.rs      reading and validation of /etc/reprise/config.json
+    settings.rs      reading and validation of /etc/bascule/config.json
     state.rs         state.json and history.json (formats, atomic and durable writes, rules on targets)
     release.rs       release file: cleaning, links, announcement by version, summary
     detect.rs        bootctl --json, strict target validation, bounded PE reader
     checks.rs        bootability check (systemd-boot, lanzaboote, pcrlock), daemon GID
     journal.rs       events (enum Event, built-in catalog), native journal protocol, sd_notify
     system.rs        clocks, bootctl, zbus proxies (logind, polkit, hostnamed, timedated, systemd), SysApi trait
-    iface.rs         fr.giubai.Reprise1 interface (zbus), published view, named errors
+    iface.rs         fr.giubai.Bascule1 interface (zbus), published view, named errors
     daemon.rs        state of the daemon, clocks, start, passes, D-Bus view, files
     daemon/
       schedule.rs    logind schedule: check before the time, reconciliation, start of a restart
@@ -27,17 +27,17 @@ daemon/                (Rust)
       power.rs       previous boot (confirmed shutdown), sleep and resume
       tests.rs       daemon with a fake system (SysApi)
     guard.rs         delay inhibitors: cancel before sleep, confirmation at shutdown (next to the loop)
-    bin/reprised.rs     loop and guard (tokio, one thread), watchdog from the loop
-    bin/reprisectl.rs   support tool (§3.11), English and French output
+    bin/basculed.rs     loop and guard (tokio, one thread), watchdog from the loop
+    bin/basculectl.rs   support tool (§3.11), English and French output
   tests/policy.rs    tables and properties (proptest), Paris time zone
-reprise/               (Python: application only)
-  common/i18n.py      gettext (domain reprise, catalog lookup)
+bascule/               (Python: application only)
+  common/i18n.py      gettext (domain bascule, catalog lookup)
   common/text.py      displayed texts, dates and durations (English, translated with gettext)
   common/contract.py  part of the interface used by the application (checked against the contract), typed state (Snapshot)
   app/  main.py  client.py  window.py  notify.py  tray.py  session.py
-po/                    reprise.pot, fr.po, LINGUAS (translations, §4.7)
+po/                    bascule.pot, fr.po, LINGUAS (translations, §4.7)
 nix/                   packages (daemon.nix, app.nix), standalone module (module.nix, §6), NixOS test (tests/nixos.nix)
-data/                  D-Bus contract (fr.giubai.Reprise1.xml), journal catalogs (English, French), icons, AppStream file, .desktop, D-Bus and polkit policies
+data/                  D-Bus contract (fr.giubai.Bascule1.xml), journal catalogs (English, French), icons, AppStream file, .desktop, D-Bus and polkit policies
 tests/                 application (pytest, translations included), daemon integration on a fake bus (python-dbusmock)
 ```
 Tooling: `flake.nix` and `flake.lock` (locked nixpkgs, `nix develop`), `daemon/deny.toml` (cargo deny), `daemon/about.toml` and `daemon/about.hbs` (cargo about: `THIRD-PARTY-LICENSES`, checked by the CI against `Cargo.lock`), `daemon/rustfmt.toml`, `daemon/clippy.toml`, `.github/` (CI, Dependabot), `SECURITY.md`, `ARCHITECTURE.md` (tour of the code), `CONTRIBUTING.md` (development, translations, screenshots, publishing), `docs/specification.md` (index of this specification, split by subject in `docs/specification/`), `README.md` and its French translation `README.fr.md`, with screenshots made by `docs/screenshots/capture.py` (the application against a fake daemon, at a fixed date).
@@ -48,7 +48,7 @@ Size (12/14): daemon about 4,400 lines of Rust, built-in tests included (of whic
 
 - **Unit (`cargo test`)**: `policy::compute_reboot_at()` with tables (each step alone and combined: base, security, extension and cap, grace, schedule, notice floor; active hours, clock change; daemon restarted after the deadline, check good again, end of extension: never less than `warning-delay`), `policy.rs` (empty window, grace only once, same result through a wake-up from sleep or a late timer whatever the order), night restart conditions (open session, locked, greeter only, 7:50, random delay, refused by an inhibitor then new attempt), `detect.rs` (real `bootctl` JSON, `init=` missing, outside the store, invalid pattern, link leaving the store, `bootctl` failing → nothing pending), `state.rs` (interrupted write: old file intact; `boot` section emptied when the boot identifier changes, `targets` section kept), `daemon.rs` with a fake system (schedule refused by a block inhibitor then accepted, fwupd postponement, cancellation by an administrator respected, sleep: cancellation then new schedule), bootability check (image, kernel or initrd missing, unreadable paths in the image), security deadline (brings closer, never pushes back; extension wins), extension (cap, gone at restart), observation mode (no logind schedule, event `would-reboot`), wake-up (desktop chassis, laptop), progressive reminders, "Your computer is up to date" (file missing, same version, different with and without notes), journal catalogs (each event in the English and French catalogs).
 - **Settings**: Nix evaluation (types, assertions, content of `config.json` for each option); reading of the settings in `settings.rs` (file missing, invalid JSON, unknown key, value out of range → defaults + `config-invalid`, daemon always started); `UiSettings` consistent with the `ui` section. Bounds of the numbers: the module writes only values the daemon accepts (check `limits`, from the option types of the evaluated module and the list of `settings.rs`).
-- **D-Bus (python-dbusmock, `reprised` binary, independent of the daemon language; run in the NixOS test, where it cannot be skipped)**: introspection generated by zbus identical to `data/fr.giubai.Reprise1.xml`; application contract checked against this file; full cycle (detection, logind schedule, scheduling, named refusals, confirmation at shutdown, `target-boot-failed` suspension, observation, `reboot-soon`); `Extend` refused with a date earlier than the current deadline; `RebootSoon` effective in observation mode; fake polkit and logind (`ScheduleShutdown`, `CancelScheduledShutdown`, `ListInhibitors`, `PrepareForSleep`, `ScheduledShutdown`); table of checks of §3.4 for `Schedule` **and** `CancelSchedule`, `manage` action for `Extend` and `RebootSoon` (support group accepted, other account refused), rate limit. Only D-Bus error names are compared, never their messages.
+- **D-Bus (python-dbusmock, `basculed` binary, independent of the daemon language; run in the NixOS test, where it cannot be skipped)**: introspection generated by zbus identical to `data/fr.giubai.Bascule1.xml`; application contract checked against this file; full cycle (detection, logind schedule, scheduling, named refusals, confirmation at shutdown, `target-boot-failed` suspension, observation, `reboot-soon`); `Extend` refused with a date earlier than the current deadline; `RebootSoon` effective in observation mode; fake polkit and logind (`ScheduleShutdown`, `CancelScheduledShutdown`, `ListInhibitors`, `PrepareForSleep`, `ScheduledShutdown`); table of checks of §3.4 for `Schedule` **and** `CancelSchedule`, `manage` action for `Extend` and `RebootSoon` (support group accepted, other account refused), rate limit. Only D-Bus error names are compared, never their messages.
 - **Successive generations and edge cases**: three generations detected 2 days apart → deadline set by the first one; security generation followed by an ordinary one → shortened deadline kept; boot on X → X and older entries removed; future detection date brought back to now; history and `last-version` between two generations of the same nixpkgs version; "in progress" target not booted → `target-boot-failed`, no schedule, lifted by a new target and by `reboot-soon`; wake-up from sleep outside active hours → random delay ignored; kernel or initrd missing or with a different hash → check failing; kiosk: session of the `kiosk-user` account idle → night restart, active → none.
 - **Announcement by version**: technical generation (same version, same notes) → `announce` false, no note in `Release`, `applied` entry without notes, no "Your computer is up to date" notification; new version → notes announced once; two pending generations of the same version → notes of the most recent one only; user away during two versions → notification at login with the current version.
 - **State consistency**: hardware clock behind then ahead by 2 days, synchronization 5 min after boot → correct deadline, `clock-sync`; a second jump afterwards → ignored; no synchronization → `clock-unsynced` after 1 h, initial anchor kept; G2 with notes and `maxDeferral` followed by G3 without → `Release` with the notes of both and `security` true, then `applied` entry with both; sixth generation → merge with no loss of security deadline or notes; `target-boot-failed` → `Phase = suspended`, no reminder, no "Restart now" button; urgent phase started then sleep → 2 min floor on wake-up, application closed or not.
