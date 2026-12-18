@@ -29,6 +29,23 @@ let
     ;
 
   user = "reprise";
+  # Durations: seconds, or a string such as "7d", "4h", "1h30min" (s, min, h, d, w)
+  durationUnits = {
+    s = 1;
+    min = 60;
+    h = 3600;
+    d = 86400;
+    w = 604800;
+  };
+  durationString = types.strMatching "[0-9]+ ?(s|min|h|d|w)( ?[0-9]+ ?(s|min|h|d|w))*" // {
+    description = "duration such as \"7d\", \"4h\" or \"1h30min\"";
+  };
+  toSeconds =
+    text:
+    lib.foldl' (
+      total: part: total + lib.toIntBase10 (lib.head part) * durationUnits.${lib.last part}
+    ) 0 (lib.filter lib.isList (builtins.split "([0-9]+) ?(s|min|h|d|w)" text));
+  duration = low: high: types.coercedTo durationString toSeconds (types.ints.between low high);
   # null (option unset) -> 0 in config.json (none)
   orZero = v: if v == null then 0 else v;
   # Packages of this repository, for the nixpkgs of the computer (options `package`)
@@ -41,12 +58,12 @@ let
       options = {
         title = mkOption {
           type = types.strMatching "^.{1,300}$";
-          description = "Title (plain text, 300 bytes, no link).";
+          description = "Title of the note, shown in the notification and the window. Plain text, 300 bytes at most, without any link (use `url`).";
         };
         description = mkOption {
           type = types.nullOr (types.strMatching "^.{1,1000}$");
           default = null;
-          description = "Explanation shown under the title in the window (plain text, 1000 bytes, no link).";
+          description = "Explanation shown under the title, in the window only. Plain text, 1000 bytes at most, without any link. `null`: title only.";
         };
         category = mkOption {
           type = types.nullOr (
@@ -59,12 +76,12 @@ let
             ]
           );
           default = null;
-          description = "Category; the window groups the notes by category.";
+          description = "Category of the note: the window groups the notes by category, in this order. `null`: no category (listed last).";
         };
         url = mkOption {
           type = types.nullOr (types.strMatching "^https://[^[:space:]]{1,504}$");
           default = null;
-          description = "\"Learn more\" link of this note (an allowed prefix is required).";
+          description = "\"Learn more\" link of this note. Must start with one of {option}`services.reprise.release.allowedUrlPrefixes`; ignored when {option}`services.reprise.release.learnMore` is false.";
         };
       };
     }
@@ -110,14 +127,14 @@ let
       "active-hours-start" = orZero cfg.reboot.activeHours.start;
       "active-hours-end" = orZero cfg.reboot.activeHours.end;
       "allow-user-schedule" = cfg.reboot.allowUserSchedule;
-      "opportunistic-enabled" = cfg.reboot.opportunistic.enable;
-      "opportunistic-random-delay" = cfg.reboot.opportunistic.randomDelay;
+      "opportunistic-enabled" = cfg.reboot.night.enable;
+      "opportunistic-random-delay" = cfg.reboot.night.randomDelay;
       "absence-grace" = cfg.reboot.absenceGrace;
       "enforce" = cfg.reboot.enforce;
-      "boot-check" = cfg.reboot.bootCheck;
+      "boot-check" = cfg.boot.checkBeforeRestart;
       "max-extension" = cfg.support.maxExtension;
-      "wake-desktops" = cfg.reboot.wakeDesktops;
-      "kiosk-user" = cfg.reboot.kioskUser;
+      "wake-desktops" = cfg.reboot.night.wakeDesktops;
+      "kiosk-user" = cfg.reboot.night.kioskUser;
       "allowed-url-prefixes" = cfg.release.allowedUrlPrefixes;
     };
     ui = {
@@ -173,7 +190,7 @@ let
       20
     else
       lib.mod cfg.reboot.activeHours.end 24;
-  wakeEnabled = cfg.reboot.wakeDesktops && cfg.reboot.opportunistic.enable;
+  wakeEnabled = cfg.reboot.night.wakeDesktops && cfg.reboot.night.enable;
 in
 
 {
@@ -189,7 +206,7 @@ in
       type = types.ints.between 1 65535;
       default = 902;
       example = 990;
-      description = "Fixed GID of the daemon group, used in the ESP mount: pick a free one (`getent group`). Checked at daemon start (`gid-shared`).";
+      description = "GID of the `reprise` group, fixed because it is written in the mount options of the ESP (see {option}`services.reprise.boot.espAccess`). Pick a GID that no other group uses (`getent group <gid>`); the daemon logs `gid-shared` at start if another group has it.";
     };
 
     boot = {
@@ -201,7 +218,7 @@ in
         ];
         default = "auto";
         example = "systemd-boot";
-        description = "Boot loader. `auto`: lanzaboote if enabled, otherwise systemd-boot. GRUB and XBOOTLDR are not supported.";
+        description = "Boot loader whose default entry the daemon reads. `auto`: lanzaboote if `boot.lanzaboote.enable` is set, otherwise systemd-boot. GRUB and an XBOOTLDR partition are not supported.";
       };
       tpmCheck = mkOption {
         type = types.enum [
@@ -211,100 +228,99 @@ in
         ];
         default = "auto";
         example = "none";
-        description = "TPM check before a restart. `auto`: `pcrlock` if `boot.lanzaboote.measuredBoot.enable`. systemd-boot: no check; disk bound to the TPM on generation-dependent PCRs -> keep `reboot.enforce = false`.";
+        description = "Check, before any restart, that the TPM will still unlock the disk with the new generation. `auto`: `pcrlock` when lanzaboote measured boot is enabled (`boot.lanzaboote.measuredBoot.enable`), otherwise `none`. With systemd-boot there is no check: if the disk is bound to PCRs that change with the generation, keep {option}`services.reprise.reboot.enforce` false.";
       };
       pcrlockUnit = mkOption {
         type = types.strMatching "^[A-Za-z0-9@_.-]+\\.service$";
         default = "systemd-pcrlock-make-policy.service";
-        description = "Unit that computes the pcrlock policy.";
+        description = "Unit that computes the systemd-pcrlock policy. With `tpmCheck = \"pcrlock\"`, the daemon reads its last result before a restart: a failed computation stops the restart.";
       };
       espPath = mkOption {
         type = types.strMatching "^/[^[:space:]]*$";
         default = config.boot.loader.efi.efiSysMountPoint;
         defaultText = lib.literalExpression "config.boot.loader.efi.efiSysMountPoint";
         example = "/efi";
-        description = "Mount point of the ESP.";
+        description = "Mount point of the EFI system partition, where the daemon reads the boot entries.";
+      };
+      checkBeforeRestart = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Check, before a restart, that the new generation can boot (kernel and initrd on the ESP, boot entry valid). Disable only for troubleshooting.";
       };
       espAccess = mkOption {
         type = types.bool;
         default = true;
-        description = "Adds `fmask=0137,dmask=0027,gid=<gid>` after the options of `fileSystems.<espPath>` (read-only for the daemon group). `fileSystems.<espPath>` must be declared; refused with `boot.initrd.secrets`.";
+        description = "Make the ESP readable (never writable) by the daemon: adds `fmask=0137,dmask=0027,gid=<gid>` after the mount options of `fileSystems.<espPath>`, which must be declared. Refused with `boot.initrd.secrets`, whose secrets would become readable. False: make the ESP readable by the `reprise` group another way.";
       };
     };
 
     reboot = {
       maxDeferral = mkOption {
-        type = types.nullOr (types.ints.between 3600 (60 * 86400));
-        default = 7 * 86400;
-        defaultText = lib.literalExpression "7 * 86400";
-        example = 3 * 86400;
-        description = "Delay (s) before the forced restart, from the oldest pending generation, outside active hours. `null`: none.";
+        type = types.nullOr (duration 3600 (60 * 86400));
+        default = "7d";
+        example = "3d";
+        description = "Delay after which an update is applied by a forced restart, counted from the first time the oldest pending generation was seen; the restart then waits for the end of active hours. `null`: never forced (only the night restart and the user's choice remain).";
       };
       warningDelay = mkOption {
-        type = types.ints.between 60 14400;
-        default = 900;
-        example = 1800;
-        description = "Notice (s) before any restart decided by the daemon.";
+        type = duration 60 14400;
+        default = "15min";
+        example = "30min";
+        description = "Notice given to the user before any restart decided by the daemon (urgent notification with a countdown).";
       };
       activeHours = {
         start = mkOption {
           type = types.nullOr (types.ints.between 0 23);
           default = 8;
           example = 7;
-          description = "Start of active hours (local time). `null` with `end`: none.";
+          description = "First hour (0 to 23, local time) of the active hours, during which the daemon never restarts the computer. `null`, together with `end`: no active hours.";
         };
         end = mkOption {
           type = types.nullOr (types.ints.between 0 24);
           default = 18;
           example = 20;
-          description = "End of active hours (excluded).";
+          description = "Hour (1 to 24, local time) at which the active hours end; the hour itself is outside them. Must be after `start` (night hours are not supported).";
         };
       };
       allowUserSchedule = mkOption {
         type = types.bool;
         default = true;
-        description = "Scheduling by the user of the active local session.";
+        description = "Let the user of the active local session choose the restart time, between the end of the notice and the deadline.";
       };
-      opportunistic = {
+      night = {
         enable = mkOption {
           type = types.bool;
           default = true;
-          description = "Night restart of a computer without a session, outside active hours.";
+          description = "Restart a computer at night, outside active hours, when no session blocks it (no open session, or only an idle kiosk session).";
         };
         randomDelay = mkOption {
-          type = types.ints.between 0 14400;
-          default = 1800;
-          example = 3600;
-          description = "Random spread (s) of the night restart and of the wake-up.";
+          type = duration 0 14400;
+          default = "30min";
+          example = "1h";
+          description = "Random delay drawn for each computer before its night restart and its wake-up, so that the computers of a fleet do not restart at the same time.";
+        };
+        wakeDesktops = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Wake desktops at the end of active hours when an update is pending, so that they can restart at night. Laptops are never woken up.";
+        };
+        kioskUser = mkOption {
+          type = types.nullOr name;
+          default = null;
+          example = "kiosk";
+          description = "Name of the auto-login account of a kiosk: an idle session of this account does not block the night restart. `null`: every session blocks it.";
         };
       };
       absenceGrace = mkOption {
-        type = types.ints.between 0 86400;
-        default = 14400;
+        type = duration 0 86400;
+        default = "4h";
         example = 0;
-        description = "Grace period (s) after more than 24 h of sleep. 0: disabled.";
+        description = "Grace period given after more than 24 h of sleep when the restart was already due, so that the computer does not restart as soon as the user comes back. `0`: no grace period.";
       };
       enforce = mkOption {
         type = types.bool;
         default = true;
         example = false;
-        description = "False: observation mode, no restart decided by the daemon (`would-reboot` logged).";
-      };
-      bootCheck = mkOption {
-        type = types.bool;
-        default = true;
-        description = "Bootability check before a restart (disable only for troubleshooting).";
-      };
-      wakeDesktops = mkOption {
-        type = types.bool;
-        default = true;
-        description = "Wake desktops for the night restart; never laptops.";
-      };
-      kioskUser = mkOption {
-        type = types.nullOr name;
-        default = null;
-        example = "kiosk";
-        description = "Auto-login account of a kiosk (idle session: does not block at night).";
+        description = "Let the daemon restart the computer. False: observation mode, nothing is restarted and every restart the daemon would have made is logged (`would-reboot` event); notifications are shown as usual.";
       };
     };
 
@@ -313,51 +329,51 @@ in
         type = types.nullOr name;
         default = null;
         example = "helpdesk";
-        description = "Group allowed to run `reprisectl extend` and `reboot-soon`. `null`: nobody.";
+        description = "Local group allowed to extend a deadline (`reprisectl extend`) and to ask for a restart soon (`reprisectl reboot-soon`). `null`: nobody, not even root through polkit.";
       };
       maxExtension = mkOption {
-        type = types.ints.between 0 (60 * 86400);
-        default = 14 * 86400;
-        defaultText = lib.literalExpression "14 * 86400";
-        example = 7 * 86400;
-        description = "Maximum extension (s) after the deadline.";
+        type = duration 0 (60 * 86400);
+        default = "14d";
+        example = "7d";
+        description = "Longest extension after the deadline that the support may grant with `reprisectl extend`.";
       };
     };
 
     ui = {
       enable = mkOption {
         type = types.bool;
-        default = false;
-        example = true;
-        description = "Updates application in GNOME sessions.";
+        default = cfg.enable && config.services.desktopManager.gnome.enable;
+        defaultText = lib.literalExpression "config.services.reprise.enable && config.services.desktopManager.gnome.enable";
+        example = false;
+        description = "Install the Updates application: notifications, status icon and window in the user sessions. Enabled by default with the daemon on a GNOME desktop. Requires {option}`services.reprise.enable`.";
       };
       package = lib.mkPackageOption reprisePkgs "reprise-gtk" {
         pkgsText = "((import <reprise>).packagesFor pkgs)";
         extraDescription = "The Updates application.";
       };
       reminderInterval = mkOption {
-        type = types.ints.between 300 86400;
-        default = 3600;
-        example = 7200;
-        description = "Interval (s) of the reminders within 24 h and during the grace period.";
+        type = duration 300 86400;
+        default = "1h";
+        example = "2h";
+        description = "Interval between the reminders of the last 24 hours before the restart and of the grace period.";
       };
       productName = mkOption {
         type = types.strMatching "^[[:print:]]{0,40}$";
         default = config.system.nixos.distroName;
         defaultText = lib.literalExpression "config.system.nixos.distroName";
         example = "MonOS";
-        description = "Name shown before versions.";
+        description = "Name of the system shown before its version in the window and the notifications, as in \"NixOS 2026.12\".";
       };
       alwaysShowIcon = mkOption {
         type = types.bool;
         default = false;
         example = true;
-        description = "Keep the status icon in the panel when nothing is pending too (check icon, \"Your computer is up to date\"). False: the icon appears only while an update waits for a restart.";
+        description = "Keep the status icon in the panel when nothing is pending, with a check and \"Your computer is up to date\". False: the icon appears only while an update waits for a restart.";
       };
       lockNotifications = mkOption {
         type = types.bool;
         default = true;
-        description = "Application notifications locked (dconf database of the `user` profile).";
+        description = "Prevent users from disabling the notifications of the application (locked setting in a dconf database of the `user` profile).";
       };
     };
 
@@ -366,7 +382,7 @@ in
         type = types.nullOr (types.strMatching "^[A-Za-z0-9.-]{1,32}$");
         default = null;
         example = "2026.12";
-        description = "Displayed version; what's new is announced only when it changes (change it with `notes`).";
+        description = "Version of the system shown to the users. What's new is announced once per version: change it together with {option}`services.reprise.release.notes`. Required when notes are declared.";
       };
       notes = mkOption {
         type = types.addCheck (types.listOf noteType) (l: builtins.length l <= 10);
@@ -380,31 +396,31 @@ in
             url = "https://intranet.example.org/updates/2026.12";
           }
         ];
-        description = "What's new (10 at most): plain strings, or attribute sets with `title`, `description`, `category` and `url`.";
+        description = "What's new in this version, 10 notes at most, announced after the restart: each a plain string (title only), or an attribute set with `title`, `description`, `category` and `url`.";
       };
       detailsUrl = mkOption {
         type = types.nullOr (types.strMatching "^https://[^[:space:]]{1,504}$");
         default = null;
         example = "https://intranet.example.org/updates/2026.12";
-        description = "\"Learn more\" link (an allowed prefix is required).";
+        description = "\"Learn more\" link of the version. Must start with one of {option}`services.reprise.release.allowedUrlPrefixes`.";
       };
       learnMore = mkOption {
         type = types.bool;
         default = true;
         example = false;
-        description = "Show the \"Learn more\" buttons (link of the version and of each note). False: no link is written in the generation, whatever `detailsUrl` and the `url` of the notes say.";
+        description = "Show the \"Learn more\" buttons. False: no link at all is written in the generation, whatever `detailsUrl` and the `url` of the notes say.";
       };
       maxDeferral = mkOption {
-        type = types.nullOr (types.ints.between 3600 (60 * 86400));
+        type = types.nullOr (duration 3600 (60 * 86400));
         default = null;
-        example = 86400;
-        description = "Shortened deadline (s) of a security update.";
+        example = "1d";
+        description = "Shorter delay before the forced restart for this version only: set it on a security update. Replaces {option}`services.reprise.reboot.maxDeferral` when it is shorter. `null`: the usual delay.";
       };
       allowedUrlPrefixes = mkOption {
         type = types.listOf (types.strMatching "^https://[^[:space:]]+/$");
         default = [ ];
         example = [ "https://intranet.example.org/updates/" ];
-        description = "Allowed prefixes for `detailsUrl` and the links of the notes (also checked by the daemon).";
+        description = "Only links starting with one of these prefixes may be shown (`detailsUrl` and the `url` of the notes), each an `https://` address ending with `/`. Checked here and again by the daemon. Empty: no link is allowed.";
       };
     };
   };
@@ -643,7 +659,7 @@ in
           description = "Desktop wake-up for the night restart after an update";
           timerConfig = {
             OnCalendar = "*-*-* ${lib.fixedWidthNumber 2 wakeHour}:00:00";
-            RandomizedDelaySec = cfg.reboot.opportunistic.randomDelay;
+            RandomizedDelaySec = cfg.reboot.night.randomDelay;
             WakeSystem = true;
             Persistent = false;
             AccuracySec = "1min";

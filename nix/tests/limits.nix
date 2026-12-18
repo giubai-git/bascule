@@ -25,7 +25,7 @@ let
     warning-delay = o.reboot.warningDelay;
     active-hours-start = o.reboot.activeHours.start;
     active-hours-end = o.reboot.activeHours.end;
-    opportunistic-random-delay = o.reboot.opportunistic.randomDelay;
+    opportunistic-random-delay = o.reboot.night.randomDelay;
     absence-grace = o.reboot.absenceGrace;
     max-extension = o.support.maxExtension;
     reminder-interval = o.ui.reminderInterval;

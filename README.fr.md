@@ -95,9 +95,9 @@ npins add github giubai-git reprise --branch main
 ```nix
 services.reprise = {
   enable = true;
-  ui.enable = true;                              # l'application Mises à jour
+  ui.enable = true;                              # l'application Mises à jour (par défaut avec GNOME)
   reboot = {
-    maxDeferral = 7 * 86400;                     # redémarrage forcé 7 jours après la mise à jour
+    maxDeferral = "7d";                          # redémarrage forcé 7 jours après la mise à jour (ou en secondes)
     activeHours = { start = 8; end = 18; };      # jamais de redémarrage automatique pendant ces heures
     enforce = false;                             # mode pilote pour commencer
   };
@@ -130,6 +130,8 @@ Jusqu'à 10 notes, chacune un simple titre, ou un titre avec une description, un
 - **Application « Mises à jour »** (Updates ; Python, GTK 4, libadwaita) : fenêtre, rappels progressifs, alerte urgente 15 min avant, icône d'état, planification, historique, nouveautés.
 - **`reprisectl`** (Rust) : état, historique et réglages (texte ou JSON) ; dérogation et redémarrage rapide pour un groupe de support.
 - **Interface D-Bus** `fr.giubai.Reprise1`, droits limités par polkit. C'est le contrat entre le démon et l'application.
+
+Configurations types (en anglais ; pilote, postes de bureau, borne, mise à jour de sécurité, démon seul) : [`docs/configurations.md`](docs/configurations.md).
 
 Spécification complète (en anglais) : [`docs/specification.md`](docs/specification.md) (sommaire, découpée par sujet). Visite du code (en anglais) : [`ARCHITECTURE.md`](ARCHITECTURE.md).
 

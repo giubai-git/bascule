@@ -1,0 +1,116 @@
+# Typical configurations
+
+Examples for the NixOS module `services.reprise`, to copy and adapt. Each one is a complete module; durations take seconds or strings such as `"7d"` or `"1h30min"`. Every option is described in the option documentation and in [the specification](specification/packaging.md#6-standalone-nixos-module-servicesreprise).
+
+## Pilot: observe before enforcing
+
+The daemon follows the updates and notifies the users, but never restarts: each restart it would have made is logged as a `would-reboot` event (`journalctl -u reprised`).
+
+```nix
+{
+  services.reprise = {
+    enable = true;
+    reboot.enforce = false;
+  };
+}
+```
+
+On a GNOME desktop, the Updates application is installed too (`ui.enable` follows `services.desktopManager.gnome.enable`).
+
+## Office desktops
+
+Restart forced one week after the update, never during working hours; desktops are woken up so that they restart at night. The support team can extend a deadline by up to two weeks.
+
+```nix
+{
+  services.reprise = {
+    enable = true;
+    reboot = {
+      maxDeferral = "7d";
+      warningDelay = "15min";
+      activeHours = {
+        start = 8;
+        end = 18;
+      };
+      night = {
+        randomDelay = "1h";
+        wakeDesktops = true;
+      };
+    };
+    support = {
+      group = "desktop-support";
+      maxExtension = "14d";
+    };
+    ui = {
+      alwaysShowIcon = true;
+      lockNotifications = true;
+    };
+  };
+}
+```
+
+## Kiosk with automatic login
+
+The idle session of the kiosk account does not block the night restart; no user can choose the restart time.
+
+```nix
+{
+  services.reprise = {
+    enable = true;
+    reboot = {
+      maxDeferral = "2d";
+      allowUserSchedule = false;
+      activeHours = {
+        start = 7;
+        end = 20;
+      };
+      night.kioskUser = "kiosk";
+    };
+  };
+}
+```
+
+## Security update
+
+Announce what's new and shorten the deadline for this version only. Change `version` with each release: the notes are shown once per version.
+
+```nix
+{
+  services.reprise = {
+    enable = true;
+    release = {
+      version = "2026.12.2";
+      maxDeferral = "1d";
+      allowedUrlPrefixes = [ "https://intranet.example.org/updates/" ];
+      detailsUrl = "https://intranet.example.org/updates/2026.12.2/";
+      notes = [
+        {
+          title = "Browser security fix";
+          description = "Fixes a flaw that a web page could use. Restart today.";
+          category = "security";
+        }
+        "New wallpaper."
+      ];
+    };
+  };
+}
+```
+
+## Daemon only, no forced restart
+
+For a computer without a desktop, or where the application is not wanted: restarts happen only at night or when an administrator asks (`reprisectl reboot-soon`).
+
+```nix
+{
+  services.reprise = {
+    enable = true;
+    ui.enable = false;
+    reboot.maxDeferral = null;
+    support.group = "wheel";
+  };
+}
+```
+
+## Disk unlocked by the TPM
+
+With lanzaboote and measured boot (`boot.lanzaboote.measuredBoot.enable`), the daemon checks the systemd-pcrlock policy before each restart (`boot.tpmCheck = "auto"`, the default). With systemd-boot and a disk bound to PCRs that change with each generation, there is no such check: keep `reboot.enforce = false`.
