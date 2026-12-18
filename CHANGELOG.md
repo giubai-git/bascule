@@ -38,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Fixed
 
+- A state file did not always read back exactly: a float (anchor of the clock) could change in its last digit after a save and a read; `serde_json` now parses floats exactly (`float_roundtrip`). Found by the fuzzing, now covered by a test.
 - Development shell: the reminder to enable the Git hooks goes to standard error; on standard output it broke the zizmor report sent to code scanning.
 
 ## [0.2.1] — 2026-12-14
