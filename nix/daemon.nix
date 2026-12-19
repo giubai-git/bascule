@@ -52,7 +52,7 @@ rustPlatform.buildRustPackage {
     description = "Restart-after-update daemon for NixOS";
     homepage = "https://github.com/giubai-git/bascule";
     changelog = "https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md";
-    license = lib.licenses.mit;
+    license = lib.licenses.gpl3Plus;
     mainProgram = "basculectl";
     platforms = lib.platforms.linux;
     maintainers = [ (import ./maintainers.nix).giubai-git ];

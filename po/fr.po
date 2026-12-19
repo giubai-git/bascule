@@ -1,6 +1,6 @@
 # French translation of Bascule.
 # Copyright (C) 2026 Anthony Bailly
-# This file is distributed under the same license as the bascule package (MIT).
+# This file is distributed under the same license as the bascule package (GPL-3.0-or-later).
 #
 msgid ""
 msgstr ""

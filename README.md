@@ -165,4 +165,4 @@ Building, tests, translations, screenshots and the release process: [`CONTRIBUTI
 
 ## License
 
-MIT, © 2026 Anthony Bailly. See [`LICENSE`](LICENSE). The licenses of the Rust crates built into the binaries are in [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installed with the package in `share/doc/bascule`.
+GNU GPL version 3 or any later version (`GPL-3.0-or-later`), © 2026 Anthony Bailly. See [`LICENSE`](LICENSE). The licenses of the Rust crates built into the binaries are in [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installed with the package in `share/doc/bascule`.

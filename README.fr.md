@@ -167,4 +167,4 @@ Construction, tests, traductions, captures d'écran et publication des versions 
 
 ## Licence
 
-MIT, © 2026 Anthony Bailly. Voir [`LICENSE`](LICENSE). Les licences des caisses Rust intégrées aux binaires sont dans [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installé avec le paquet dans `share/doc/bascule`.
+GNU GPL version 3 ou toute version ultérieure (`GPL-3.0-or-later`), © 2026 Anthony Bailly. Voir [`LICENSE`](LICENSE). Les licences des caisses Rust intégrées aux binaires sont dans [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installé avec le paquet dans `share/doc/bascule`.

@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>fr.giubai.Bascule</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>GPL-3.0-or-later</project_license>
   <name>Updates</name>
   <name xml:lang="fr">Mises à jour</name>
   <summary>Restart after a system update</summary>
