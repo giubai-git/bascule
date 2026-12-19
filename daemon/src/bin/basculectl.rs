@@ -63,8 +63,23 @@ trait Bascule {
     fn reboot_soon(&self, reason: &str) -> zbus::Result<()>;
 }
 
+/// `--version`: version, copyright, license and absence of warranty (GPL v3, §0 and §5 d).
+const LONG_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    "\nCopyright (C) 2026 Anthony Bailly\n",
+    "License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\n",
+    "This is free software: you are free to change and redistribute it.\n",
+    "There is NO WARRANTY, to the extent permitted by law.\n",
+    "Source: https://github.com/giubai-git/bascule",
+);
+
 #[derive(Parser)]
-#[command(name = "basculectl", about = "System updates: status and support actions (Bascule).")]
+#[command(
+    name = "basculectl",
+    about = "System updates: status and support actions (Bascule).",
+    version,
+    long_version = LONG_VERSION
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -307,4 +322,18 @@ async fn main() -> ExitCode {
         eprintln!("{}: {e}", tr("Error", "Erreur"));
         EXIT_ERROR
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn command_line() {
+        Cli::command().debug_assert();
+        let long = Cli::command().render_long_version();
+        assert!(long.starts_with(concat!("basculectl ", env!("CARGO_PKG_VERSION"), "\n")));
+        assert!(long.contains("GPLv3+") && long.contains("NO WARRANTY"));
+    }
 }

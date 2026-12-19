@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bascule 0.4.0\n"
 "Report-Msgid-Bugs-To: https://github.com/giubai-git/bascule/issues\n"
-"POT-Creation-Date: 2026-12-14 22:55+0000\n"
+"POT-Creation-Date: 2026-12-19 12:20+0000\n"
 "PO-Revision-Date: 2026-12-14 00:00+0100\n"
 "Last-Translator: Anthony Bailly\n"
 "Language-Team: French\n"
@@ -16,251 +16,264 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: bascule/app/main.py:193
+#: bascule/app/main.py:217
 #, python-brace-format
 msgid "Restart failed: {error}"
 msgstr "Redémarrage impossible : {error}"
 
-#: bascule/app/notify.py:57
+#: bascule/app/main.py:260
+msgid ""
+"Written by an AI, Claude (Anthropic), under the direction of Anthony Bailly."
+msgstr ""
+"Écrit par une IA, Claude (Anthropic), sous la direction d'Anthony Bailly."
+
+#: bascule/app/notify.py:74
 msgid "Restart"
 msgstr "Redémarrer"
 
-#: bascule/app/notify.py:59 bascule/app/window.py:286
+#: bascule/app/notify.py:76 bascule/app/window.py:292
 msgid "Schedule"
 msgstr "Planifier"
 
-#: bascule/app/notify.py:61 bascule/app/window.py:103 bascule/app/window.py:187
+#: bascule/app/notify.py:78 bascule/app/window.py:112 bascule/app/window.py:191
 msgid "Learn more"
 msgstr "En savoir plus"
 
-#: bascule/app/notify.py:75 bascule/app/tray.py:133 bascule/app/tray.py:150
-#: bascule/app/window.py:84
+#: bascule/app/notify.py:92 bascule/app/tray.py:182 bascule/app/window.py:93
 msgid "Restart now"
 msgstr "Redémarrer maintenant"
 
-#: bascule/app/notify.py:116
+#: bascule/app/notify.py:137
 msgid "Change"
 msgstr "Modifier"
 
-#: bascule/app/notify.py:140
+#: bascule/app/notify.py:165
 msgid "Show"
 msgstr "Voir"
 
-#: bascule/app/notify.py:163
+#: bascule/app/notify.py:190
 msgid "Later"
 msgstr "Plus tard"
 
 #. Translators: "3 new features: note 1 · note 2 …"
-#: bascule/app/notify.py:187
+#: bascule/app/notify.py:211
 #, python-brace-format
 msgid "{count}: {notes}"
 msgstr "{count} : {notes}"
 
-#: bascule/app/notify.py:190
+#: bascule/app/notify.py:215
 msgid "Show what's new"
 msgstr "Voir les nouveautés"
 
-#: bascule/app/tray.py:128
+#: bascule/app/tray.py:176
 msgid "Open Updates"
 msgstr "Ouvrir Mises à jour"
 
-#: bascule/app/tray.py:130
+#: bascule/app/tray.py:184
 msgid "Update suspended"
 msgstr "Mise à jour suspendue"
 
-#: bascule/app/tray.py:152 bascule/app/window.py:87
+#: bascule/app/tray.py:194 bascule/app/window.py:96
 msgid "Schedule…"
 msgstr "Planifier…"
 
-#: bascule/app/window.py:89
+#: bascule/app/window.py:50
+msgid "About Updates"
+msgstr "À propos de Mises à jour"
+
+#: bascule/app/window.py:52
+msgid "Main Menu"
+msgstr "Menu principal"
+
+#: bascule/app/window.py:98
 msgid "Cancel schedule"
 msgstr "Annuler la planification"
 
-#: bascule/app/window.py:101
+#: bascule/app/window.py:110
 msgid "What's new"
 msgstr "Nouveautés"
 
-#: bascule/app/window.py:111
+#: bascule/app/window.py:120
 msgid "Active hours"
 msgstr "Heures d'activité"
 
-#: bascule/app/window.py:111
+#: bascule/app/window.py:120
 msgid "Set by the IT department"
 msgstr "Définies par le service informatique"
 
-#: bascule/app/window.py:115 bascule/app/window.py:227
+#: bascule/app/window.py:124 bascule/app/window.py:233
 msgid "Update history"
 msgstr "Historique des mises à jour"
 
 #. Translators: accessible name of the link button of one note
-#: bascule/app/window.py:191
+#: bascule/app/window.py:195
 #, python-brace-format
 msgid "Learn more: {title}"
 msgstr "En savoir plus : {title}"
 
-#: bascule/app/window.py:213
+#: bascule/app/window.py:219
 msgid "No update recorded"
 msgstr "Aucune mise à jour enregistrée"
 
-#: bascule/app/window.py:234
+#: bascule/app/window.py:240
 msgid "Schedule the restart"
 msgstr "Planifier le redémarrage"
 
-#: bascule/app/window.py:247
+#: bascule/app/window.py:253
 #, python-brace-format
 msgid "At the latest {when}."
 msgstr "Au plus tard {when}."
 
-#: bascule/app/window.py:271 bascule/app/window.py:276
+#: bascule/app/window.py:277 bascule/app/window.py:282
 msgid "Day"
 msgstr "Jour"
 
-#: bascule/app/window.py:271
+#: bascule/app/window.py:277
 msgid "Hour"
 msgstr "Heure"
 
-#: bascule/app/window.py:271
+#: bascule/app/window.py:277
 msgid "Minutes"
 msgstr "Minutes"
 
-#: bascule/app/window.py:277
+#: bascule/app/window.py:283
 msgid "Time"
 msgstr "Heure"
 
-#: bascule/app/window.py:284
+#: bascule/app/window.py:290
 msgid "Cancel"
 msgstr "Annuler"
 
-#: bascule/app/window.py:309
+#: bascule/app/window.py:315
 msgid "In 1 hour"
 msgstr "Dans 1 heure"
 
-#: bascule/app/window.py:310
+#: bascule/app/window.py:316
 #, python-brace-format
 msgid "Tonight {time}"
 msgstr "Ce soir {time}"
 
-#: bascule/app/window.py:311
+#: bascule/app/window.py:317
 msgid "Tomorrow 12:30"
 msgstr "Demain 12:30"
 
-#: bascule/common/text.py:16
+#: bascule/common/text.py:20
 msgid "Monday"
 msgstr "lundi"
 
-#: bascule/common/text.py:16
+#: bascule/common/text.py:20
 msgid "Tuesday"
 msgstr "mardi"
 
-#: bascule/common/text.py:16
+#: bascule/common/text.py:20
 msgid "Wednesday"
 msgstr "mercredi"
 
-#: bascule/common/text.py:16
+#: bascule/common/text.py:20
 msgid "Thursday"
 msgstr "jeudi"
 
-#: bascule/common/text.py:16
+#: bascule/common/text.py:20
 msgid "Friday"
 msgstr "vendredi"
 
-#: bascule/common/text.py:16
+#: bascule/common/text.py:20
 msgid "Saturday"
 msgstr "samedi"
 
-#: bascule/common/text.py:16
+#: bascule/common/text.py:20
 msgid "Sunday"
 msgstr "dimanche"
 
-#: bascule/common/text.py:21
+#: bascule/common/text.py:25
 msgid "January"
 msgstr "janvier"
 
-#: bascule/common/text.py:22
+#: bascule/common/text.py:26
 msgid "February"
 msgstr "février"
 
-#: bascule/common/text.py:23
+#: bascule/common/text.py:27
 msgid "March"
 msgstr "mars"
 
-#: bascule/common/text.py:24
+#: bascule/common/text.py:28
 msgid "April"
 msgstr "avril"
 
-#: bascule/common/text.py:25
+#: bascule/common/text.py:29
 msgid "May"
 msgstr "mai"
 
-#: bascule/common/text.py:26
+#: bascule/common/text.py:30
 msgid "June"
 msgstr "juin"
 
-#: bascule/common/text.py:27
+#: bascule/common/text.py:31
 msgid "July"
 msgstr "juillet"
 
-#: bascule/common/text.py:28
+#: bascule/common/text.py:32
 msgid "August"
 msgstr "août"
 
-#: bascule/common/text.py:29
+#: bascule/common/text.py:33
 msgid "September"
 msgstr "septembre"
 
-#: bascule/common/text.py:30
+#: bascule/common/text.py:34
 msgid "October"
 msgstr "octobre"
 
-#: bascule/common/text.py:31
+#: bascule/common/text.py:35
 msgid "November"
 msgstr "novembre"
 
-#: bascule/common/text.py:32
+#: bascule/common/text.py:36
 msgid "December"
 msgstr "décembre"
 
-#: bascule/common/text.py:50
+#: bascule/common/text.py:54
 msgid "today"
 msgstr "aujourd'hui"
 
-#: bascule/common/text.py:52
+#: bascule/common/text.py:56
 msgid "tomorrow"
 msgstr "demain"
 
 #. Translators: weekday, day number and month, e.g. "Thursday, December 18"
-#: bascule/common/text.py:54
+#: bascule/common/text.py:58
 #, python-brace-format
 msgid "{weekday}, {month} {day}"
 msgstr "{weekday} {day} {month}"
 
-#: bascule/common/text.py:59
+#: bascule/common/text.py:63
 #, python-brace-format
 msgid "{day} at {time}"
 msgstr "{day} à {time}"
 
-#: bascule/common/text.py:67
+#: bascule/common/text.py:71
 #, python-brace-format
 msgid "{n} day"
 msgid_plural "{n} days"
 msgstr[0] "{n} jour"
 msgstr[1] "{n} jours"
 
-#: bascule/common/text.py:70
+#: bascule/common/text.py:74
 #, python-brace-format
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] "{n} heure"
 msgstr[1] "{n} heures"
 
-#: bascule/common/text.py:72
+#: bascule/common/text.py:76
 #, python-brace-format
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] "{n} minute"
 msgstr[1] "{n} minutes"
 
-#: bascule/common/text.py:76
+#: bascule/common/text.py:81
 #, python-brace-format
 msgid "{n} new feature"
 msgid_plural "{n} new features"
@@ -268,108 +281,107 @@ msgstr[0] "{n} nouveauté"
 msgstr[1] "{n} nouveautés"
 
 #. Translators: strftime format of a history entry
-#: bascule/common/text.py:82
+#: bascule/common/text.py:87
 msgid "%Y-%m-%d %H:%M"
 msgstr "%d/%m/%Y %H:%M"
 
-#. Translators: active hours range, e.g. "8:00 – 18:00"
-#: bascule/common/text.py:87
+#: bascule/common/text.py:93
 #, python-brace-format
 msgid "{start}:00 – {end}:00"
 msgstr "{start} h – {end} h"
 
-#: bascule/common/text.py:87
+#: bascule/common/text.py:93
 msgid "None"
 msgstr "Aucune"
 
-#: bascule/common/text.py:92
+#: bascule/common/text.py:99
 msgid "Updates"
 msgstr "Mises à jour"
 
-#: bascule/common/text.py:96
+#: bascule/common/text.py:104
 msgid "Restart required"
 msgstr "Redémarrage nécessaire"
 
-#: bascule/common/text.py:100
+#: bascule/common/text.py:109
 msgid "Security update"
 msgstr "Mise à jour de sécurité"
 
-#: bascule/common/text.py:104
+#: bascule/common/text.py:114
 msgid "Your computer is up to date"
 msgstr "Votre poste est à jour"
 
-#: bascule/common/text.py:108
+#: bascule/common/text.py:119
 msgid "Automatic restart suspended"
 msgstr "Redémarrage automatique suspendu"
 
-#: bascule/common/text.py:112
+#: bascule/common/text.py:124
 msgid "Overdue update"
 msgstr "Mise à jour en retard"
 
-#: bascule/common/text.py:116
+#: bascule/common/text.py:129
 msgid "The update is waiting for an intervention. Contact support."
 msgstr "La mise à jour attend une intervention. Contactez le support."
 
-#: bascule/common/text.py:120
+#: bascule/common/text.py:134
 msgid "Restarting into the new version failed. Contact support."
 msgstr ""
 "Le redémarrage vers la nouvelle version a échoué. Contactez le support."
 
-#: bascule/common/text.py:124
+#: bascule/common/text.py:139
 msgid "An update is installed."
 msgstr "Une mise à jour est installée."
 
-#: bascule/common/text.py:128
+#: bascule/common/text.py:144
 msgid "Restart your computer to finish the update."
 msgstr "Redémarrez votre poste pour terminer la mise à jour."
 
-#: bascule/common/text.py:132
+#: bascule/common/text.py:149
 #, python-brace-format
 msgid "Restart in {duration}. Save your work."
 msgstr "Redémarrage dans {duration} — enregistrez votre travail."
 
-#: bascule/common/text.py:136
+#: bascule/common/text.py:154
 #, python-brace-format
 msgid "Restart postponed to {time}."
 msgstr "Redémarrage reporté à {time}."
 
-#: bascule/common/text.py:140 bascule/common/text.py:188
+#: bascule/common/text.py:159 bascule/common/text.py:212
 #, python-brace-format
 msgid "Restart scheduled {when}."
 msgstr "Redémarrage planifié {when}."
 
-#: bascule/common/text.py:144
+#: bascule/common/text.py:164
 #, python-brace-format
 msgid "A new update will be applied at the restart scheduled {when}."
 msgstr ""
 "Une nouvelle mise à jour sera appliquée au redémarrage planifié {when}."
 
-#: bascule/common/text.py:148
+#: bascule/common/text.py:169
 #, python-brace-format
 msgid "Your computer will restart {when}."
 msgstr "Votre poste redémarrera {when}."
 
-#: bascule/common/text.py:154
+#: bascule/common/text.py:175
 msgid "New features"
 msgstr "Nouvelles fonctions"
 
-#: bascule/common/text.py:155
+#: bascule/common/text.py:176
 msgid "Improvements"
 msgstr "Améliorations"
 
-#: bascule/common/text.py:156
+#: bascule/common/text.py:177
 msgid "Fixes"
 msgstr "Corrections"
 
-#: bascule/common/text.py:157
+#: bascule/common/text.py:178
 msgid "Security"
 msgstr "Sécurité"
 
-#: bascule/common/text.py:158
+#: bascule/common/text.py:179
 msgid "Removed"
 msgstr "Fonctions retirées"
 
-#: bascule/common/text.py:164
+#: bascule/common/text.py:186
 msgid ""
 "You can also shut down your computer at the end of the day: the update will "
 "apply at the next start."
@@ -377,90 +389,90 @@ msgstr ""
 "Vous pouvez aussi éteindre votre poste en fin de journée : la mise à jour "
 "s'appliquera au prochain démarrage."
 
-#: bascule/common/text.py:168
+#: bascule/common/text.py:191
 msgid "Shutting down at the end of the day also works."
 msgstr "Éteindre le poste en fin de journée suffit aussi."
 
-#: bascule/common/text.py:178
+#: bascule/common/text.py:202
 #, python-brace-format
 msgid "{product_version} is installed."
 msgstr "{product_version} est installé."
 
-#: bascule/common/text.py:186
+#: bascule/common/text.py:210
 #, python-brace-format
 msgid "Restart recommended before {when}."
 msgstr "Redémarrage recommandé avant {when}."
 
-#: bascule/common/text.py:189
+#: bascule/common/text.py:213
 #, python-brace-format
 msgid "Automatic restart {when} (in {duration})."
 msgstr "Redémarrage automatique {when} (dans {duration})."
 
-#: bascule/common/text.py:194
+#: bascule/common/text.py:219
 #, python-brace-format
 msgid "Restart scheduled {when}"
 msgstr "Redémarrage planifié {when}"
 
-#: bascule/common/text.py:194
+#: bascule/common/text.py:219
 #, python-brace-format
 msgid "Automatic restart {when}"
 msgstr "Redémarrage automatique {when}"
 
-#: bascule/common/text.py:198
+#: bascule/common/text.py:224
 #, python-brace-format
 msgid "Restart recommended before {when}"
 msgstr "Redémarrage recommandé avant {when}"
 
-#: bascule/common/text.py:202
+#: bascule/common/text.py:229
 #, python-brace-format
 msgid "Restart in {duration}"
 msgstr "Redémarrage dans {duration}"
 
-#: bascule/common/text.py:206
+#: bascule/common/text.py:234
 #, python-brace-format
 msgid "Overdue update: restart at {time}"
 msgstr "Mise à jour en retard — redémarrage à {time}"
 
-#: bascule/common/text.py:211
+#: bascule/common/text.py:240
 msgid "manual restart"
 msgstr "redémarrage manuel"
 
-#: bascule/common/text.py:212
+#: bascule/common/text.py:241
 msgid "deadline"
 msgstr "échéance"
 
-#: bascule/common/text.py:213
+#: bascule/common/text.py:242
 msgid "scheduled"
 msgstr "planifié"
 
-#: bascule/common/text.py:214
+#: bascule/common/text.py:243
 msgid "night restart"
 msgstr "redémarrage de nuit"
 
-#: bascule/common/text.py:215
+#: bascule/common/text.py:244
 msgid "support"
 msgstr "support"
 
-#: bascule/common/text.py:222
+#: bascule/common/text.py:251
 msgid "Too many requests: try again in a minute."
 msgstr "Trop de demandes : réessayez dans une minute."
 
-#: bascule/common/text.py:223
+#: bascule/common/text.py:252
 msgid "Scheduling is disabled on this computer."
 msgstr "La planification est désactivée sur ce poste."
 
-#: bascule/common/text.py:224
+#: bascule/common/text.py:253
 msgid "Scheduling is reserved for the active local session."
 msgstr "Planification réservée à la session locale active."
 
-#: bascule/common/text.py:225
+#: bascule/common/text.py:254
 msgid "Another session is open on this computer."
 msgstr "Une autre session est ouverte sur ce poste."
 
-#: bascule/common/text.py:226
+#: bascule/common/text.py:255
 msgid "No pending update."
 msgstr "Aucune mise à jour en attente."
 
-#: bascule/common/text.py:227
+#: bascule/common/text.py:256
 msgid "Time outside the allowed range."
 msgstr "Heure en dehors de la plage autorisée."

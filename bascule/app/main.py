@@ -61,6 +61,7 @@ class App(Adw.Application):
             ("details", self._details),
             ("cancel-schedule", self._cancel),
             ("later", lambda *_args: None),
+            ("about", self._about),
         ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", cb)
@@ -245,10 +246,35 @@ class App(Adw.Application):
     def _details(self, *_args: object) -> None:
         self.open_url(self.snapshot.release.details_url)
 
+    def _about(self, *_args: object) -> None:
+        """About window: version, copyright, license, absence of warranty (GPL v3, §0 and §5 d)."""
+        about = Adw.AboutDialog(
+            application_name=text.app_title(),
+            application_icon="fr.giubai.Bascule",
+            version=package_version(),
+            developer_name="Anthony Bailly",
+            copyright="© 2026 Anthony Bailly",
+            license_type=Gtk.License.GPL_3_0,
+            website="https://github.com/giubai-git/bascule",
+            issue_url="https://github.com/giubai-git/bascule/issues",
+            comments=_("Written by an AI, Claude (Anthropic), under the direction of Anthony Bailly."),
+        )
+        about.present(self.window)
+
     def open_url(self, url: str) -> None:
         """Open a link already checked by the daemon (https only)."""
         if url.startswith("https://"):  # already validated by the daemon (allowed prefixes)
             Gtk.UriLauncher.new(url).launch(self.window, None, None, None)
+
+
+def package_version() -> str:
+    """Version of the installed application (Python package metadata), or "" when not installed."""
+    from importlib import metadata
+
+    try:
+        return metadata.version("bascule-gtk")
+    except metadata.PackageNotFoundError:
+        return ""
 
 
 def main() -> int:

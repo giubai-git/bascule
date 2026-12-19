@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- Legal notices required by the GPL v3 for interactive interfaces: a main menu with "About Updates" in the window (version, copyright, license, links), and `basculectl --version` (`-V`: version only).
 - Copyright and license of every file, following the REUSE specification: an SPDX header in the code, the license texts in `LICENSES/`, `REUSE.toml` for the other files; checked by `reuse lint` in CI.
 - `AI.md` and a section of the READMEs: the code, tests and documentation are written by an AI (Claude), under the direction and review of the maintainer.
 
