@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Nix and its store kept in the GitHub Actions cache (no secret, no third-party service): the
 # same preparation for every job that builds. The code must be checked out before.
 name: Set up Nix

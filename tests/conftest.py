@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Common test setup.
 
 Texts in English (source strings), whatever the machine locale; a fixed time, time zone and

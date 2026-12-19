@@ -1,4 +1,9 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Form of the commit message (it becomes the squash commit of the pull request): a summary of
 # 72 characters at most, without a final period, then a blank line before the body.
 set -eu

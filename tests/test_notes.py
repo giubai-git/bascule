@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """What's new: notes read from the daemon and grouped by category."""
 
 from bascule.common import notes

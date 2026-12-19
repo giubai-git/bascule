@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Updates application: windowless session service, notifications, window."""
 
 from __future__ import annotations

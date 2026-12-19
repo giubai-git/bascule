@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Part of the fr.giubai.Bascule1 interface used by the application.
 
 Checked against data/fr.giubai.Bascule1.xml (tests/test_contract.py), itself checked against

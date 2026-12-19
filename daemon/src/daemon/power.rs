@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Previous boot (confirmed shutdown, target-boot-failed), sleep and resume.
 
 use super::Daemon;

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Screenshots of the Updates application for the README.
 
 The application runs against a fake daemon (same D-Bus interface, values chosen per scene) at a

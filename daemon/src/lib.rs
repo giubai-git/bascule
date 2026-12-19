@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Bascule: restart-after-update daemon for NixOS (specification: docs/specification.md).
 
 #[macro_use]

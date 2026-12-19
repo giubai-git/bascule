@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 name: Scorecard
 
 # OpenSSF Scorecard: about twenty checks of the practices of the repository (protection of main,

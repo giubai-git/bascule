@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Fuzz targets of the readers of outside data (cargo fuzz, Rust nightly).
 #   cd daemon && cargo +nightly fuzz run release_file
 # Run in CI by ClusterFuzzLite (.clusterfuzzlite/, workflow Fuzzing).

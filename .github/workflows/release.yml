@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 name: Release
 
 # When a release vX.Y.Z is published (web: Releases > Draft a new release, new tag vX.Y.Z on main),

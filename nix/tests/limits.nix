@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # The daemon accepts every number the module can write in config.json: same upper bound, and a
 # lower bound of the module at least that of the daemon (null is written as 0). The bounds are
 # written twice on purpose (defense in depth); this check keeps the two copies in step.

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Entry points of the fuzz targets (`fuzz/`, built by `cargo fuzz` with `--cfg fuzzing`).
 //!
 //! Each one gives bytes from the fuzzer to a reader of outside data, as the daemon does, and checks

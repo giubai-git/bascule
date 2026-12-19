@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- Copyright and license of every file, following the REUSE specification: an SPDX header in the code, the license texts in `LICENSES/`, `REUSE.toml` for the other files; checked by `reuse lint` in CI.
 - `AI.md` and a section of the READMEs: the code, tests and documentation are written by an AI (Claude), under the direction and review of the maintainer.
 
 ### Changed

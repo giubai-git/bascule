@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Every named error of the daemon has its message in the language of the user.
 
 The daemon answers in English (iface.rs, ReprError). The application translates the errors of

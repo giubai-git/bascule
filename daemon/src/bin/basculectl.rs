@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! basculectl: support tool (§3.11).
 //!
 //! Exit codes: 0 success, 1 error, 2 permission denied, 3 nothing pending.

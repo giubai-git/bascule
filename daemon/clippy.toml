@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Tests: unwrap allowed (explicit test failure)
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true

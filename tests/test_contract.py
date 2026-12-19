@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """The application only uses what the daemon publishes (data/fr.giubai.Bascule1.xml)."""
 
 import xml.etree.ElementTree as ET

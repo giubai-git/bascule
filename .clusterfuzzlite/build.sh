@@ -1,4 +1,9 @@
 #!/bin/bash -eu
+
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Builds the fuzz targets of daemon/fuzz (sanitizer and flags set by ClusterFuzzLite) and their
 # seed corpora (daemon/fuzz/seeds/<target>/).
 cd "$SRC/bascule/daemon"

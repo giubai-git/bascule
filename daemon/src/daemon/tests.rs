@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Night restart, kiosk, grace period, wake-up, shared GID, logind schedule, sleep and shutdown
 //! (daemon and guard with a fake system).
 

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 name: Fuzzing
 
 # Coverage-guided fuzzing of the readers of outside data (daemon/fuzz, cargo fuzz, libFuzzer with

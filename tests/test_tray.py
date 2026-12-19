@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Status icon: computed state (pure) and StatusNotifierItem / dbusmenu publication on a private bus."""
 
 import os

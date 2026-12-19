@@ -54,6 +54,8 @@ The CI enforces them; a deliberate exception is written next to the code, with i
 
 Layout: `daemon/` (daemon and `basculectl`, Rust), `bascule/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus), `docs/` (specification, screenshots). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Bascule1`.
 
+
+Copyright and license of each file (REUSE specification, checked by `reuse lint` in CI): a new file of code starts with the header `SPDX-FileCopyrightText: 2026 Anthony Bailly` and `SPDX-License-Identifier: GPL-3.0-or-later` in a comment (`reuse annotate --copyright "Anthony Bailly" --license GPL-3.0-or-later <file>`); files that cannot carry a comment (images, JSON, data, translations, documentation) are covered by `REUSE.toml`.
 ## Translations
 
 - Application: gettext catalogs in `po/` (domain `bascule`), compiled at build time into `share/locale`. English is used when no translation matches.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Updates window and scheduling dialog (GTK 4, libadwaita >= 1.5)."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Structured journal events (§3.14) and systemd notification (`sd_notify`).
 //!
 //! The catalog (`data/bascule.catalog`, embedded at compile time) is the single source of

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Night restart of a free computer and desktop wake-up (§3.7).
 
 use super::{Daemon, PASS_INTERVAL, PRECHECK_BEFORE, random_below};

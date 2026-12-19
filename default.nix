@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Entry point without flakes (npins, niv, fetchTarball): no flake evaluation and no
 # download at evaluation time.
 #

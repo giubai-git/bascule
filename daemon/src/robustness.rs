@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Robustness of every reader of outside data, by generated inputs (proptest).
 //!
 //! Each reader gets arbitrary bytes, arbitrary JSON and JSON built from the keys it knows, and

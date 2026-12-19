@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Restart time computation: tables, properties, night, grace period.
 #![allow(clippy::unwrap_used)] // test helpers: a failure must stop the test
 

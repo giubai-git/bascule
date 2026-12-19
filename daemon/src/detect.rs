@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Target detection (default boot loader entry) and bounded reading of images (§3.2, §3.10).
 //!
 //! `bootctl` is started by the loop (asynchronous subprocess); this module only does

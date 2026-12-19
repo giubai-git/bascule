@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Fuzz target: see `bascule::fuzzing::boot_image`.
 #![no_main]
 

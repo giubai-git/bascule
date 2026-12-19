@@ -1,4 +1,9 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Before a push, about two minutes: the checks of the CI that need no virtual machine
 # (Clippy, Rust tests, documentation, mypy, application tests). Skipped with --no-verify.
 set -eu

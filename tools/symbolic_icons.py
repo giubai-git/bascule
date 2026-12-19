@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Writes the state icons of data/ in the symbolic icon format of GTK.
 
 GTK 4.20 and later read symbolic icons with a parser of their own: <path>, <circle> and <rect>

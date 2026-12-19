@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! D-Bus actions: rate limit, polkit, schedule, cancel, extension and restart asked by the support.
 
 use std::time::Instant;

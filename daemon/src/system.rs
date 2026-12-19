@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! System access: logind, polkit, systemd, hostnamed, timedated, clocks, `bootctl`.
 //!
 //! Every outgoing D-Bus call has a 5 s timeout; `bootctl` runs without a shell, with a
