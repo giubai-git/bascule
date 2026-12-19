@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Added
+
+- `AI.md` and a section of the READMEs: the code, tests and documentation are written by an AI (Claude), under the direction and review of the maintainer.
+
 ### Changed
 
 - **Breaking**: the project is renamed from Reprise to Bascule. Everything follows: the repository (`giubai-git/bascule`), the executables `basculed` and `basculectl`, the NixOS module `services.bascule` and its user and group, `/etc/bascule`, the state directory `/var/lib/bascule` (the state of the former daemon is not taken over: pending updates are counted again from the first start), the application `fr.giubai.Bascule`, the D-Bus name `fr.giubai.Bascule1`, the polkit actions `fr.giubai.bascule.*`, the Python package, the translation domain and the `BASCULE_*` environment variables. Earlier entries of this file use the new name.

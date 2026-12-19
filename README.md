@@ -155,6 +155,10 @@ Bascule keeps no personal data outside the computer and sends nothing over the n
 
 The application uses standard GTK 4 and libadwaita widgets: everything works with the keyboard, the screen reader (Orca) gets a name for every field, information never relies on color alone, and the high contrast and large text settings apply. Reference: EN 301 549, chapter 11 (software). See the specification, §4.2.
 
+## How this project is made
+
+All the code, tests and documentation of Bascule were written by an AI, Claude (Anthropic), from the specifications and decisions of Anthony Bailly, who reviews every change, tests it on real machines, and signs and merges every commit. The tests, fuzzing, mutation testing and CI audits exist partly for that reason. Details: [`AI.md`](AI.md).
+
 ## Contributing
 
 Building, tests, translations, screenshots and the release process: [`CONTRIBUTING.md`](CONTRIBUTING.md). Changes between versions: [`CHANGELOG.md`](CHANGELOG.md).
