@@ -120,9 +120,11 @@ jobs:
 
   # The title of the pull request becomes the summary of its squash commit: same rule as the
   # commit-msg hook (72 characters at most, no final period). Not a required check.
+  # Skipped for Dependabot, whose titles carry the digests and the directory: shorten the
+  # summary of the squash commit at merge time.
   title:
     name: Pull request title
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
