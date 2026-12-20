@@ -6,7 +6,7 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: bascule 0.4.0\n"
+"Project-Id-Version: bascule 0.5.0\n"
 "Report-Msgid-Bugs-To: https://github.com/giubai-git/bascule/issues\n"
 "POT-Creation-Date: 2026-12-19 12:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"

@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-20
+
 ### Added
 
 - Legal notices required by the GPL v3 for interactive interfaces: a main menu with "About Updates" in the window (version, copyright, license, links), and `basculectl --version` (`-V`: version only).
@@ -139,7 +141,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 First version: `basculed` daemon, Updates application, `basculectl` tool, NixOS module `services.bascule` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
 
-[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/giubai-git/bascule/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/giubai-git/bascule/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/giubai-git/bascule/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/giubai-git/bascule/compare/v0.2.0...v0.2.1
