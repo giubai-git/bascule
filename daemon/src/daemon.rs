@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! basculed daemon: passes, reconciliation with logind, D-Bus actions, sleep and shutdown.
 //!
 //! This file holds the state of the daemon, its clocks, the start and the passes; the

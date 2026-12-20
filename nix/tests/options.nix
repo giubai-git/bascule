@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Documentation of the module options, as nixpkgs expects it: every option has a description,
 # and every example is a value its option accepts (checked by the option type).
 #

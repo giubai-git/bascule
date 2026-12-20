@@ -4,8 +4,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Added
+
+- Legal notices required by the GPL v3 for interactive interfaces: a main menu with "About Updates" in the window (version, copyright, license, links), and `basculectl --version` (`-V`: version only).
+- Copyright and license of every file, following the REUSE specification: an SPDX header in the code, the license texts in `LICENSES/`, `REUSE.toml` for the other files; checked by `reuse lint` in CI.
+- `AI.md` and a section of the READMEs: the code, tests and documentation are written by an AI (Claude), under the direction and review of the maintainer.
+
 ### Changed
 
+- The license is the GNU GPL, version 3 or any later version (`GPL-3.0-or-later`), as in the `LICENSE` file since 0.2.0: the Cargo and Python metadata, the Nix packages, the AppStream file and the READMEs no longer say MIT. The crates of the project are no longer listed in `THIRD-PARTY-LICENSES`.
 - **Breaking**: the project is renamed from Reprise to Bascule. Everything follows: the repository (`giubai-git/bascule`), the executables `basculed` and `basculectl`, the NixOS module `services.bascule` and its user and group, `/etc/bascule`, the state directory `/var/lib/bascule` (the state of the former daemon is not taken over: pending updates are counted again from the first start), the application `fr.giubai.Bascule`, the D-Bus name `fr.giubai.Bascule1`, the polkit actions `fr.giubai.bascule.*`, the Python package, the translation domain and the `BASCULE_*` environment variables. Earlier entries of this file use the new name.
 - **Breaking**: `support.group` (one group or `null`) becomes `support.groups`, a list (empty by default): the members of any listed group may use `basculectl extend` and `reboot-soon`. Replace `support.group = "x";` with `support.groups = [ "x" ];`.
 

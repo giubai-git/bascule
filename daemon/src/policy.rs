@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Computation of the restart time (pure, no side effect; specification §3.2).
 //!
 //! Every time is a [`RefTime`] (reference time of the daemon); durations are seconds (`i64`).

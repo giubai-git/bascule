@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Translations (gettext domain "bascule"): English source strings, French in po/fr.po.
 
 The language follows the session locale (LANGUAGE, LC_ALL, LC_MESSAGES, LANG). Catalogs are

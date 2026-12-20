@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 name: Proofs
 
 # How well the tests check the daemon: coverage of the code by the tests, and mutation testing of

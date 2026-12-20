@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! D-Bus interface `fr.giubai.Bascule1` (§3.3).
 //!
 //! The published object holds no logic: properties read the view published by the loop,

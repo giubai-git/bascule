@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 {
   lib,
   rustPlatform,
@@ -52,7 +56,7 @@ rustPlatform.buildRustPackage {
     description = "Restart-after-update daemon for NixOS";
     homepage = "https://github.com/giubai-git/bascule";
     changelog = "https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md";
-    license = lib.licenses.mit;
+    license = lib.licenses.gpl3Plus;
     mainProgram = "basculectl";
     platforms = lib.platforms.linux;
     maintainers = [ (import ./maintainers.nix).giubai-git ];

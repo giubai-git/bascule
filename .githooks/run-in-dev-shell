@@ -1,4 +1,9 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Shared by the hooks: runs the hook again inside `nix develop` (tools at the versions of the
 # CI) when it was started outside, if Nix is there. Sourced, not executed.
 if [ -z "${IN_NIX_SHELL:-}" ] && command -v nix >/dev/null 2>&1; then

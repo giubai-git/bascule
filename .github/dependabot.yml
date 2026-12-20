@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Grouped updates, once a month: Rust dependencies (Cargo.lock) and GitHub Actions. Cooldown:
 # a new release is proposed after 7 days (time for a compromised release to be withdrawn).
 # A Cargo.lock update must regenerate THIRD-PARTY-LICENSES (see the pull request template).

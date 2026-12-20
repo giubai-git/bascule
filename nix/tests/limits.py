@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Compares the bounds of the module (option types) with those of the daemon (settings.rs)."""
 
 import json

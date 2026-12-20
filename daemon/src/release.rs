@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Release file (`etc/bascule/release.json` of each generation): reading, cleaning,
 //! synthesis (§3.12).
 //!

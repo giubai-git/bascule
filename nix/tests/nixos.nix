@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # NixOS test of the bascule module on an ordinary NixOS machine (KVM required).
 # Run by the continuous integration (GitHub Actions, KVM).
 #

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Displayed texts: dates, durations and interface messages (translated, see i18n).
 
 Every text shown to the user is built here. Functions are evaluated at call time, so the

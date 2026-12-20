@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Integration test of the daemon (Rust binary) on a private session bus (fake logind and polkit).
 
 Independent of the daemon language: only the D-Bus contract and the state files are checked.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Updates window and scheduling dialog (GTK 4, libadwaita >= 1.5)."""
 
 from __future__ import annotations
@@ -10,7 +14,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, Gtk  # noqa: E402
 
 from ..common import notes as whats_new  # noqa: E402
 from ..common import text  # noqa: E402
@@ -41,7 +45,13 @@ class MainWindow(Adw.ApplicationWindow):
         self.set_content(self.toasts)
 
         toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(Adw.HeaderBar())
+        header = Adw.HeaderBar()
+        menu = Gio.Menu()
+        menu.append(_("About Updates"), "app.about")
+        header.pack_end(
+            Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, primary=True, tooltip_text=_("Main Menu"))
+        )
+        toolbar.add_top_bar(header)
         scroll = Gtk.ScrolledWindow(vexpand=True)
         clamp = Adw.Clamp(maximum_size=560)
         self.box = Gtk.Box(

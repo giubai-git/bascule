@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """A single version: the one of daemon/Cargo.toml, reused by pyproject.toml and the Nix packages."""
 
 import tomllib

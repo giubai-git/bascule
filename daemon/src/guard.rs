@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Sleep and shutdown, handled outside the loop (§3.5).
 //!
 //! logind waits for delay inhibitors 5 s at most (`InhibitDelayMaxSec`). The loop may be busy

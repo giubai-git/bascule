@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 [package]
 name = "bascule"
 version = "0.4.0"
@@ -5,7 +9,8 @@ rust-version = "1.89"
 description = "Restart-after-update daemon for NixOS (basculed) and its support tool (basculectl)"
 authors = ["Anthony Bailly"]
 repository = "https://github.com/giubai-git/bascule"
-license = "MIT"
+license = "GPL-3.0-or-later"
+publish = false
 edition = "2024"
 
 [dependencies]

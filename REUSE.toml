@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Licenses of the files that cannot carry a header of their own (REUSE specification 3.3).
+# The files with a header (code, Nix, workflows) declare their license themselves. When several
+# annotations match a file, the last one applies.
+version = 1
+
+[[annotations]]
+path = [
+  "**/*.md",
+  "**/*.json",
+  "**/*.lock",
+  "**/*.png",
+  "**/*.svg",
+  "**/*.b64",
+  "**/*.txt",
+  "**/.gitignore",
+  ".editorconfig",
+  ".github/CODEOWNERS",
+  "THIRD-PARTY-LICENSES",
+  "daemon/about.hbs",
+  "data/**",
+  "po/**",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Anthony Bailly"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# AppStream metadata: CC0-1.0, as its <metadata_license> says
+[[annotations]]
+path = "data/fr.giubai.Bascule.metainfo.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Anthony Bailly"
+SPDX-License-Identifier = "CC0-1.0"

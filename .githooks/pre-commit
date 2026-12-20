@@ -1,4 +1,9 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Before each commit, a few seconds: format and lints of the staged files only.
 # Enabled by `git config core.hooksPath .githooks`; skipped once with `git commit --no-verify`.
 set -eu

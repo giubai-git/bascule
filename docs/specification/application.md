@@ -43,6 +43,7 @@ GNOME Shell does not check the identifier announced by an application installed 
 - "Restart now": `org.gnome.SessionManager.Reboot` (GNOME end-of-session dialog).
 - Notes shown as passed on by the daemon (cleaned by Nix and the daemon), **as plain text** (rows without markup): title, description under it, a "Learn more" button (icon, accessible name "Learn more: <title>") when the note has a link. Notes without a category first, then one group per category (New features, Improvements, Fixes, Security, Removed); the "Learn more" of the version stays next to the "What's new" heading. The history shows the notes of each version the same way, without groups.
 - "Schedule…" hidden when `ScheduleWindow = (0, 0)` (less than `warning-delay` before the deadline).
+- **Main menu** (header bar): "About Updates", an `Adw.AboutDialog` with the version, the copyright, the license (GNU GPL v3 or later, with its text and the absence of warranty) and the links to the repository and its issues: the "Appropriate Legal Notices" of the GPL v3 (§0 and §5 d). `basculectl --version` shows the same notices.
 
 ### 4.3 Notifications (`Gio.Notification`, GNOME Shell `org.gtk.Notifications` interface)
 

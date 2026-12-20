@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 {
   description = "Bascule: restart after an update for NixOS (system daemon and GNOME application)";
 
@@ -33,6 +37,7 @@
             pkgs.rustfmt
             pkgs.cargo-deny
             pkgs.cargo-about
+            pkgs.reuse
             pkgs.cargo-llvm-cov
             pkgs.cargo-mutants
             pkgs.actionlint

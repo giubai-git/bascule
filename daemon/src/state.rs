@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Persistent state and history of the daemon (§3.2, §3.6).
 //!
 //! - `/var/lib/bascule/state.json`: sections `targets` (persistent) and `boot` (emptied when

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Bootability check (§3.10) and check of the daemon GID (§3.1).
 
 use std::path::Path;

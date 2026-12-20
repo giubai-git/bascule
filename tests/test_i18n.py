@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Translations: every displayed string has a French translation, with the same placeholders."""
 
 from __future__ import annotations

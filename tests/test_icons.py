@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Symbolic icons in the format GTK 4.20 and later read for icons of a theme."""
 
 from __future__ import annotations

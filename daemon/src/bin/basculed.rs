@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! basculed: daemon loop (single thread).
 //!
 //! A pass every 5 min (and at useful instants); D-Bus requests are handled by the same loop;

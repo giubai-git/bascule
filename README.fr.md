@@ -157,10 +157,14 @@ Bascule ne conserve aucune donnée personnelle hors du poste et n'envoie rien su
 
 L'application utilise les composants standard de GTK 4 et libadwaita : tout fonctionne au clavier, le lecteur d'écran (Orca) reçoit un nom pour chaque champ, aucune information ne repose sur la seule couleur, et les réglages de contraste élevé et de grands textes s'appliquent. Référence : EN 301 549, chapitre 11 (logiciels). Voir la spécification, §4.2.
 
+## Comment ce projet est réalisé
+
+Tout le code, les tests et la documentation de Bascule ont été écrits par une IA, Claude (Anthropic), à partir des spécifications et des décisions d'Anthony Bailly, qui relit chaque changement, le teste sur de vrais postes, puis signe et fusionne chaque commit. Les tests, le fuzzing, les tests de mutation et les audits de la CI existent en partie pour cette raison. Détails : [`AI.md`](AI.md) (en anglais).
+
 ## Contribuer
 
 Construction, tests, traductions, captures d'écran et publication des versions : [`CONTRIBUTING.md`](CONTRIBUTING.md) (en anglais). Changements entre versions : [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Licence
 
-MIT, © 2026 Anthony Bailly. Voir [`LICENSE`](LICENSE). Les licences des caisses Rust intégrées aux binaires sont dans [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installé avec le paquet dans `share/doc/bascule`.
+GNU GPL version 3 ou toute version ultérieure (`GPL-3.0-or-later`), © 2026 Anthony Bailly. Voir [`LICENSE`](LICENSE). Les licences des caisses Rust intégrées aux binaires sont dans [`THIRD-PARTY-LICENSES`](THIRD-PARTY-LICENSES), installé avec le paquet dans `share/doc/bascule`.

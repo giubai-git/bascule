@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Status icon: StatusNotifierItem and dbusmenu menu on the session bus (§4.6).
 
 Shown by the GNOME Shell AppIndicator extension. Without a watcher

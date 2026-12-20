@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # cargo deny check (continuous integration): known vulnerabilities (RustSec), licenses, duplicates, sources.
 
 [graph]
@@ -9,9 +13,11 @@ all-features = false
 ignore = []
 
 [licenses]
-# Compatible with the MIT license of the project
+# Licenses of the dependencies, all compatible with the GPL-3.0-or-later license of the project
+# (the crates of the project are not published: private.ignore)
 allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "Unlicense", "Unicode-3.0"]
 confidence-threshold = 0.9
+private = { ignore = true }
 
 [bans]
 multiple-versions = "warn"

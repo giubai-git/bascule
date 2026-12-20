@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Anthony Bailly
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The two clocks of the daemon, as distinct types (§3.2): a time of one clock cannot be used as
 //! a time of the other, or as a duration.
 //!

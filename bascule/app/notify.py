@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Notification decisions (pure, testable without GTK; specification §4.3).
 
 The application calls `plan()` on every daemon state change and on every timer; the
