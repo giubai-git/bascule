@@ -43,6 +43,13 @@
   <content_rating type="oars-1.1"/>
   <launchable type="desktop-id">fr.giubai.Bascule.desktop</launchable>
   <releases>
+    <release version="0.6.2" date="2026-12-21">
+      <description>
+        <p>Release notes are declared as a version log.</p>
+        <p xml:lang="fr">Les notes de version sont déclarées comme un journal des versions.</p>
+      </description>
+      <url type="details">https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md</url>
+    </release>
     <release version="0.6.1" date="2026-12-21">
       <description>
         <p>Change state icons to correspond to the urgency.</p>

@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-21
+
 ### Changed
 
 - **Breaking**: release notes are declared as a version log, newest first: `release.versions = [ { version; notes; detailsUrl; maxDeferral; } … ]` replaces `release.version`, `release.notes`, `release.detailsUrl` and `release.maxDeferral`. To announce what's new, add a version at the top of the list; the whole log can stay in the configuration, and the 10 most recent versions are written in each generation (`etc/bascule/release.json`, new format). A generation announces its versions that the booted system does not have: the versions of a generation never booted are announced with the next one, and a technical generation announces nothing.
@@ -177,7 +179,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 First version: `basculed` daemon, Updates application, `basculectl` tool, NixOS module `services.bascule` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
 
-[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/giubai-git/bascule/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/giubai-git/bascule/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/giubai-git/bascule/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/giubai-git/bascule/compare/v0.5.0...v0.5.1
