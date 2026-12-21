@@ -20,6 +20,21 @@ const EXIT_ERROR: u8 = 1;
 const EXIT_DENIED: u8 = 2;
 const EXIT_NOTHING: u8 = 3;
 
+/// `println!` that ends quietly when standard output is closed (`basculectl config | grep -q …`,
+/// `| head`): `println!` would panic there, and `panic = "abort"` would dump core.
+macro_rules! out {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        if let Err(e) = writeln!(std::io::stdout(), $($arg)*) {
+            if e.kind() != std::io::ErrorKind::BrokenPipe {
+                eprintln!("{}: {e}", tr("Error", "Erreur"));
+                std::process::exit(EXIT_ERROR.into());
+            }
+            std::process::exit(EXIT_OK.into());
+        }
+    }};
+}
+
 /// French output when the message locale is French (first set of `LC_ALL`, `LC_MESSAGES`, LANG;
 /// LANGUAGE, a list of preferred languages, comes first when set).
 fn french() -> bool {
@@ -200,11 +215,11 @@ async fn status(json_out: bool) -> zbus::Result<u8> {
     let data = properties().await?;
     let at = |k: &str| local(data[k].as_u64().unwrap_or(0));
     if json_out {
-        println!("{}", serde_json::to_string_pretty(&data).unwrap_or_default());
+        out!("{}", serde_json::to_string_pretty(&data).unwrap_or_default());
     } else {
         let rel = &data["Release"];
         let pending = data["Pending"].as_bool().unwrap_or(false);
-        let line = |en: &'static str, fr: &'static str, value: &str| println!("{:<18}: {value}", tr(en, fr));
+        let line = |en: &'static str, fr: &'static str, value: &str| out!("{:<18}: {value}", tr(en, fr));
         let phase = data["Phase"].as_str().unwrap_or("");
         line(
             "Pending",
@@ -236,12 +251,12 @@ async fn status(json_out: bool) -> zbus::Result<u8> {
 async fn history(json_out: bool) -> zbus::Result<u8> {
     let entries: Vec<Value> = proxy().await?.get_history().await?.iter().map(plain_dict).collect();
     if json_out {
-        println!("{}", serde_json::to_string_pretty(&entries).unwrap_or_default());
+        out!("{}", serde_json::to_string_pretty(&entries).unwrap_or_default());
         return Ok(EXIT_OK);
     }
     for e in &entries {
         let id = e["id"].as_str().unwrap_or("");
-        println!(
+        out!(
             "{}  {:<14} {:<12} {}",
             local(e["time"].as_u64().unwrap_or(0)),
             e["version"].as_str().filter(|v| !v.is_empty()).unwrap_or("—"),
@@ -249,9 +264,9 @@ async fn history(json_out: bool) -> zbus::Result<u8> {
             id.rsplit('/').next().unwrap_or(id)
         );
         for note in e["items"].as_array().into_iter().flatten() {
-            println!("    • {}", note["title"].as_str().unwrap_or(""));
+            out!("    • {}", note["title"].as_str().unwrap_or(""));
             if let Some(d) = note["description"].as_str().filter(|d| !d.is_empty()) {
-                println!("      {d}");
+                out!("      {d}");
             }
         }
     }
@@ -263,16 +278,16 @@ fn config(json_out: bool) -> u8 {
     let (s, problems) = settings::parse(state::read_bytes(&path, state::MAX_FILE_BYTES).as_deref());
     let data = json!({ "settings": settings::as_json(&s), "invalid": problems });
     if json_out {
-        println!("{}", serde_json::to_string_pretty(&data).unwrap_or_default());
+        out!("{}", serde_json::to_string_pretty(&data).unwrap_or_default());
     } else {
         for (section, values) in data["settings"].as_object().into_iter().flatten() {
-            println!("[{section}]");
+            out!("[{section}]");
             for (key, value) in values.as_object().into_iter().flatten() {
-                println!("  {key} = {value}");
+                out!("  {key} = {value}");
             }
         }
         if !problems.is_empty() {
-            println!(
+            out!(
                 "{}: {}",
                 tr("Faulty keys (defaults used)", "Clés fautives (valeurs par défaut)"),
                 problems.join(", ")

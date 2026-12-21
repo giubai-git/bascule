@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Fixed
+
+- `basculectl` no longer crashes with a core dump when its output is closed early (`basculectl config --json | grep -q …`, `| head`): it now ends quietly with exit code 0.
+
 ## [0.6.1] — 2026-12-21
 
 ### Changed

@@ -61,6 +61,9 @@ pkgs.testers.runNixOSTest {
 
     machine.wait_for_unit("basculed.service")
 
+    # Commands run under pipefail: `grep -q` would quit at the first match and the writer could
+    # then fail on a closed pipe (SIGPIPE, EPIPE), so grep reads everything and its output is dropped.
+
     with subtest("D-Bus interface published"):
         machine.succeed("busctl get-property fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 Phase")
         machine.succeed("busctl call fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 GetHistory")
@@ -72,12 +75,12 @@ pkgs.testers.runNixOSTest {
         machine.fail("su - agent -c 'busctl call fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 Schedule t 4102444800'")
 
     with subtest("Active hours: default 8-18, changed only from the active local session"):
-        machine.succeed("busctl get-property fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 ActiveHours | grep -qx '(yy) 8 18'")
+        machine.succeed("busctl get-property fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 ActiveHours | grep -x '(yy) 8 18' >/dev/null")
         machine.succeed("pkaction --action-id fr.giubai.bascule.active-hours")
         # Allowed by the D-Bus policy, refused by polkit (agent has no active local session)
         out = machine.fail("su - agent -c 'busctl call fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 SetActiveHours yy 7 17 2>&1'")
         assert "active local session" in out, out
-        machine.succeed("basculectl config --json | grep -q '\"active-hours-user\": true'")
+        machine.succeed("basculectl config --json | grep '\"active-hours-user\": true' >/dev/null")
 
     with subtest("Support refused without group"):
         machine.fail("basculectl reboot-soon --reason INC-123456")
@@ -98,14 +101,14 @@ pkgs.testers.runNixOSTest {
         assert score <= 1.0, f"systemd-analyze exposure {score} > 1.0"
 
     with subtest("Settings"):
-        machine.succeed("basculectl config --json | grep -q '\"enforce\": false'")
+        machine.succeed("basculectl config --json | grep '\"enforce\": false' >/dev/null")
         machine.succeed("test -f /etc/bascule/config.json && test -f /etc/bascule/release.json")
 
     with subtest("Journal catalogs"):
         machine.wait_for_unit("bascule-catalog.service")
-        machine.succeed("journalctl --list-catalog | grep -q 'Bascule: Settings loaded'")
+        machine.succeed("journalctl --list-catalog | grep 'Bascule: Settings loaded' >/dev/null")
         machine.succeed("grep -q '^-- 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 fr$' /usr/local/lib/systemd/catalog/bascule.fr.catalog")
-        machine.succeed("journalctl --dump-catalog 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 | grep -q 'Bascule: Settings loaded'")
+        machine.succeed("journalctl --dump-catalog 4f6c1a2e8b3d4c51a9e07d2f6b1c8a30 | grep 'Bascule: Settings loaded' >/dev/null")
 
     with subtest("D-Bus contract (python-dbusmock, basculed binary)"):
         # pytest output shown in the CI log, also on failure
