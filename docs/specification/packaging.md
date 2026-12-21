@@ -42,7 +42,7 @@ services.bascule = {
   ui.enable = true;           # application (default with GNOME)
   reboot = { … };             # policy (§6.1)
   support.groups = [ "…" ];
-  release = { version = "…"; notes = [ … ]; detailsUrl = "…"; learnMore = true; allowedUrlPrefixes = [ … ]; };
+  release = { versions = [ { version = "…"; notes = [ … ]; detailsUrl = "…"; } ]; learnMore = true; allowedUrlPrefixes = [ … ]; };
 };
 ```
 
@@ -132,7 +132,7 @@ options services.bascule.*  ──►  /etc/bascule/config.json { daemon, ui }
 | Night restart: margin before active hours | 15 min | technical detail |
 | "Long" sleep opening the grace period | 24 h | the duration of the grace remains adjustable (`absence-grace`) |
 | Periodic check | 5 min | only detection of new generations |
-| What's new: number and length | 10 notes; title 300 bytes, description 1,000 bytes | format of `release.json`, also enforced by the type of the Nix option |
+| What's new: number and length | 10 versions written in `release.json` (256 KiB at most); 10 notes per version; title 300 bytes, description 1,000 bytes | format of `release.json`, also enforced by the type of the Nix option; the configuration may keep a longer log |
 | History size | 20 entries | |
 | Switch to frequent reminders | 24 h before `RebootAt` | |
 | Reminders before the last 24 h | every 4 h | |
