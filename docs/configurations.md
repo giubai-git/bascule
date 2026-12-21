@@ -76,24 +76,31 @@ The idle session of the kiosk account does not block the night restart; the open
 
 ## Security update
 
-Announce what's new and shorten the deadline for this version only. Change `version` with each release: the notes are shown once per version.
+Announce what's new and shorten the deadline. Each release adds a version at the top of `versions`; earlier versions can stay in the list: only those the computer has not booted yet are announced.
 
 ```nix
 {
   services.bascule = {
     enable = true;
     release = {
-      version = "2026.12.2";
-      maxDeferral = "1d";
       allowedUrlPrefixes = [ "https://intranet.example.org/updates/" ];
-      detailsUrl = "https://intranet.example.org/updates/2026.12.2/";
-      notes = [
+      versions = [
         {
-          title = "Browser security fix";
-          description = "Fixes a flaw that a web page could use. Restart today.";
-          category = "security";
+          version = "2026.12.2";
+          maxDeferral = "1d";
+          detailsUrl = "https://intranet.example.org/updates/2026.12.2/";
+          notes = [
+            {
+              title = "Browser security fix";
+              description = "Fixes a flaw that a web page could use. Restart today.";
+              category = "security";
+            }
+          ];
         }
-        "New wallpaper."
+        {
+          version = "2026.12.1";
+          notes = [ "New wallpaper." ];
+        }
       ];
     };
   };

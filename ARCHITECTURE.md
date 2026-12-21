@@ -44,7 +44,7 @@ One library crate and two binaries. Everything the binaries do not use is privat
 | `src/state.rs` | `state.json` and `history.json`: formats, atomic and durable writes, rules on pending targets. |
 | `src/detect.rs`, `src/checks.rs` | What the default boot entry boots, and whether it can boot (systemd-boot, lanzaboote, pcrlock). |
 | `src/iface.rs` | The published D-Bus interface: a view of the state, and requests passed to the loop. |
-| `src/settings.rs`, `src/release.rs`, `src/journal.rs`, `src/time.rs` | Configuration, release notes, journal events, the two time types. |
+| `src/settings.rs`, `src/release.rs`, `src/journal.rs`, `src/time.rs` | Configuration, version log of the release notes (what a target announces, notes of the history), journal events, the two time types. |
 | `src/bin/basculectl.rs` | Support tool: reads the state, asks for an extension or a restart (§3.11). |
 
 ### A pass

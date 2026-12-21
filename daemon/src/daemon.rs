@@ -25,9 +25,9 @@ use crate::guard::{self, Shared};
 use crate::iface::View;
 use crate::journal::Event;
 use crate::policy::{self, AnchorChange, Inputs, Outcome, PendingTarget, Phase};
-use crate::release::{self, PendingRelease, Release};
+use crate::release::{self, Release};
 use crate::settings::{self, Settings};
-use crate::state::{self as st, History, State};
+use crate::state::{self as st, History, HistoryView, State};
 use crate::system::{self, CommandError, SysApi};
 use crate::time::{RealTime, RefTime};
 
@@ -105,11 +105,11 @@ pub struct Daemon<S: SysApi> {
     pub(crate) booted_link: String,
     /// Booted generation (path in the store); empty if unknown.
     pub(crate) booted: String,
-    /// Release file of the booted generation.
+    /// Version log of the booted generation.
     pub(crate) booted_release: Release,
     /// Default boot entry found by the last pass.
     pub(crate) target: Option<BootTarget>,
-    /// Release file of the target.
+    /// Version log of the target.
     pub(crate) target_release: Release,
     /// Last bootability check.
     pub(crate) check: BootCheck,
@@ -354,7 +354,8 @@ impl<S: SysApi> Daemon<S> {
         }
         self.target_release = self.read_release(&system);
         let boot_id = self.state.boot.boot_id.clone();
-        st::note_target(&mut self.state, &system, now, &boot_id, &self.target_release.pending(), self.first_seen_floor);
+        let max_deferral = self.target_release.max_deferral(&self.booted_release);
+        st::note_target(&mut self.state, &system, now, &boot_id, max_deferral, self.first_seen_floor);
         if st::clamp_future(&mut self.state, now) {
             journal!(Event::ClockJump, reason = "future detection date brought back to now");
         }
@@ -364,7 +365,7 @@ impl<S: SysApi> Daemon<S> {
         let b = &mut self.state.boot;
         if b.pending_logged != system {
             b.pending_logged.clone_from(&system);
-            journal!(Event::Pending, target = system, version = self.target_release.version);
+            journal!(Event::Pending, target = system, version = self.target_release.version());
         }
         // Older generation booted: a target detected during a previous boot is still pending
         // (it would have been removed if the computer had booted it).
@@ -492,7 +493,6 @@ impl<S: SysApi> Daemon<S> {
     }
 
     fn publish(&mut self, r: &Outcome, reboot_at: RefTime) {
-        let pending_rel: Vec<PendingRelease> = self.state.targets.iter().map(st::Target::release).collect();
         let boot_check = if !r.pending {
             CheckState::Unknown
         } else if !self.state.suspended_target.is_empty() && r.phase == Phase::Suspended {
@@ -513,9 +513,10 @@ impl<S: SysApi> Daemon<S> {
             deadline: real(r.deadline),
             scheduled: real(r.scheduled),
             schedule_window: window,
-            release: r
-                .pending
-                .then(|| release::synthesis(&pending_rel, &self.target_release, &self.booted_release.version)),
+            release: r.pending.then(|| {
+                let security = self.state.targets.iter().any(|t| t.max_deferral > 0);
+                release::synthesis(&self.target_release, &self.booted_release, security)
+            }),
             enforced: self.enforced(),
             boot_check,
             extended_until: real(self.state.boot.extended_until),
@@ -524,6 +525,12 @@ impl<S: SysApi> Daemon<S> {
     }
 
     // ------------------------------------------------------------ files
+
+    /// History published on D-Bus: entries with their notes, read from the booted log (§3.6).
+    #[must_use]
+    pub fn history_view(&self) -> Vec<HistoryView> {
+        self.history.view(&self.booted_release)
+    }
 
     /// Writes only if the content changed (history: always when asked).
     pub(crate) fn save(&mut self, force_history: bool) {

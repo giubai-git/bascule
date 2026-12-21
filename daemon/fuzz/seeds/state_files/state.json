@@ -39,11 +39,7 @@
       "first_seen": 1797000000,
       "id": "g42",
       "max_deferral": 86400,
-      "notes": [
-        "Firefox 140"
-      ],
-      "seq": 0,
-      "version": "2026.12"
+      "seq": 0
     }
   ]
 }

@@ -90,6 +90,46 @@ let
       };
     }
   );
+  # One version of the log (same limits as the daemon, release.rs)
+  versionType = types.submodule {
+    options = {
+      version = mkOption {
+        type = types.strMatching "^[A-Za-z0-9.-]{1,32}$";
+        example = "2026.12.21";
+        description = "Version shown to the users after the product name, as in \"NixOS 2026.12.21\": letters, digits, `.` and `-`, 32 characters at most, different from the other versions of the log.";
+      };
+      notes = mkOption {
+        type = types.addCheck (types.listOf noteType) (l: builtins.length l <= 10);
+        default = [ ];
+        example = [
+          "Firefox 140"
+          {
+            title = "New printer drivers";
+            description = "The printers of the second floor work again.";
+            category = "fix";
+            url = "https://intranet.example.org/updates/2026.12";
+          }
+        ];
+        description = "What's new in this version, 10 notes at most: each a plain string (title only), or an attribute set with `title`, `description`, `category` and `url`.";
+      };
+      detailsUrl = mkOption {
+        type = types.nullOr (types.strMatching "^https://[^[:space:]]{1,504}$");
+        default = null;
+        example = "https://intranet.example.org/updates/2026.12";
+        description = "\"Learn more\" link of the version. Must start with one of {option}`services.bascule.release.allowedUrlPrefixes`.";
+      };
+      maxDeferral = mkOption {
+        type = types.nullOr (duration 3600 (60 * 86400));
+        default = null;
+        example = "1d";
+        description = "Shorter delay before the forced restart for this version: set it on a security update. Replaces {option}`services.bascule.reboot.maxDeferral` when it is shorter, and stays in force if a version without it follows before the restart. `null`: the usual delay.";
+      };
+    };
+  };
+  # Versions written in the generation, at most (same limit as the daemon, release.rs)
+  maxVersions = 10;
+  versions = cfg.release.versions;
+  allNotes = lib.concatMap (v: v.notes) versions;
   # Texts and links of the notes, whatever their form
   noteTexts =
     n:
@@ -97,9 +137,8 @@ let
       [ n ]
     else
       [ n.title ] ++ lib.optional (n.description != null) n.description;
-  noteUrls = lib.concatMap (
-    n: lib.optional (!builtins.isString n && n.url != null) n.url
-  ) cfg.release.notes;
+  noteUrls = lib.concatMap (n: lib.optional (!builtins.isString n && n.url != null) n.url) allNotes;
+  detailsUrls = lib.filter (u: u != null) (map (v: v.detailsUrl) versions);
   name = types.strMatching "^[a-z_][a-z0-9_-]{0,31}$";
 
   # Effective boot loader and TPM measurement ("auto": derived from the configuration)
@@ -162,23 +201,25 @@ let
     };
   };
 
-  releaseJson = json.generate "release.json" (
-    lib.filterAttrs (_: v: v != null && v != [ ]) {
-      inherit (cfg.release)
-        version
-        maxDeferral
-        ;
-      # learnMore = false: no link at all in the generation (version and notes)
-      detailsUrl = if cfg.release.learnMore then cfg.release.detailsUrl else null;
-      notes = map (
-        n:
-        if builtins.isString n then
-          n
-        else
-          lib.filterAttrs (k: v: v != null && (cfg.release.learnMore || k != "url")) n
-      ) cfg.release.notes;
-    }
-  );
+  # Version log of the generation: the most recent versions, newest first
+  releaseJson = json.generate "release.json" {
+    format = 1;
+    versions = map (
+      v:
+      lib.filterAttrs (_: x: x != null && x != [ ]) {
+        inherit (v) version maxDeferral;
+        # learnMore = false: no link at all in the generation (versions and notes)
+        detailsUrl = if cfg.release.learnMore then v.detailsUrl else null;
+        notes = map (
+          n:
+          if builtins.isString n then
+            n
+          else
+            lib.filterAttrs (k: x: x != null && (cfg.release.learnMore || k != "url")) n
+        ) v.notes;
+      }
+    ) (lib.take maxVersions versions);
+  };
 
   # Journal catalogs of the package (English, French)
   catalogs = [
@@ -435,49 +476,38 @@ in
     };
 
     release = {
-      version = mkOption {
-        type = types.nullOr (types.strMatching "^[A-Za-z0-9.-]{1,32}$");
-        default = null;
-        example = "2026.12";
-        description = "Version of the system shown to the users. What's new is announced once per version: change it together with {option}`services.bascule.release.notes`. Required when notes are declared.";
-      };
-      notes = mkOption {
-        type = types.addCheck (types.listOf noteType) (l: builtins.length l <= 10);
+      versions = mkOption {
+        type = types.listOf versionType;
         default = [ ];
         example = [
-          "Firefox 140"
           {
-            title = "New printer drivers";
-            description = "The printers of the second floor work again.";
-            category = "fix";
-            url = "https://intranet.example.org/updates/2026.12";
+            version = "2026.12.21";
+            notes = [
+              {
+                title = "Browser security fix";
+                category = "security";
+              }
+            ];
+            maxDeferral = "1d";
+          }
+          {
+            version = "2026.12.12";
+            notes = [ "Firefox 140" ];
           }
         ];
-        description = "What's new in this version, 10 notes at most, announced after the restart: each a plain string (title only), or an attribute set with `title`, `description`, `category` and `url`.";
-      };
-      detailsUrl = mkOption {
-        type = types.nullOr (types.strMatching "^https://[^[:space:]]{1,504}$");
-        default = null;
-        example = "https://intranet.example.org/updates/2026.12";
-        description = "\"Learn more\" link of the version. Must start with one of {option}`services.bascule.release.allowedUrlPrefixes`.";
+        description = "Version log of the system, newest first. To announce what's new, add a version at the top of the list: a generation built without changing the list (fix, technical update) announces nothing. The whole log may stay in the configuration: only the ${toString maxVersions} most recent versions are written in the generation. Empty: no version, the application shows the build date.";
       };
       learnMore = mkOption {
         type = types.bool;
         default = true;
         example = false;
-        description = "Show the \"Learn more\" buttons. False: no link at all is written in the generation, whatever `detailsUrl` and the `url` of the notes say.";
-      };
-      maxDeferral = mkOption {
-        type = types.nullOr (duration 3600 (60 * 86400));
-        default = null;
-        example = "1d";
-        description = "Shorter delay before the forced restart for this version only: set it on a security update. Replaces {option}`services.bascule.reboot.maxDeferral` when it is shorter. `null`: the usual delay.";
+        description = "Show the \"Learn more\" buttons. False: no link at all is written in the generation, whatever the `detailsUrl` of the versions and the `url` of the notes say.";
       };
       allowedUrlPrefixes = mkOption {
         type = types.listOf (types.strMatching "^https://[^[:space:]]+/$");
         default = [ ];
         example = [ "https://intranet.example.org/updates/" ];
-        description = "Only links starting with one of these prefixes may be shown (`detailsUrl` and the `url` of the notes), each an `https://` address ending with `/`. Checked here and again by the daemon. Empty: no link is allowed.";
+        description = "Only links starting with one of these prefixes may be shown (`detailsUrl` of the versions and `url` of the notes), each an `https://` address ending with `/`. Checked here and again by the daemon. Empty: no link is allowed.";
       };
     };
   };
@@ -512,29 +542,30 @@ in
             message = "services.bascule.boot.tpmCheck = \"pcrlock\" requires lanzaboote.";
           }
           {
-            assertion = cfg.release.notes == [ ] || cfg.release.version != null;
-            message = "services.bascule.release.version is required as soon as notes are declared (what's new is announced only when the version changes).";
+            assertion = lib.allUnique (map (v: v.version) versions);
+            message = "services.bascule.release.versions: each version must appear once in the log.";
           }
           {
             # GNOME Shell makes links in notification bodies clickable (Util.findUrls):
             # a link in a note would bypass the allowed prefixes
             assertion = lib.all (t: builtins.match linkPattern t == null) (
-              lib.concatMap noteTexts cfg.release.notes
+              lib.concatMap noteTexts allNotes
             );
-            message = "services.bascule.release.notes: no link in the titles and descriptions (web address, www., domain/path); use the url of the note or release.detailsUrl.";
+            message = "services.bascule.release.versions: no link in the titles and descriptions of the notes (web address, www., domain/path); use the url of the note or the detailsUrl of the version.";
           }
           {
             assertion = !cfg.release.learnMore || lib.all hasPrefixIn noteUrls;
-            message = "services.bascule.release.notes: the url of a note must start with one of the prefixes of release.allowedUrlPrefixes.";
+            message = "services.bascule.release.versions: the url of a note must start with one of the prefixes of release.allowedUrlPrefixes.";
           }
           {
-            assertion =
-              !cfg.release.learnMore || cfg.release.detailsUrl == null || hasPrefixIn cfg.release.detailsUrl;
-            message = "services.bascule.release.detailsUrl must start with one of the prefixes of release.allowedUrlPrefixes.";
+            assertion = !cfg.release.learnMore || lib.all hasPrefixIn detailsUrls;
+            message = "services.bascule.release.versions: the detailsUrl of a version must start with one of the prefixes of release.allowedUrlPrefixes.";
           }
           {
-            assertion = cfg.release.maxDeferral == null || cfg.release.maxDeferral > cfg.reboot.warningDelay;
-            message = "services.bascule.release.maxDeferral must be greater than reboot.warningDelay.";
+            assertion = lib.all (
+              v: v.maxDeferral == null || v.maxDeferral > cfg.reboot.warningDelay
+            ) versions;
+            message = "services.bascule.release.versions: the maxDeferral of a version must be greater than reboot.warningDelay.";
           }
           {
             assertion = cfg.reboot.maxDeferral == null || cfg.reboot.warningDelay < cfg.reboot.maxDeferral;

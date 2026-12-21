@@ -14,19 +14,25 @@
 
 use std::io::Cursor;
 
-use crate::release::{self, CATEGORIES, MAX_DESCRIPTION_BYTES, MAX_NOTE_BYTES, MAX_NOTES, MAX_VERSION_LEN};
+use crate::release::{
+    self, CATEGORIES, MAX_DESCRIPTION_BYTES, MAX_NOTE_BYTES, MAX_NOTES, MAX_VERSION_LEN, MAX_VERSIONS,
+};
 use crate::{detect, settings, state};
 
 /// Allowed prefix of the links, as an administrator would set it.
 const PREFIX: &str = "https://intranet.example.org/";
 
-/// Release file of a generation (`share/bascule/release.json`).
+/// Release file of a generation (`etc/bascule/release.json`).
 pub fn release_file(data: &[u8]) {
     let r = release::parse(data, &[PREFIX.to_owned()]);
-    assert!(r.version.len() <= MAX_VERSION_LEN);
-    assert!(r.details_url.is_empty() || r.details_url.starts_with(PREFIX));
-    assert!(r.notes.len() <= MAX_NOTES);
-    for n in &r.notes {
+    assert!(r.versions.len() <= MAX_VERSIONS);
+    for (k, v) in r.versions.iter().enumerate() {
+        assert!(!v.version.is_empty() && v.version.len() <= MAX_VERSION_LEN);
+        assert_eq!(r.position(&v.version), Some(k)); // all different
+        assert!(v.details_url.is_empty() || v.details_url.starts_with(PREFIX));
+        assert!(v.notes.len() <= MAX_NOTES);
+    }
+    for n in r.versions.iter().flat_map(|v| &v.notes) {
         assert!(!n.title.is_empty() && n.title.len() <= MAX_NOTE_BYTES);
         assert!(n.description.len() <= MAX_DESCRIPTION_BYTES);
         assert_eq!(release::clean_text(&n.title), n.title);

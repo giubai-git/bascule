@@ -227,12 +227,14 @@ class MainWindow(Adw.ApplicationWindow):
             group.add(Adw.ActionRow(title=_("No update recorded")))
         for e in entries:
             date = text.date_time(int(e.get("time", 0)), tz)
-            row = Adw.ExpanderRow(
-                title=text.product_version(self.app.snapshot.product_name, str(e.get("version") or "—")),
-                subtitle=f"{date} · {text.history_reason(str(e.get('reason')))}",
-                use_markup=False,
-            )
-            for note in whats_new.items(e):
+            title = text.product_version(self.app.snapshot.product_name, str(e.get("version") or "—"))
+            subtitle = f"{date} · {text.history_reason(str(e.get('reason')))}"
+            notes = whats_new.items(e)
+            if not notes:  # nothing to expand (§4.2)
+                group.add(Adw.ActionRow(title=title, subtitle=subtitle, use_markup=False))
+                continue
+            row = Adw.ExpanderRow(title=title, subtitle=subtitle, use_markup=False)
+            for note in notes:
                 row.add_row(self.note_row(note))
             group.add(row)
         toolbar = Adw.ToolbarView()

@@ -8,7 +8,6 @@ use super::Daemon;
 use crate::guard;
 use crate::journal::Event;
 use crate::policy;
-use crate::release::{self, PendingRelease};
 use crate::state::{self as st, HistoryEntry, RebootReason};
 use crate::system::{self, SysApi};
 use crate::time::{RealTime, RefTime};
@@ -43,26 +42,13 @@ impl<S: SysApi> Daemon<S> {
         }
         let known = self.history.entries.iter().any(|e| e.id == self.booted);
         if !known && !failed {
-            let booted_seq = self.state.targets.iter().find(|t| t.id == self.booted).map_or(-1, |t| t.seq);
-            let previous_version = self.history.entries.last().map(|e| e.version.clone());
-            let version = self.booted_release.version.clone();
-            let mut notes = Vec::new();
-            if previous_version.as_deref() != Some(version.as_str()) {
-                let mut pending: Vec<PendingRelease> =
-                    self.state.targets.iter().filter(|t| t.seq <= booted_seq).map(st::Target::release).collect();
-                pending.push(PendingRelease {
-                    version: version.clone(),
-                    notes: self.booted_release.notes.clone(),
-                    max_deferral: 0,
-                });
-                notes = release::announced_notes(&pending, previous_version.as_deref().unwrap_or(""));
-            }
-            self.history.append(HistoryEntry {
+            let version = self.booted_release.version().to_owned();
+            // Same version as the last entry: that entry takes the identifier (§3.6)
+            self.history.record(HistoryEntry {
                 // Start of the computer, not of the daemon (restarted later, possibly)
                 time: system::system_boot_time(),
                 id: self.booted.clone(),
                 version: version.clone(),
-                notes,
                 reason: reason.clone(),
             });
             journal!(Event::Applied, version = version, reason = reason);

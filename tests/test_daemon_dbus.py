@@ -57,10 +57,12 @@ G1 = "/nix/store/" + "1" * 32 + "-nixos-system-test-g1"
 G2 = "/nix/store/" + "2" * 32 + "-nixos-system-test-g2"
 
 
-def _make_system(path: str, version: str, notes: list[object]) -> None:
+def _make_system(path: str, versions: list[tuple[str, list[object]]]) -> None:
+    """Generation with a version log, newest first: (version, notes)."""
     release = Path(path, "etc/bascule/release.json")
     release.parent.mkdir(parents=True, exist_ok=True)
-    release.write_text(json.dumps({"version": version, "notes": notes}))
+    log = [{"version": v, "notes": notes} for v, notes in versions]
+    release.write_text(json.dumps({"format": 1, "versions": log}))
 
 
 def test_basculectl_closed_output() -> None:
@@ -118,21 +120,20 @@ def env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Path]]:
     if not os.access("/nix/store", os.W_OK):
         stop("/nix/store not writable")
     tmp = tmp_path_factory.mktemp("bascule")
-    _make_system(G1, "2026.12.01", ["Ancienne"])
-    _make_system(
-        G2,
-        "2026.12.12",
-        [
-            "Teams: direct links",
-            {
-                "title": "New wallpaper",
-                "description": "Chosen by the staff.",
-                "category": "new",
-                "url": "https://intranet.example.org/wallpaper",
-            },
-            {"title": "Trap", "url": "https://elsewhere.example/x"},
-        ],
-    )
+    old: tuple[str, list[object]] = ("2026.12.01", ["Ancienne"])
+    _make_system(G1, [old])
+    new: list[object] = [
+        "Teams: direct links",
+        {
+            "title": "New wallpaper",
+            "description": "Chosen by the staff.",
+            "category": "new",
+            "url": "https://intranet.example.org/wallpaper",
+        },
+        {"title": "Trap", "url": "https://elsewhere.example/x"},
+    ]
+    # The version already booted (G1) is in the log of G2: only 2026.12.12 is announced
+    _make_system(G2, [("2026.12.12", new), old])
     esp = tmp / "esp"
     (esp / "EFI/Linux").mkdir(parents=True)
     (esp / "EFI/nixos").mkdir(parents=True)

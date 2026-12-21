@@ -98,8 +98,7 @@ fn daemon(extra: &serde_json::Value) -> (tempfile::TempDir, Daemon<FakeSys>, Ref
     let mut d = Daemon::open(sys, config.to_str().unwrap(), dir.path());
     let now = d.now();
     let bid = d.state.boot.boot_id.clone();
-    let rel = PendingRelease { version: "v2".into(), notes: vec![release::Note::short("n")], max_deferral: 0 };
-    st::note_target(&mut d.state, GEN, now - 7200, &bid, &rel, None);
+    st::note_target(&mut d.state, GEN, now - 7200, &bid, 0, None);
     (dir, d, now)
 }
 
@@ -304,8 +303,7 @@ async fn rollback_then_new_update_keeps_its_own_deadline() {
     st::clear_targets(&mut d.state);
     let bid = d.state.boot.boot_id.clone();
     let g3 = "/nix/store/44444444444444444444444444444444-nixos-system-y";
-    let rel = PendingRelease { version: "v3".into(), notes: vec![], max_deferral: 0 };
-    st::note_target(&mut d.state, g3, now, &bid, &rel, None);
+    st::note_target(&mut d.state, g3, now, &bid, 0, None);
     let (_r, at) = d.compute(now + 1000, &pending(&d), false).await;
     assert!(at >= now + 604_800, "G3 restarted {} s after its detection", at - now);
 }
@@ -559,4 +557,42 @@ fn scheduling_flag_cleared_on_every_way_out() {
         assert!(shared.scheduling.load(Relaxed));
     }
     assert!(!shared.scheduling.load(Relaxed));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn version_log_announcement_and_history() {
+    use crate::release::tests::log;
+    let (_dir, mut d, now) = daemon(&serde_json::json!({}));
+    st::clear_targets(&mut d.state);
+    let (g1, g2, g3) = (
+        "/nix/store/55555555555555555555555555555555-nixos-system-a",
+        "/nix/store/66666666666666666666666666666666-nixos-system-b",
+        "/nix/store/77777777777777777777777777777777-nixos-system-c",
+    );
+    let v1 = log(&[("v1", &["A"], 0)]);
+    let v3 = log(&[("v3", &["C"], 0), ("v2", &["B"], 7200), ("v1", &["A"], 0)]);
+    // Booted on v1: first entry
+    (d.booted, d.booted_release) = (g1.into(), v1.clone());
+    d.handle_previous_boot();
+    // Technical generation (same log): same entry, new identifier, nothing announced
+    (d.booted, d.booted_release) = (g2.into(), v1.clone());
+    d.handle_previous_boot();
+    assert_eq!(d.history.entries.len(), 1);
+    assert_eq!(d.history.entries[0].id, g2);
+    // Target with two new versions: both announced, security deadline of v2 kept
+    d.target_release = v3.clone();
+    let bid = d.state.boot.boot_id.clone();
+    st::note_target(&mut d.state, g3, now, &bid, d.target_release.max_deferral(&d.booted_release), None);
+    assert_eq!(d.state.targets[0].max_deferral, 7200);
+    let s = release::synthesis(&d.target_release, &d.booted_release, true);
+    assert!(s.announce);
+    assert_eq!(release::titles(&s.notes), ["C", "B"]);
+    // Booted on v3: new entry showing v3 and v2, v1 keeps its notes
+    (d.booted, d.booted_release) = (g3.into(), v3);
+    d.handle_previous_boot();
+    let view = d.history_view();
+    let shown: Vec<(&str, Vec<String>)> =
+        view.iter().map(|v| (v.entry.version.as_str(), release::titles(&v.notes))).collect();
+    assert_eq!(shown, [("v1", vec!["A".to_owned()]), ("v3", vec!["C".to_owned(), "B".to_owned()])]);
+    assert!(d.state.targets.is_empty());
 }

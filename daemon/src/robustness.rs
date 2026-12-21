@@ -15,7 +15,8 @@ use serde_json::{Map, Value, json};
 
 use crate::detect::{self, tests::make_pe};
 use crate::release::{
-    self, CATEGORIES, MAX_DESCRIPTION_BYTES, MAX_NOTE_BYTES, MAX_NOTES, MAX_VERSION_LEN, MIN_MAX_DEFERRAL,
+    self, CATEGORIES, MAX_DESCRIPTION_BYTES, MAX_NOTE_BYTES, MAX_NOTES, MAX_VERSION_LEN, MAX_VERSIONS,
+    MIN_MAX_DEFERRAL, RELEASE_FORMAT,
 };
 use crate::settings;
 use crate::state::{self as st, LoadProblem};
@@ -24,6 +25,7 @@ use crate::time::RefTime;
 /// Keys the readers know, so that generated objects reach past the first checks.
 const KEYS: &[&str] = &[
     // release file
+    "versions",
     "version",
     "notes",
     "title",
@@ -113,8 +115,14 @@ fn release_file() -> impl Strategy<Value = Vec<u8>> {
             .prop_map(|(t, d, c, u)| json!({"title": t, "description": d, "category": c, "url": u})),
         json_value(),
     ];
-    (text(), vec(note, 0..14), text(), any::<i64>())
-        .prop_map(|(version, notes, url, md)| json!({"version": version, "notes": notes, "detailsUrl": url, "maxDeferral": md}))
+    let version = prop_oneof![
+        3 => (prop_oneof![text(), "[a-z0-9.-]{1,8}"], vec(note, 0..14), text(), any::<i64>())
+            .prop_map(|(version, notes, url, md)| json!({"version": version, "notes": notes, "detailsUrl": url, "maxDeferral": md})),
+        1 => json_value(),
+    ];
+    let format = prop_oneof![4 => Just(Value::from(RELEASE_FORMAT)), 1 => scalar()];
+    (format, vec(version, 0..14))
+        .prop_map(|(format, versions)| json!({"format": format, "versions": versions}))
         .prop_map(|v| serde_json::to_vec(&v).unwrap_or_default())
 }
 
@@ -140,11 +148,15 @@ proptest! {
     fn release_file_keeps_only_what_its_rules_allow(data in prop_oneof![input(), release_file()]) {
         let prefixes = vec!["https://intranet.example.org/".to_owned()];
         let r = release::parse(&data, &prefixes);
-        prop_assert!(r.version.is_empty() || r.version.len() <= MAX_VERSION_LEN);
-        prop_assert!(r.details_url.is_empty() || r.details_url.starts_with(&prefixes[0]));
-        prop_assert!(r.max_deferral == 0 || r.max_deferral >= MIN_MAX_DEFERRAL);
-        prop_assert!(r.notes.len() <= MAX_NOTES);
-        for n in &r.notes {
+        prop_assert!(r.versions.len() <= MAX_VERSIONS);
+        for (k, v) in r.versions.iter().enumerate() {
+            prop_assert!(!v.version.is_empty() && v.version.len() <= MAX_VERSION_LEN);
+            prop_assert_eq!(r.position(&v.version), Some(k)); // all different
+            prop_assert!(v.details_url.is_empty() || v.details_url.starts_with(&prefixes[0]));
+            prop_assert!(v.max_deferral == 0 || v.max_deferral >= MIN_MAX_DEFERRAL);
+            prop_assert!(v.notes.len() <= MAX_NOTES);
+        }
+        for n in r.versions.iter().flat_map(|v| &v.notes) {
             prop_assert!(!n.title.is_empty() && n.title.len() <= MAX_NOTE_BYTES);
             prop_assert!(n.description.len() <= MAX_DESCRIPTION_BYTES);
             prop_assert_eq!(&release::clean_text(&n.title), &n.title);
