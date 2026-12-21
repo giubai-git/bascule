@@ -73,7 +73,7 @@ python3Packages.buildPythonApplication {
       "''${gappsWrapperArgs[@]}"
       --set PYTHONNOUSERSITE 1
       --set PYTHONSAFEPATH 1
-      --set BASCULE_ICON_PATH "$out/share/icons"
+      --set BASCULE_ICON_PATH "$out/share/bascule/icons"
     )
   '';
 
@@ -85,6 +85,24 @@ python3Packages.buildPythonApplication {
     for icon in data/fr.giubai.Bascule*-symbolic.svg; do
       install -Dm644 "$icon" "$out/share/icons/hicolor/symbolic/apps/$(basename "$icon")"
     done
+    # IconThemePath of the status icon: a theme of its own with an index.theme. The AppIndicator
+    # extension of GNOME Shell searches only this folder, and without index.theme it falls back to
+    # a built-in hicolor list that has no symbolic/apps: no icon found, "…" placeholder shown
+    mkdir -p $out/share/bascule/icons/hicolor
+    cat > $out/share/bascule/icons/hicolor/index.theme <<'EOF'
+    [Icon Theme]
+    Name=Bascule
+    Comment=State icons of the status icon
+    Hidden=true
+    Directories=symbolic/apps
+
+    [symbolic/apps]
+    Size=16
+    MinSize=8
+    MaxSize=512
+    Type=Scalable
+    EOF
+    ln -s $out/share/icons/hicolor/symbolic $out/share/bascule/icons/hicolor/symbolic
     install -Dm644 data/fr.giubai.Bascule.dbus-service $out/share/dbus-1/services/fr.giubai.Bascule.service
     substituteInPlace $out/share/dbus-1/services/fr.giubai.Bascule.service --replace-fail "@out@" "$out"
     install -Dm644 -t $out/share/doc/bascule-gtk LICENSE
