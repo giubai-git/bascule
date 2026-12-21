@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bascule 0.5.1\n"
 "Report-Msgid-Bugs-To: https://github.com/giubai-git/bascule/issues\n"
-"POT-Creation-Date: 2026-12-19 12:20+0000\n"
+"POT-Creation-Date: 2026-12-21 10:44+0000\n"
 "PO-Revision-Date: 2026-12-14 00:00+0100\n"
 "Last-Translator: Anthony Bailly\n"
 "Language-Team: French\n"
@@ -16,12 +16,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: bascule/app/main.py:217
+#: bascule/app/main.py:218
 #, python-brace-format
 msgid "Restart failed: {error}"
 msgstr "Redémarrage impossible : {error}"
 
-#: bascule/app/main.py:260
+#: bascule/app/main.py:270
 msgid ""
 "Written by an AI, Claude (Anthropic), under the direction of Anthony Bailly."
 msgstr ""
@@ -31,11 +31,12 @@ msgstr ""
 msgid "Restart"
 msgstr "Redémarrer"
 
-#: bascule/app/notify.py:76 bascule/app/window.py:292
+#: bascule/app/notify.py:76 bascule/app/window.py:300
 msgid "Schedule"
 msgstr "Planifier"
 
-#: bascule/app/notify.py:78 bascule/app/window.py:112 bascule/app/window.py:191
+#: bascule/app/notify.py:78 bascule/app/window.py:112
+#: bascule/app/window.py:199
 msgid "Learn more"
 msgstr "En savoir plus"
 
@@ -93,69 +94,113 @@ msgstr "Annuler la planification"
 msgid "What's new"
 msgstr "Nouveautés"
 
-#: bascule/app/window.py:120
+#: bascule/app/window.py:120 bascule/app/window.py:358
 msgid "Active hours"
 msgstr "Heures d'activité"
 
-#: bascule/app/window.py:120
+#: bascule/app/window.py:120 bascule/app/window.py:190
 msgid "Set by the IT department"
 msgstr "Définies par le service informatique"
 
-#: bascule/app/window.py:124 bascule/app/window.py:233
+#: bascule/app/window.py:128 bascule/app/window.py:241
 msgid "Update history"
 msgstr "Historique des mises à jour"
 
+#: bascule/app/window.py:190
+msgid "You can change them"
+msgstr "Vous pouvez les modifier"
+
 #. Translators: accessible name of the link button of one note
-#: bascule/app/window.py:195
+#: bascule/app/window.py:203
 #, python-brace-format
 msgid "Learn more: {title}"
 msgstr "En savoir plus : {title}"
 
-#: bascule/app/window.py:219
+#: bascule/app/window.py:227
 msgid "No update recorded"
 msgstr "Aucune mise à jour enregistrée"
 
-#: bascule/app/window.py:240
+#: bascule/app/window.py:248
 msgid "Schedule the restart"
 msgstr "Planifier le redémarrage"
 
-#: bascule/app/window.py:253
+#: bascule/app/window.py:261
 #, python-brace-format
 msgid "At the latest {when}."
 msgstr "Au plus tard {when}."
 
-#: bascule/app/window.py:277 bascule/app/window.py:282
+#: bascule/app/window.py:285 bascule/app/window.py:290
 msgid "Day"
 msgstr "Jour"
 
-#: bascule/app/window.py:277
+#: bascule/app/window.py:285
 msgid "Hour"
 msgstr "Heure"
 
-#: bascule/app/window.py:277
+#: bascule/app/window.py:285
 msgid "Minutes"
 msgstr "Minutes"
 
-#: bascule/app/window.py:283
+#: bascule/app/window.py:291
 msgid "Time"
 msgstr "Heure"
 
-#: bascule/app/window.py:290
+#: bascule/app/window.py:298 bascule/app/window.py:391
 msgid "Cancel"
 msgstr "Annuler"
 
-#: bascule/app/window.py:315
+#: bascule/app/window.py:323
 msgid "In 1 hour"
 msgstr "Dans 1 heure"
 
-#: bascule/app/window.py:316
+#: bascule/app/window.py:324
 #, python-brace-format
 msgid "Tonight {time}"
 msgstr "Ce soir {time}"
 
-#: bascule/app/window.py:317
+#: bascule/app/window.py:325
 msgid "Tomorrow 12:30"
 msgstr "Demain 12:30"
+
+#: bascule/app/window.py:369
+msgid "The computer never restarts automatically during these hours."
+msgstr "Le poste ne redémarre jamais automatiquement pendant ces heures."
+
+#: bascule/app/window.py:370
+#, python-brace-format
+msgid "At most {length} hours, ending at {latest}:00 at the latest."
+msgstr "{length} heures au maximum, jusqu'à {latest} h au plus tard."
+
+#: bascule/app/window.py:373
+#, python-brace-format
+msgid "{hour}:00"
+msgstr "{hour} h"
+
+#: bascule/app/window.py:377
+msgid "Start"
+msgstr "Début"
+
+#: bascule/app/window.py:377
+msgid "End"
+msgstr "Fin"
+
+#: bascule/app/window.py:386
+#, python-brace-format
+msgid "Restore the default ({hours})"
+msgstr "Rétablir la valeur par défaut ({hours})"
+
+#: bascule/app/window.py:393
+msgid "Save"
+msgstr "Enregistrer"
+
+#: bascule/app/window.py:423
+msgid "The end must be after the start."
+msgstr "La fin doit être après le début."
+
+#: bascule/app/window.py:425
+#, python-brace-format
+msgid "At most {length} hours."
+msgstr "{length} heures au maximum."
 
 #: bascule/common/text.py:20
 msgid "Monday"
@@ -453,26 +498,40 @@ msgstr "redémarrage de nuit"
 msgid "support"
 msgstr "support"
 
-#: bascule/common/text.py:251
+#: bascule/common/text.py:255
+msgid "Active hours are set by the IT department."
+msgstr "Les heures d'activité sont fixées par le service informatique."
+
+#: bascule/common/text.py:256
+msgid "Active hours can only be changed from the active local session."
+msgstr ""
+"Les heures d'activité ne peuvent être modifiées que depuis la session locale"
+" active."
+
+#: bascule/common/text.py:257
+msgid "These active hours are not allowed."
+msgstr "Ces heures d'activité ne sont pas autorisées."
+
+#: bascule/common/text.py:262
 msgid "Too many requests: try again in a minute."
 msgstr "Trop de demandes : réessayez dans une minute."
 
-#: bascule/common/text.py:252
+#: bascule/common/text.py:263
 msgid "Scheduling is disabled on this computer."
 msgstr "La planification est désactivée sur ce poste."
 
-#: bascule/common/text.py:253
+#: bascule/common/text.py:264
 msgid "Scheduling is reserved for the active local session."
 msgstr "Planification réservée à la session locale active."
 
-#: bascule/common/text.py:254
+#: bascule/common/text.py:265
 msgid "Another session is open on this computer."
 msgstr "Une autre session est ouverte sur ce poste."
 
-#: bascule/common/text.py:255
+#: bascule/common/text.py:266
 msgid "No pending update."
 msgstr "Aucune mise à jour en attente."
 
-#: bascule/common/text.py:256
+#: bascule/common/text.py:267
 msgid "Time outside the allowed range."
 msgstr "Heure en dehors de la plage autorisée."

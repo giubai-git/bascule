@@ -62,6 +62,7 @@ class App(Adw.Application):
             ("cancel-schedule", self._cancel),
             ("later", lambda *_args: None),
             ("about", self._about),
+            ("active-hours", self._active_hours),
         ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", cb)
@@ -238,6 +239,15 @@ class App(Adw.Application):
 
         _start, end = self.snapshot.active_hours
         ScheduleDialog(self, self.snapshot.schedule_window, end if end else 18).present(self.window)
+
+    def _active_hours(self, *_args: object) -> None:
+        self.present()
+        limits = self.snapshot.user_hours
+        if limits is None:
+            return  # set by the administrator: the window shows them
+        from .window import ActiveHoursDialog
+
+        ActiveHoursDialog(self, self.snapshot.active_hours, limits).present(self.window)
 
     def _cancel(self, *_args: object) -> None:
         if self.client:

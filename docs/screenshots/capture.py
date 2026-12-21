@@ -29,7 +29,7 @@ TZ = zoneinfo.ZoneInfo("Europe/Paris")
 NOW = int(dt.datetime(2026, 12, 14, 10, 12, tzinfo=TZ).timestamp())  # Monday morning
 FRIDAY_18 = int(dt.datetime(2026, 12, 18, 18, 0, tzinfo=TZ).timestamp())
 SCALE = 2
-SCENES = ("pending", "schedule", "urgent", "history")
+SCENES = ("pending", "schedule", "urgent", "history", "hours")
 NOTES = {  # title, description, category, url
     "en": [
         (
@@ -94,7 +94,16 @@ def fake_daemon(scene: str, lang: str) -> None:
         "Enforced": GLib.Variant("b", True),
         "BootCheck": GLib.Variant("s", "ok"),
         "UiSettings": GLib.Variant(
-            "a{sv}", {"reminder-interval": GLib.Variant("u", 1800), "product-name": GLib.Variant("s", "NixOS")}
+            "a{sv}",
+            {
+                "reminder-interval": GLib.Variant("u", 1800),
+                "product-name": GLib.Variant("s", "NixOS"),
+                # Default of the module: active hours left to the user
+                "active-hours-user": GLib.Variant("b", True),
+                "active-hours-default": GLib.Variant("(yy)", (8, 18)),
+                "active-hours-max-length": GLib.Variant("y", 18),
+                "active-hours-latest-end": GLib.Variant("y", 22),
+            },
         ),
     }
     history = [  # oldest first, as sent by the daemon; 2026.12 is still pending
@@ -200,6 +209,8 @@ def application(scene: str, out: str) -> None:
         app.present()
         if scene == "schedule":
             app.activate_action("schedule", None)
+        elif scene == "hours":
+            app.activate_action("active-hours", None)
         elif scene == "history":
             win.show_history()
         GLib.timeout_add(1500, render, win)

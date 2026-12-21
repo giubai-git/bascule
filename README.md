@@ -11,7 +11,7 @@ A NixOS computer can install an update on its own, but the new version only take
 Bascule works like Windows Update. It tells people that an update is ready and what is new in it. They choose when to restart. If they wait too long, the computer restarts by itself at the deadline, never during working hours and always after a warning.
 
 <p align="center">
-  <img src="docs/screenshots/pending.en.png" width="440" alt="The Updates window: Restart required. NixOS 2026.12 is installed, automatic restart Friday, December 18 at 18:00 (in 4 days). Buttons Restart now and Schedule. What's new, grouped into New features, Improvements and Fixes, each note with a short explanation. Active hours 8:00 to 18:00, link to the update history.">
+  <img src="docs/screenshots/pending.en.png" width="440" alt="The Updates window: Restart required. NixOS 2026.12 is installed, automatic restart Friday, December 18 at 18:00 (in 4 days). Buttons Restart now and Schedule. What's new, grouped into New features, Improvements and Fixes, each note with a short explanation. Active hours 8:00 to 18:00, which the user can change, link to the update history.">
 </p>
 
 ## What people see
@@ -35,6 +35,7 @@ Until the restart:
     <td align="center"><img src="docs/screenshots/schedule.en.png" width="260" alt="Schedule the restart dialog: at the latest Friday, December 18 at 18:00. Shortcuts In 1 hour, Tonight 18:00, Tomorrow 12:30; day and time fields; Cancel and Schedule buttons."><br><sub>Choosing the time</sub></td>
     <td align="center"><img src="docs/screenshots/urgent.en.png" width="260" alt="The Updates window shortly before the deadline: automatic restart today at 10:22 (in 10 minutes), only the Restart now button remains."><br><sub>10 minutes before the deadline</sub></td>
     <td align="center"><img src="docs/screenshots/history.en.png" width="260" alt="Update history: NixOS 2026.11 scheduled, 2026.10 night restart, 2026.09 manual restart, with their dates."><br><sub>Update history</sub></td>
+    <td align="center"><img src="docs/screenshots/hours.en.png" width="260" alt="Active hours dialog: the computer never restarts automatically during these hours, at most 18 hours, ending at 22:00 at the latest. Start 8:00, End 18:00; Restore the default button; Cancel and Save buttons."><br><sub>Active hours chosen by the user</sub></td>
   </tr>
 </table>
 
@@ -96,7 +97,7 @@ services.bascule = {
   ui.enable = true;                              # the Updates application (default with GNOME)
   reboot = {
     maxDeferral = "7d";                          # forced restart 7 days after the update (or seconds)
-    activeHours = { start = 8; end = 18; };      # never an automatic restart during these hours
+    activeHours = { start = 8; end = 18; };      # imposed; unset: 8-18, changeable by the user
     enforce = false;                             # pilot mode to begin with
   };
   support.groups = [ "desktop-support" ];        # members can use basculectl extend / reboot-soon

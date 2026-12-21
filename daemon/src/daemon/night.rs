@@ -41,6 +41,7 @@ impl<S: SysApi> Daemon<S> {
         }
         let blocking = self.blocking_sessions().await.unwrap_or(true); // logind unavailable: be cautious
         let (oldest_seq, oldest_seen) = (self.state.targets[0].seq, self.state.targets[0].first_seen);
+        let (active_start, active_end) = self.active_hours();
         let b = &mut self.state.boot;
         if blocking {
             b.calm_since = RefTime::NONE;
@@ -55,8 +56,8 @@ impl<S: SysApi> Daemon<S> {
         let (due, next_at) = policy::night_reboot_due(&NightInputs {
             now,
             tz: system::local_tz(),
-            active_start: s.active_hours_start,
-            active_end: s.active_hours_end,
+            active_start,
+            active_end,
             calm_since: b.calm_since,
             random_offset: b.night_offset.unwrap_or(0),
             resumed_at: b.resumed_at,

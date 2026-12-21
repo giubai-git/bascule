@@ -59,6 +59,8 @@ events! {
     Scheduled => "scheduled", 6;
     ScheduleCancelled => "schedule-cancelled", 6;
     ScheduleRefused => "schedule-refused", 6;
+    ActiveHoursChanged => "active-hours-changed", 6;
+    ActiveHoursRefused => "active-hours-refused", 6;
     SupportRefused => "support-refused", 5;
     Reboot => "reboot", 5;
     Applied => "applied", 5;

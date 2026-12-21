@@ -145,13 +145,13 @@ D-Bus error messages are in English; the application shows its own translated te
   <property name="RebootAt"       type="t"  access="read"/> <!-- epoch, 0 = none -->
   <property name="Deadline"       type="t"  access="read"/>
   <property name="Scheduled"      type="t"  access="read"/> <!-- 0 = not scheduled -->
-  <property name="ActiveHours"    type="(yy)" access="read"/> <!-- (0,0) = none -->
+  <property name="ActiveHours"    type="(yy)" access="read"/> <!-- effective active hours (local hours, end excluded): set by the administrator, or chosen by the user (§3.4.1); (0,0) = none -->
   <property name="ScheduleWindow" type="(tt)" access="read"/> <!-- earliest, latest accepted time; (0,0) = scheduling impossible -->
   <property name="Release"        type="a{sv}" access="read"/> <!-- summary of the pending generations (§3.12): version (s, of the target; build date otherwise), announce (b, true if the target version differs from the booted system one), notes (as, titles of the notes of the pending generations whose version is not already announced), items (aa{sv}, the same notes in full: title, description, category, url, each s, "" when absent), detailsUrl (s, of the target, validated again, "" otherwise), security (b, true if one of them has a maxDeferral) -->
   <property name="Enforced"       type="b"  access="read"/> <!-- false in observation mode (§3.9) -->
   <property name="BootCheck"      type="s"  access="read"/> <!-- ok | failed | target-boot-failed | unknown (§3.10, §3.2) -->
   <property name="ExtendedUntil"  type="t"  access="read"/> <!-- support extension, 0 = none (§3.11) -->
-  <property name="UiSettings"     type="a{sv}" access="read"/> <!-- "ui" section of the configuration file, passed on to the application (§6.1) -->
+  <property name="UiSettings"     type="a{sv}" access="read"/> <!-- "ui" section of the configuration file, passed on to the application (§6.1); active-hours-user (b), and when true active-hours-default ((yy)), active-hours-max-length (y), active-hours-latest-end (y) (§3.4.1) -->
   <!-- Actions -->
   <method name="Schedule">       <arg name="when" type="t" direction="in"/></method>
   <method name="CancelSchedule"/>
@@ -159,12 +159,14 @@ D-Bus error messages are in English; the application shows its own translated te
   <!-- Support (polkit action fr.giubai.bascule.manage, §3.11) -->
   <method name="Extend">         <arg name="until" type="t" direction="in"/><arg name="reason" type="s" direction="in"/></method>
   <method name="RebootSoon">     <arg name="reason" type="s" direction="in"/></method>
+  <!-- Active hours chosen by the user (polkit action fr.giubai.bascule.active-hours, §3.4.1) -->
+  <method name="SetActiveHours"> <arg name="start" type="y" direction="in"/><arg name="end" type="y" direction="in"/></method>
 </interface>
 ```
 
-No property tells who scheduled: the journal keeps the UID (event `scheduled`). Properties and `GetHistory` are served from a snapshot published by the loop (`watch` channel): a read never goes through the loop and cannot delay it; only the four actions go through it, after the rate limit.
+No property tells who scheduled: the journal keeps the UID (event `scheduled`). Properties and `GetHistory` are served from a snapshot published by the loop (`watch` channel): a read never goes through the loop and cannot delay it; only the five actions go through it, after the rate limit.
 
-D-Bus policy (`share/dbus-1/system.d/fr.giubai.Bascule1.conf`), **as an allow list**: name reserved for the `bascule` user; any message to this name refused by default, then allowed one by one: `org.freedesktop.DBus.Properties` (`Get`, `GetAll`; not `Set`), `org.freedesktop.DBus.Introspectable`, `org.freedesktop.DBus.Peer`, and on `fr.giubai.Bascule1` the methods `GetHistory`, `Schedule`, `CancelSchedule`, `Extend`, `RebootSoon`. The polkit check in the daemon (§3.4 and §3.11) remains the authorization barrier; the policy reduces the exposed surface.
+D-Bus policy (`share/dbus-1/system.d/fr.giubai.Bascule1.conf`), **as an allow list**: name reserved for the `bascule` user; any message to this name refused by default, then allowed one by one: `org.freedesktop.DBus.Properties` (`Get`, `GetAll`; not `Set`), `org.freedesktop.DBus.Introspectable`, `org.freedesktop.DBus.Peer`, and on `fr.giubai.Bascule1` the methods `GetHistory`, `Schedule`, `CancelSchedule`, `Extend`, `RebootSoon`, `SetActiveHours`. The polkit check in the daemon (§3.4, §3.4.1 and §3.11) remains the authorization barrier; the policy reduces the exposed surface.
 
 Any future structure of the interface follows the rule of `Release` and `GetHistory`: an `a{sv}` dictionary, extensible without breaking clients.
 
@@ -196,6 +198,15 @@ Checks, in order (named D-Bus error, English message, event `schedule-refused` w
 | `when` in `ScheduleWindow` (now + `warning-delay` … deadline, or now + 7 days without a deadline when `max-deferral = 0`: the full notice is always possible) | yes | — | `…Error.OutOfWindow` |
 
 When less than `warning-delay` remains before `Deadline`, the window is empty: `ScheduleWindow = (0, 0)`, the application hides "Schedule…". The time is free within the window, active hours included: it is the explicit choice of the user; active hours only protect from the automatic restart.
+
+### 3.4.1 Active hours chosen by the user
+
+When the administrator leaves `reboot.activeHours.start` and `end` unset (default), the active hours start from `reboot.activeHours.userDefault` (8:00 – 18:00) and the user of the active local session may change them in the window (§4.2); when the administrator sets them, they are imposed and the window shows them as such. Setting `active-hours-user` (§6.1).
+
+- **Per computer**, not per account: kept in `state.json` (`user_active_hours`, persistent section), so they survive restarts; the default value is stored as "no choice", so that a new default of the administrator applies.
+- **Limits**, checked by the daemon (and by the window, which only offers allowed values): start before end, at most `active-hours-max-length` hours (18), ending at `active-hours-latest-end` at the latest (22:00). A restart window always remains every day: the forced restart and the night restart only wait for the end of the hours, never longer. A choice that no longer fits the settings (limits lowered, hours imposed later) is ignored: the default or imposed hours apply.
+- **Method `SetActiveHours(start, end)`**: dedicated polkit action `fr.giubai.bascule.active-hours` (defaults as `schedule`: `yes` in an active local session only), so that an organization can restrict it with a polkit rule. Checks, in order: rate limit (`TooManyRequests`), hours left to the user (`Disabled`), polkit (`NotAuthorized`), no other user session (`OtherSessions`, same rule as scheduling), limits (`OutOfWindow`). Events `active-hours-changed` (UID, hours, default restored) and `active-hours-refused` (UID, error name).
+- The new hours apply at once: published in `ActiveHours` and taken into account by the next pass (restart time, night restart).
 
 ### 3.5 Restart carried out by logind
 
@@ -328,7 +339,7 @@ Declared by `services.bascule.release = { version = "2026.12.12"; notes = [ … 
 ### 3.13 Desktop wake-up
 
 Setting `wake-desktops` (default true). Only if the chassis is a desktop (`Chassis` property of systemd-hostnamed: `desktop` or `server`; never `laptop`, `convertible`, `tablet`).
-- logind does not wake the computer up: the wake-up goes through a **static root timer** `bascule-wake.timer` declared by Nix (`OnCalendar` = end of active hours, `RandomizedDelaySec` = `opportunistic-random-delay`, `WakeSystem=true`), whose service does nothing. The daemon **starts** it when an update is pending (outside observation mode) and **stops** it otherwise (polkit permission limited to this unit, §3.1). Without active hours, the timer is at 20:00.
+- logind does not wake the computer up: the wake-up goes through a **static root timer** `bascule-wake.timer` declared by Nix (`OnCalendar` = end of active hours; when users may change them, the latest end they may choose, `active-hours-latest-end`, so that a desktop is never woken up inside its active hours; `RandomizedDelaySec` = `opportunistic-random-delay`, `WakeSystem=true`), whose service does nothing. The daemon **starts** it when an update is pending (outside observation mode) and **stops** it otherwise (polkit permission limited to this unit, §3.1). Without active hours, the timer is at 20:00.
 - Effect: a desktop asleep is woken up every evening as long as an update is pending, to let the night restart (§3.7) happen. If a session is open (even locked), nothing happens and the computer goes back to sleep according to its power settings.
 - No wake-up at the exact deadline time: a desktop asleep at the deadline restarts at its next wake-up (at the latest the evening one).
 - Laptops are never woken up (bag, battery).
@@ -345,6 +356,7 @@ No monitoring tool today: the state is checked computer by computer.
 | `detect-failed` | `bootctl` error (nothing pending for this pass) |
 | `invalid-target` | refused path, reason |
 | `scheduled` / `schedule-cancelled` / `schedule-refused` | time, UID, reason |
+| `active-hours-changed` / `active-hours-refused` | UID, start and end (local hours), default restored; error name (§3.4.1) |
 | `support-refused` | support action refused (`extend`, `reboot-soon`): UID, action, error name; a refused reason is never recorded |
 | `grace` | old and new deadline, sleep duration |
 | `reboot` | reason, delay since the first detection |

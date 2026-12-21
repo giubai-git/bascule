@@ -19,7 +19,7 @@ On a GNOME desktop, the Updates application is installed too (`ui.enable` follow
 
 ## Office desktops
 
-Restart forced one week after the update, never during working hours; desktops are woken up so that they restart at night. The support team can extend a deadline by up to two weeks.
+Restart forced one week after the update, never during working hours; desktops are woken up so that they restart at night. The active hours are 8:00 – 18:00 until each user moves them from the Updates window, within 12 hours ending by 20:00 (desktops are then woken up at 20:00). The support team can extend a deadline by up to two weeks.
 
 ```nix
 {
@@ -29,8 +29,12 @@ Restart forced one week after the update, never during working hours; desktops a
       maxDeferral = "7d";
       warningDelay = "15min";
       activeHours = {
-        start = 8;
-        end = 18;
+        userDefault = {
+          start = 8;
+          end = 18;
+        };
+        maxLength = 12;
+        latestEnd = 20;
       };
       night = {
         randomDelay = "1h";
@@ -51,7 +55,7 @@ Restart forced one week after the update, never during working hours; desktops a
 
 ## Kiosk with automatic login
 
-The idle session of the kiosk account does not block the night restart; no user can choose the restart time.
+The idle session of the kiosk account does not block the night restart; the opening hours are imposed as active hours, and no user can choose the restart time.
 
 ```nix
 {

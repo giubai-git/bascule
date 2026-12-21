@@ -87,3 +87,22 @@ def test_values_match_the_daemon() -> None:
     for kind in (contract.Phase, contract.BootCheck):
         for member in kind:
             assert f'=> "{member.value}"' in daemon, f"{kind.__name__}.{member.name}"
+
+
+def test_active_hours_left_to_the_user() -> None:
+    locked = contract.Snapshot.from_properties({"ActiveHours": (7, 19), "UiSettings": {"active-hours-user": False}})
+    assert locked.active_hours == (7, 19)
+    assert locked.user_hours is None
+    ui = {
+        "active-hours-user": True,
+        "active-hours-default": (8, 18),
+        "active-hours-max-length": 12,
+        "active-hours-latest-end": 20,
+    }
+    s = contract.Snapshot.from_properties({"ActiveHours": (9, 17), "UiSettings": ui})
+    limits = s.user_hours
+    assert limits == contract.UserHours(default=(8, 18), max_length=12, latest_end=20)
+    assert limits.allowed(8, 20)
+    assert limits.allowed(0, 1)
+    for start, end in [(8, 8), (18, 8), (7, 20), (9, 21)]:
+        assert not limits.allowed(start, end), (start, end)

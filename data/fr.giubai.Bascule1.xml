@@ -18,6 +18,10 @@
    <method name="RebootSoon">
      <arg name="reason" type="s" direction="in"/>
    </method>
+   <method name="SetActiveHours">
+     <arg name="start" type="y" direction="in"/>
+     <arg name="end" type="y" direction="in"/>
+   </method>
    <property name="ActiveHours" type="(yy)" access="read"/>
    <property name="BootCheck" type="s" access="read"/>
    <property name="Deadline" type="t" access="read"/>

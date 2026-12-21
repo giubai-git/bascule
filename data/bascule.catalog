@@ -49,6 +49,18 @@ Defined-By: Bascule
 
 Event "schedule-refused".
 
+-- 327f686ae46d415e80227fd92cb46086
+Subject: Bascule: Active hours changed by the user
+Defined-By: Bascule
+
+Event "active-hours-changed". The user of the active local session chose new active hours for this computer (services.bascule.reboot.activeHours.start and end left unset). BASCULE_UID: who chose; BASCULE_START, BASCULE_END: the hours (local time, end excluded); BASCULE_DEFAULT: true when the default value was restored.
+
+-- e19be54abbbf43c3b8fb586c54da3b1e
+Subject: Bascule: Active hours request refused
+Defined-By: Bascule
+
+Event "active-hours-refused". BASCULE_UID: who asked; BASCULE_REASON: the error (Disabled: hours set by the administrator; NotAuthorized: caller outside the active local session; OtherSessions: another session is open; OutOfWindow: hours longer than allowed or ending too late; TooManyRequests).
+
 -- 8ee85eec8dea4dfa88da16dccf629c51
 Subject: Bascule: Support action refused
 Defined-By: Bascule

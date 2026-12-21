@@ -11,7 +11,7 @@ Un ordinateur sous NixOS peut installer une mise à jour tout seul, mais la nouv
 Bascule fonctionne comme Windows Update. Il prévient qu'une mise à jour est prête et présente ses nouveautés. Chacun choisit quand redémarrer. Sans action de sa part, le poste redémarre de lui-même à l'échéance, jamais pendant les heures de travail et toujours après un avertissement.
 
 <p align="center">
-  <img src="docs/screenshots/pending.fr.png" width="440" alt="Fenêtre Mises à jour : Redémarrage nécessaire. NixOS 2026.12 est installé, redémarrage automatique vendredi 18 décembre à 18:00 (dans 4 jours). Boutons Redémarrer maintenant et Planifier. Nouveautés regroupées en Nouvelles fonctions, Améliorations et Corrections, chacune avec une courte explication ; heures d'activité de 8 h à 18 h, lien vers l'historique des mises à jour.">
+  <img src="docs/screenshots/pending.fr.png" width="440" alt="Fenêtre Mises à jour : Redémarrage nécessaire. NixOS 2026.12 est installé, redémarrage automatique vendredi 18 décembre à 18:00 (dans 4 jours). Boutons Redémarrer maintenant et Planifier. Nouveautés regroupées en Nouvelles fonctions, Améliorations et Corrections, chacune avec une courte explication ; heures d'activité de 8 h à 18 h, modifiables par l'utilisateur, lien vers l'historique des mises à jour.">
 </p>
 
 Ce fichier est une traduction de [`README.md`](README.md), qui fait foi. La spécification et le guide de contribution n'existent qu'en anglais.
@@ -37,6 +37,7 @@ Jusqu'au redémarrage :
     <td align="center"><img src="docs/screenshots/schedule.fr.png" width="260" alt="Fenêtre Planifier le redémarrage : au plus tard vendredi 18 décembre à 18:00. Raccourcis Dans 1 heure, Ce soir 18:00, Demain 12:30 ; champs jour et heure ; boutons Annuler et Planifier."><br><sub>Choisir le moment</sub></td>
     <td align="center"><img src="docs/screenshots/urgent.fr.png" width="260" alt="Fenêtre Mises à jour peu avant l'échéance : redémarrage automatique aujourd'hui à 10:22 (dans 10 minutes), seul le bouton Redémarrer maintenant reste."><br><sub>10 minutes avant l'échéance</sub></td>
     <td align="center"><img src="docs/screenshots/history.fr.png" width="260" alt="Historique des mises à jour : NixOS 2026.11 planifié, 2026.10 redémarrage de nuit, 2026.09 redémarrage manuel, avec leurs dates."><br><sub>Historique des mises à jour</sub></td>
+    <td align="center"><img src="docs/screenshots/hours.fr.png" width="260" alt="Fenêtre Heures d'activité : le poste ne redémarre jamais automatiquement pendant ces heures, 18 heures au maximum, jusqu'à 22 h au plus tard. Début 8 h, Fin 18 h ; bouton Rétablir la valeur par défaut ; boutons Annuler et Enregistrer."><br><sub>Heures d'activité choisies par l'utilisateur</sub></td>
   </tr>
 </table>
 
@@ -98,7 +99,7 @@ services.bascule = {
   ui.enable = true;                              # l'application Mises à jour (par défaut avec GNOME)
   reboot = {
     maxDeferral = "7d";                          # redémarrage forcé 7 jours après la mise à jour (ou en secondes)
-    activeHours = { start = 8; end = 18; };      # jamais de redémarrage automatique pendant ces heures
+    activeHours = { start = 8; end = 18; };      # imposées ; sans réglage : 8 h-18 h, modifiables par l'utilisateur
     enforce = false;                             # mode pilote pour commencer
   };
   support.groups = [ "support-postes" ];         # leurs membres peuvent utiliser basculectl extend / reboot-soon

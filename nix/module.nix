@@ -128,8 +128,11 @@ let
     daemon = {
       "max-deferral" = orZero cfg.reboot.maxDeferral;
       "warning-delay" = cfg.reboot.warningDelay;
-      "active-hours-start" = orZero cfg.reboot.activeHours.start;
-      "active-hours-end" = orZero cfg.reboot.activeHours.end;
+      "active-hours-start" = hoursStart;
+      "active-hours-end" = hoursEnd;
+      "active-hours-user" = hoursUser;
+      "active-hours-max-length" = hours.maxLength;
+      "active-hours-latest-end" = hours.latestEnd;
       "allow-user-schedule" = cfg.reboot.allowUserSchedule;
       "opportunistic-enabled" = cfg.reboot.night.enable;
       "opportunistic-random-delay" = cfg.reboot.night.randomDelay;
@@ -186,14 +189,29 @@ let
   linkPattern = ".*(([hH][tT][tT][pP][sS]?|[fF][tT][pP])://|[wW][wW][wW][0-9]{0,3}[.]|([a-zA-Z0-9-]+[.])+[a-zA-Z]{2,4}/).*";
   hasPrefixIn = url: lib.any (p: lib.hasPrefix p url) cfg.release.allowedUrlPrefixes;
 
-  # Desktop wake-up at the end of active hours (20:00 without active hours)
-  wakeHour =
-    if
-      cfg.reboot.activeHours.end == null || cfg.reboot.activeHours.end == cfg.reboot.activeHours.start
-    then
-      20
+  # Active hours: set by the administrator (start and end), or chosen by the user of the active
+  # local session from userDefault (start and end left to null), or none (enable = false)
+  hours = cfg.reboot.activeHours;
+  hoursFixed = hours.start != null;
+  hoursUser = hours.enable && !hoursFixed;
+  hoursStart =
+    if !hours.enable then
+      0
+    else if hoursFixed then
+      hours.start
     else
-      lib.mod cfg.reboot.activeHours.end 24;
+      hours.userDefault.start;
+  hoursEnd =
+    if !hours.enable then
+      0
+    else if hoursFixed then
+      orZero hours.end # null: refused by the assertions
+    else
+      hours.userDefault.end;
+  # Desktop wake-up at the end of active hours, at the latest end a user may choose when they
+  # can change them (never inside their hours), 20:00 without active hours
+  wakeHour =
+    if !hours.enable then 20 else lib.mod (if hoursUser then hours.latestEnd else hoursEnd) 24;
   wakeEnabled = cfg.reboot.night.wakeDesktops && cfg.reboot.night.enable;
 in
 
@@ -272,17 +290,49 @@ in
         description = "Notice given to the user before any restart decided by the daemon (urgent notification with a countdown).";
       };
       activeHours = {
+        enable = mkOption {
+          type = types.bool;
+          default = true;
+          example = false;
+          description = "Active hours: hours of the day during which the daemon never restarts the computer; the forced restart and the night restart wait for their end. False: none, the daemon may restart at any time once the deadline is reached (`start` and `end` must then stay `null`).";
+        };
         start = mkOption {
           type = types.nullOr (types.ints.between 0 23);
-          default = 8;
+          default = null;
           example = 7;
-          description = "First hour (0 to 23, local time) of the active hours, during which the daemon never restarts the computer. `null`, together with `end`: no active hours.";
+          description = "First hour (0 to 23, local time) of the active hours, set by the administrator: users cannot change them. `null` (default), together with `end`: the user of the active local session chooses them in the Updates window, starting from {option}`services.bascule.reboot.activeHours.userDefault`, within `maxLength` and `latestEnd`.";
         };
         end = mkOption {
           type = types.nullOr (types.ints.between 0 24);
-          default = 18;
+          default = null;
           example = 20;
-          description = "Hour (1 to 24, local time) at which the active hours end; the hour itself is outside them. Must be after `start` (night hours are not supported).";
+          description = "Hour (1 to 24, local time) at which the active hours set by the administrator end; the hour itself is outside them. Must be after `start` (night hours are not supported). `null` (default): see `start`.";
+        };
+        userDefault = {
+          start = mkOption {
+            type = types.ints.between 0 23;
+            default = 8;
+            example = 7;
+            description = "First hour of the active hours until a user chooses others (when `start` and `end` are `null`); also the value restored by \"Restore the default\" in the window.";
+          };
+          end = mkOption {
+            type = types.ints.between 1 24;
+            default = 18;
+            example = 19;
+            description = "End of the active hours until a user chooses others (when `start` and `end` are `null`).";
+          };
+        };
+        maxLength = mkOption {
+          type = types.ints.between 1 23;
+          default = 18;
+          example = 12;
+          description = "Longest active hours, in hours, that a user may choose, so that a restart window always remains (Windows Update uses the same limit).";
+        };
+        latestEnd = mkOption {
+          type = types.ints.between 1 24;
+          default = 22;
+          example = 20;
+          description = "Latest end of the active hours (hour, local time) that a user may choose. Desktops are woken up at this hour for the night restart ({option}`services.bascule.reboot.night.wakeDesktops`), so that they are never woken up inside the active hours.";
         };
       };
       allowUserSchedule = mkOption {
@@ -492,11 +542,22 @@ in
           }
           {
             assertion =
-              (cfg.reboot.activeHours.start == null) == (cfg.reboot.activeHours.end == null)
-              && (
-                cfg.reboot.activeHours.start == null || cfg.reboot.activeHours.start <= cfg.reboot.activeHours.end
+              (hours.start == null) == (hours.end == null) && (!hoursFixed || hours.start < hours.end);
+            message = "services.bascule.reboot.activeHours: start and end together, start < end (night hours not supported).";
+          }
+          {
+            assertion = hours.enable || !hoursFixed;
+            message = "services.bascule.reboot.activeHours: start and end must stay null when enable is false.";
+          }
+          {
+            assertion =
+              !hoursUser
+              || (
+                hours.userDefault.start < hours.userDefault.end
+                && hours.userDefault.end - hours.userDefault.start <= hours.maxLength
+                && hours.userDefault.end <= hours.latestEnd
               );
-            message = "services.bascule.reboot.activeHours: start and end together, start <= end (night hours not supported).";
+            message = "services.bascule.reboot.activeHours.userDefault: start before end, at most maxLength hours, ending at latestEnd at the latest.";
           }
         ];
 

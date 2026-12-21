@@ -11,7 +11,7 @@ bascule                                 (system user, no GTK)
   share/dbus-1/system.d/fr.giubai.Bascule1.conf
   share/dbus-1/interfaces/fr.giubai.Bascule1.xml   (interface contract, §3.3)
   share/dbus-1/system-services/fr.giubai.Bascule1.service   (User=bascule, required on the system bus; Exec=/bin/false; SystemdService=basculed.service)
-  share/polkit-1/actions/fr.giubai.bascule.policy   (schedule and manage actions)
+  share/polkit-1/actions/fr.giubai.bascule.policy   (schedule, active-hours and manage actions)
   lib/systemd/catalog/bascule.catalog      (event catalog, English, §3.14; linked into /usr/local/lib/systemd/catalog by the module)
   lib/systemd/catalog/bascule.fr.catalog   (French translation of the catalog)
   share/doc/bascule/LICENSE, THIRD-PARTY-LICENSES   (license, notices of the Rust crates built into the binaries)
@@ -72,7 +72,7 @@ options services.bascule.*  ──►  /etc/bascule/config.json { daemon, ui }
                                               ▼
                                        daemon ──(D-Bus property UiSettings)──►  application
 ```
-- **Checks at build time**: Nix types (bounded integers, booleans, enumerations), consistency assertions (`warning-delay < max-deferral`, `active-hours-start ≤ active-hours-end`, `absence-grace = 0 or > warning-delay`). Night active hours (start after end, crossing midnight) not supported: to add if night services use the computers. A typo in an option name makes the evaluation fail.
+- **Checks at build time**: Nix types (bounded integers, booleans, enumerations), consistency assertions (`warning-delay < max-deferral`, active hours start before end, default value of the user within `maxLength` and `latestEnd`, `absence-grace = 0 or > warning-delay`). Night active hours (start after end, crossing midnight) not supported: to add if night services use the computers. A typo in an option name makes the evaluation fail.
 - **Check by the daemon** (defense in depth): unreadable file or invalid JSON → built-in defaults for the whole file; unknown key ignored, value out of range → default value for this key; event `config-invalid` in both cases. The daemon always starts: the forced restart never depends on a correct file.
 - **Application**: no configuration of its own, `ui` section received over D-Bus.
 - **Viewing**: `basculectl config` (effective settings), `cat /etc/bascule/config.json`, event `config` at daemon start.
@@ -81,14 +81,17 @@ options services.bascule.*  ──►  /etc/bascule/config.json { daemon, ui }
 - Kiosks: no dependency on dconf or GNOME.
 - The key names of the file are those of the tables below; durations in seconds, whole hours.
 
-**`daemon` section** (14 settings)
+**`daemon` section** (17 settings)
 
 | File key | Type | Default | Nix option | Role |
 |---|---|---|---|---|
 | `max-deferral` | integer | 604800 | `reboot.maxDeferral` (`null` → 0) | delay before the forced restart, 0 = no ordinary delay (security deadline and support still applied) |
 | `warning-delay` | integer | 900 | `reboot.warningDelay` | urgent phase before the time |
-| `active-hours-start` | integer | 8 | `reboot.activeHours.start` (`null` → 0) | `start = end`: no active hours |
-| `active-hours-end` | integer | 18 | `reboot.activeHours.end` (`null` → 0) | |
+| `active-hours-start` | integer | 8 | `reboot.activeHours.start` if set, otherwise `reboot.activeHours.userDefault.start`; 0 when `reboot.activeHours.enable = false` | `start = end`: no active hours |
+| `active-hours-end` | integer | 18 | `reboot.activeHours.end` if set, otherwise `reboot.activeHours.userDefault.end`; 0 without active hours | |
+| `active-hours-user` | boolean | false | true when `reboot.activeHours.start` and `end` are `null` (module default) and active hours are enabled | the two keys above are then a default value that the user may change (§3.4.1) |
+| `active-hours-max-length` | integer | 18 | `reboot.activeHours.maxLength` | longest active hours a user may choose |
+| `active-hours-latest-end` | integer | 22 | `reboot.activeHours.latestEnd` | latest end a user may choose; wake-up time of desktops in that case (§3.13) |
 | `allow-user-schedule` | boolean | true | `reboot.allowUserSchedule` | scheduling methods allowed |
 | `opportunistic-enabled` | boolean | true | `reboot.night.enable` | §3.7 |
 | `opportunistic-random-delay` | integer | 1800 | `reboot.night.randomDelay` | spread over the fleet |

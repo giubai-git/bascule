@@ -6,11 +6,15 @@
 
 use std::time::Instant;
 
-use super::{ACTION_MANAGE, ACTION_SCHEDULE, Daemon, RATE_LIMIT, REASON_RE, REBOOT_SOON_INTERVAL};
+use super::{ACTION_ACTIVE_HOURS, ACTION_MANAGE, ACTION_SCHEDULE, Daemon, RATE_LIMIT, REASON_RE, REBOOT_SOON_INTERVAL};
 use crate::iface::ReprError;
 use crate::journal::Event;
 use crate::system::{self, SysApi};
 use crate::time::{RealTime, RefTime};
+
+fn other_sessions() -> ReprError {
+    ReprError::OtherSessions("Another session is open on this computer.".into())
+}
 
 impl<S: SysApi> Daemon<S> {
     // ------------------------------------------------------------ D-Bus actions
@@ -55,16 +59,56 @@ impl<S: SysApi> Daemon<S> {
                 ReprError::NotAuthorized("Scheduling is reserved for the active local session.".into()),
             ));
         }
-        // logind unavailable: refused (the rule must not open on an error)
-        let others =
-            self.sys.sessions().await.map_or(true, |l| l.iter().any(|s| system::interactive(&s.class) && s.uid != uid));
-        if others {
-            return Err(Self::refuse(
-                uid,
-                ReprError::OtherSessions("Another session is open on this computer.".into()),
-            ));
+        if self.other_sessions(uid).await {
+            return Err(Self::refuse(uid, other_sessions()));
         }
         Ok(uid)
+    }
+
+    /// Another interactive session than the caller's is open; logind unavailable: true (the
+    /// rule must not open on an error).
+    async fn other_sessions(&self, uid: u32) -> bool {
+        self.sys.sessions().await.map_or(true, |l| l.iter().any(|s| system::interactive(&s.class) && s.uid != uid))
+    }
+
+    /// Active hours chosen by the user of the active local session (§3.4): within the limits of
+    /// the settings; the default value is stored as "no choice", so that a new default applies.
+    ///
+    /// # Errors
+    ///
+    /// Named error of the interface when a check refuses (logged as `active-hours-refused`).
+    pub async fn set_active_hours(&mut self, sender: &str, start: u8, end: u8) -> Result<(), ReprError> {
+        let uid = self.caller(sender).await?;
+        let result = self.set_active_hours_as(uid, sender, i64::from(start), i64::from(end)).await;
+        result.inspect_err(|e| journal!(Event::ActiveHoursRefused, uid = uid, reason = e.kind()))
+    }
+
+    async fn set_active_hours_as(&mut self, uid: u32, sender: &str, start: i64, end: i64) -> Result<(), ReprError> {
+        let s = &self.settings;
+        if !s.active_hours_user {
+            return Err(ReprError::Disabled("Active hours are set by the administrator.".into()));
+        }
+        if !self.sys.authorized(sender, ACTION_ACTIVE_HOURS).await {
+            return Err(ReprError::NotAuthorized("Active hours are reserved for the active local session.".into()));
+        }
+        if self.other_sessions(uid).await {
+            return Err(other_sessions());
+        }
+        let s = &self.settings;
+        if !s.user_hours_allowed(start, end) {
+            return Err(ReprError::OutOfWindow(format!(
+                "Active hours outside the allowed range: {} hours at most, ending at {}:00 at the latest.",
+                s.active_hours_max_length, s.active_hours_latest_end
+            )));
+        }
+        let default = (start, end) == (s.active_hours_start, s.active_hours_end);
+        self.state.user_active_hours = (!default).then_some((start, end));
+        // Published and kept now: the next pass may stop early (boot loader unreadable)
+        let hour = |h: i64| u8::try_from(h).unwrap_or(0);
+        self.view.active_hours = (hour(start), hour(end));
+        self.save(false);
+        journal!(Event::ActiveHoursChanged, uid = uid, start = start, end = end, default = default);
+        Ok(())
     }
 
     /// Schedule asked by the user of the active local session (real time).
