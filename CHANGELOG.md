@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-21
+
 ### Added
 
 - Active hours chosen by the user, as in Windows Update: when `reboot.activeHours.start` and `end` are left unset (new default), the hours start at 8:00 – 18:00 (`reboot.activeHours.userDefault`) and the user of the active local session can change them from the Updates window ("Active hours" row, then a dialog with the start, the end and "Restore the default"). Limits: at most 18 hours (`maxLength`), ending by 22:00 at the latest (`latestEnd`), so that a restart window always remains. Kept per computer across restarts. D-Bus method `SetActiveHours`, polkit action `fr.giubai.bascule.active-hours` (active local session), events `active-hours-changed` and `active-hours-refused`.
@@ -156,7 +158,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 First version: `basculed` daemon, Updates application, `basculectl` tool, NixOS module `services.bascule` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
 
-[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/giubai-git/bascule/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/giubai-git/bascule/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/giubai-git/bascule/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/giubai-git/bascule/compare/v0.3.0...v0.4.0
