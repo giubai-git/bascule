@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-21
+
 ### Changed
 
 - State icons: the colors tell a level, no longer a hue, since the theme chooses the hues (GNOME Shell draws the top bar with an orange warning color, so the "yellow" star of "restart needed" looked like the orange dot of the last day). The badge now rises with the urgency: star in the color of the top bar (restart needed, no alert yet), dot in the warning color (less than 24 h), disc with "!" in the error color (urgent); the shapes alone still tell the states apart. The dot is no longer drawn as two layers.
@@ -166,7 +168,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 First version: `basculed` daemon, Updates application, `basculectl` tool, NixOS module `services.bascule` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
 
-[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/giubai-git/bascule/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/giubai-git/bascule/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/giubai-git/bascule/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/giubai-git/bascule/compare/v0.4.0...v0.5.0
