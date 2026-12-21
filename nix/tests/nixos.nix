@@ -71,6 +71,14 @@ pkgs.testers.runNixOSTest {
     with subtest("Scheduling refused outside the active local session"):
         machine.fail("su - agent -c 'busctl call fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 Schedule t 4102444800'")
 
+    with subtest("Active hours: default 8-18, changed only from the active local session"):
+        machine.succeed("busctl get-property fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 ActiveHours | grep -qx '(yy) 8 18'")
+        machine.succeed("pkaction --action-id fr.giubai.bascule.active-hours")
+        # Allowed by the D-Bus policy, refused by polkit (agent has no active local session)
+        out = machine.fail("su - agent -c 'busctl call fr.giubai.Bascule1 /fr/giubai/Bascule1 fr.giubai.Bascule1 SetActiveHours yy 7 17 2>&1'")
+        assert "active local session" in out, out
+        machine.succeed("basculectl config --json | grep -q '\"active-hours-user\": true'")
+
     with subtest("Support refused without group"):
         machine.fail("basculectl reboot-soon --reason INC-123456")
 
