@@ -548,9 +548,7 @@ in
           {
             # GNOME Shell makes links in notification bodies clickable (Util.findUrls):
             # a link in a note would bypass the allowed prefixes
-            assertion = lib.all (t: builtins.match linkPattern t == null) (
-              lib.concatMap noteTexts allNotes
-            );
+            assertion = lib.all (t: builtins.match linkPattern t == null) (lib.concatMap noteTexts allNotes);
             message = "services.bascule.release.versions: no link in the titles and descriptions of the notes (web address, www., domain/path); use the url of the note or the detailsUrl of the version.";
           }
           {
@@ -562,9 +560,7 @@ in
             message = "services.bascule.release.versions: the detailsUrl of a version must start with one of the prefixes of release.allowedUrlPrefixes.";
           }
           {
-            assertion = lib.all (
-              v: v.maxDeferral == null || v.maxDeferral > cfg.reboot.warningDelay
-            ) versions;
+            assertion = lib.all (v: v.maxDeferral == null || v.maxDeferral > cfg.reboot.warningDelay) versions;
             message = "services.bascule.release.versions: the maxDeferral of a version must be greater than reboot.warningDelay.";
           }
           {
@@ -649,39 +645,43 @@ in
         # Daemon permissions: restart, delay inhibitors, wake-up timer. Nothing else.
         # Support: the manage action is granted to the declared group only.
         security.polkit.extraConfig = ''
-          polkit.addRule(function (action, subject) {
-            if (subject.user != "${user}") {
-              return polkit.Result.NOT_HANDLED;
-            }
-            if (action.id == "org.freedesktop.login1.reboot" ||
-                action.id == "org.freedesktop.login1.reboot-multiple-sessions" ||
-                action.id == "org.freedesktop.login1.inhibit-delay-sleep" ||
-                action.id == "org.freedesktop.login1.inhibit-delay-shutdown") {
-              return polkit.Result.YES;
-            }
+          
+                    polkit.addRule(function (action, subject) {
+                      if (subject.user != "${user}") {
+                        return polkit.Result.NOT_HANDLED;
+                      }
+                      if (action.id == "org.freedesktop.login1.reboot" ||
+                          action.id == "org.freedesktop.login1.reboot-multiple-sessions" ||
+                          action.id == "org.freedesktop.login1.inhibit-delay-sleep" ||
+                          action.id == "org.freedesktop.login1.inhibit-delay-shutdown") {
+                        return polkit.Result.YES;
+                      }
         ''
         + optionalString wakeEnabled ''
-          // Wake-up timer only, start and stop verbs only
-          if (action.id == "org.freedesktop.systemd1.manage-units" &&
-              action.lookup("unit") == "bascule-wake.timer" &&
-              (action.lookup("verb") == "start" || action.lookup("verb") == "stop")) {
-            return polkit.Result.YES;
-          }
+          
+                    // Wake-up timer only, start and stop verbs only
+                    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+                        action.lookup("unit") == "bascule-wake.timer" &&
+                        (action.lookup("verb") == "start" || action.lookup("verb") == "stop")) {
+                      return polkit.Result.YES;
+                    }
         ''
         + ''
-            return polkit.Result.NOT_HANDLED;
-          });
+          
+                      return polkit.Result.NOT_HANDLED;
+                    });
         ''
         + optionalString (cfg.support.groups != [ ]) ''
-          polkit.addRule(function (action, subject) {
-            if (action.id == "fr.giubai.bascule.manage" &&
-                ${builtins.toJSON cfg.support.groups}.some(function (group) {
-                  return subject.isInGroup(group);
-                })) {
-              return polkit.Result.YES;
-            }
-            return polkit.Result.NOT_HANDLED;
-          });
+          
+                    polkit.addRule(function (action, subject) {
+                      if (action.id == "fr.giubai.bascule.manage" &&
+                          ${builtins.toJSON cfg.support.groups}.some(function (group) {
+                            return subject.isInGroup(group);
+                          })) {
+                        return polkit.Result.YES;
+                      }
+                      return polkit.Result.NOT_HANDLED;
+                    });
         '';
 
         systemd.services.basculed = {
