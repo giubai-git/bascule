@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-name: Prepare release
+name: 🚀 Prepare release
 
 # Run by hand (Actions tab, "Prepare release", "Run workflow"): opens the pull request of a release,
 # so that no file is edited by hand. tools/prepare_release.py writes the new version wherever it
