@@ -20,6 +20,7 @@ import subprocess
 import sys
 import zoneinfo
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -28,17 +29,73 @@ NOW = int(dt.datetime(2026, 12, 14, 10, 12, tzinfo=TZ).timestamp())  # Monday mo
 FRIDAY_18 = int(dt.datetime(2026, 12, 18, 18, 0, tzinfo=TZ).timestamp())
 SCALE = 2
 SCENES = ("pending", "schedule", "urgent", "history", "hours")
-NOTES = [  # title, description, category, url
+Note = tuple[str, str, str, str]  # title, description, category, url
+# Version log of the pending generation, newest first (option release.versions)
+LOG: list[tuple[str, list[Note]]] = [
     (
-        "Teams meeting links",
-        "A meeting link received by e-mail now opens in Teams, without going through the browser.",
-        "improvement",
-        "https://intranet.example.org/whats-new/teams",
+        "2026.12.2",
+        [
+            (
+                "Teams meeting links",
+                "A meeting link received by e-mail now opens in Teams, without going through the browser.",
+                "improvement",
+                "https://intranet.example.org/whats-new/teams",
+            ),
+            ("Printing on the floor printers", "Documents no longer stay stuck in the queue.", "fix", ""),
+        ],
     ),
-    ("Faster start-up", "The computer is ready about ten seconds earlier.", "improvement", ""),
-    ("New wallpaper", "", "new", ""),
-    ("Printing on the floor printers", "Documents no longer stay stuck in the queue.", "fix", ""),
+    # Never booted: announced with 2026.12.2
+    ("2026.12.1", [("Faster start-up", "The computer is ready about ten seconds earlier.", "improvement", "")]),
+    ("2026.11.2", [("New wallpaper", "Chosen by the staff.", "new", "")]),  # booted
+    (
+        "2026.11",
+        [
+            (
+                "LibreOffice 25.8",
+                "Documents from the city hall open with the right fonts.",
+                "new",
+                "https://intranet.example.org/whats-new/libreoffice",
+            ),
+            ("Wi-Fi at the reception desk", "The connection no longer drops every hour.", "fix", ""),
+        ],
+    ),
+    ("2026.10", [("Firefox 140", "", "new", "")]),
 ]
+BOOTED = "2026.11.2"
+# History, oldest first: one entry per version (2026.09 is no longer in the log: no notes)
+HISTORY = [
+    (NOW - 97 * 86400, "2026.09", "user"),
+    (NOW - 62 * 86400, "2026.10", "opportunistic"),
+    (NOW - 20 * 86400, "2026.11.2", "schedule"),  # 2026.11 was never booted
+]
+
+
+def log_notes(versions: list[tuple[str, list[Note]]]) -> list[Note]:
+    """Notes of several versions, newest first, without duplicates by title, 10 at most."""
+    notes: list[Note] = []
+    for n in (n for _, ns in versions for n in ns):
+        if n[0] not in [m[0] for m in notes]:
+            notes.append(n)
+    return notes[:10]
+
+
+def announced() -> list[tuple[str, list[Note]]]:
+    """Versions announced by the pending generation: those before the booted version (§3.12)."""
+    names = [v for v, _ in LOG]
+    return LOG[: names.index(BOOTED)]
+
+
+def history_notes(version: str, previous: str | None) -> list[Note]:
+    """Notes of a history entry, read from the booted log (§3.6)."""
+    booted = LOG[[v for v, _ in LOG].index(BOOTED) :]
+    names = [v for v, _ in booted]
+    if version not in names:
+        return []
+    at = names.index(version)
+    if previous in names:
+        prev = names.index(previous)
+        return log_notes(booted[at:prev]) if prev > at else []
+    return log_notes(booted[at : at + 1])
 
 
 # ---------------------------------------------------------------- fake daemon (child process)
@@ -50,7 +107,7 @@ def fake_daemon(scene: str) -> None:
 
     urgent = scene == "urgent"
 
-    def items(notes: list[tuple[str, str, str, str]]) -> GLib.Variant:
+    def items(notes: list[Note]) -> GLib.Variant:
         keys = ("title", "description", "category", "url")
         return GLib.Variant("aa{sv}", [{k: GLib.Variant("s", v) for k, v in zip(keys, n, strict=True)} for n in notes])
 
@@ -68,11 +125,11 @@ def fake_daemon(scene: str) -> None:
         "Release": GLib.Variant(
             "a{sv}",
             {
-                "version": GLib.Variant("s", "2026.12"),
-                "announce": GLib.Variant("b", True),
+                "version": GLib.Variant("s", LOG[0][0]),
+                "announce": GLib.Variant("b", bool(announced())),
                 "security": GLib.Variant("b", False),
-                "notes": GLib.Variant("as", [n[0] for n in NOTES]),
-                "items": items(NOTES),
+                "notes": GLib.Variant("as", [n[0] for n in log_notes(announced())]),
+                "items": items(log_notes(announced())),
                 "detailsUrl": GLib.Variant("s", "https://intranet.example.org/whats-new"),
             },
         ),
@@ -91,13 +148,12 @@ def fake_daemon(scene: str) -> None:
             },
         ),
     }
-    history = [  # oldest first, as sent by the daemon; 2026.12 is still pending
-        (NOW - 97 * 86400, "2026.09", "user", []),
-        (NOW - 62 * 86400, "2026.10", "opportunistic", NOTES[2:]),
-        (NOW - 34 * 86400, "2026.11", "schedule", NOTES[1:2]),
+    history = [  # oldest first, as sent by the daemon, with the notes it computes
+        (t, version, reason, history_notes(version, HISTORY[k - 1][1] if k else None))
+        for k, (t, version, reason) in enumerate(HISTORY)
     ]
 
-    def entry(t: int, version: str, reason: str, notes: list[tuple[str, str, str, str]]) -> dict[str, GLib.Variant]:
+    def entry(t: int, version: str, reason: str, notes: list[Note]) -> dict[str, GLib.Variant]:
         return {
             "time": GLib.Variant("t", t),
             "version": GLib.Variant("s", version),
@@ -137,6 +193,23 @@ def fake_daemon(scene: str) -> None:
 
 
 # ---------------------------------------------------------------- application (child process)
+
+
+def expand_latest(widget: Any) -> bool:  # noqa: ANN401 (Gtk.Widget, imported late)
+    """Opens the most recent history entry, to show the notes it brought."""
+    from gi.repository import Adw
+
+    stack = [widget]
+    while stack:
+        w = stack.pop(0)
+        if isinstance(w, Adw.ExpanderRow):
+            w.set_expanded(True)
+            return False
+        child = w.get_first_child()
+        while child is not None:
+            stack.append(child)
+            child = child.get_next_sibling()
+    return False
 
 
 def application(scene: str, out: str) -> None:
@@ -190,7 +263,7 @@ def application(scene: str, out: str) -> None:
 
         win = app.window = MainWindow(app)
         win.connect("close-request", app._on_close)
-        win.set_default_size(560, 940 if scene != "history" else 420)
+        win.set_default_size(560, 940 if scene != "history" else 640)
         app.present()
         if scene == "schedule":
             app.activate_action("schedule", None)
@@ -198,6 +271,7 @@ def application(scene: str, out: str) -> None:
             app.activate_action("active-hours", None)
         elif scene == "history":
             win.show_history()
+            GLib.timeout_add(500, expand_latest, win)
         GLib.timeout_add(1500, render, win)
         return False
 
