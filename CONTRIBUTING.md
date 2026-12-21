@@ -72,12 +72,10 @@ To add a language: copy `po/bascule.pot` to `po/<lang>.po`, translate it, add `<
 
 ## Screenshots
 
-The images of the README (`docs/screenshots/`) are made by the real application, against a fake daemon, at a fixed date. After a visible change of the window or of the texts:
+The images of the README (`docs/screenshots/`) are made by the real application, in English, against a fake daemon, at a fixed date. After a visible change of the window or of the texts:
 
 ```sh
-mkdir -p /tmp/locale/fr/LC_MESSAGES && msgfmt po/fr.po -o /tmp/locale/fr/LC_MESSAGES/bascule.mo
-BASCULE_LOCALEDIR=/tmp/locale xvfb-run -a -s "-screen 0 1600x1200x24" \
-    dbus-run-session -- python3 docs/screenshots/capture.py
+xvfb-run -a -s "-screen 0 1600x1200x24" dbus-run-session -- python3 docs/screenshots/capture.py
 ```
 
 It needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons with SVG support (librsvg) and the Inter font.

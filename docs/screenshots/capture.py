@@ -7,9 +7,7 @@
 The application runs against a fake daemon (same D-Bus interface, values chosen per scene) at a
 fixed date, and each window is rendered to a PNG file by GTK itself. Run from the repository root:
 
-    msgfmt po/fr.po -o /tmp/locale/fr/LC_MESSAGES/bascule.mo
-    BASCULE_LOCALEDIR=/tmp/locale xvfb-run -s "-screen 0 1600x1200x24" \
-        dbus-run-session -- python3 docs/screenshots/capture.py
+    xvfb-run -s "-screen 0 1600x1200x24" dbus-run-session -- python3 docs/screenshots/capture.py
 
 Needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons and the Inter font.
 """
@@ -30,36 +28,23 @@ NOW = int(dt.datetime(2026, 12, 14, 10, 12, tzinfo=TZ).timestamp())  # Monday mo
 FRIDAY_18 = int(dt.datetime(2026, 12, 18, 18, 0, tzinfo=TZ).timestamp())
 SCALE = 2
 SCENES = ("pending", "schedule", "urgent", "history", "hours")
-NOTES = {  # title, description, category, url
-    "en": [
-        (
-            "Teams meeting links",
-            "A meeting link received by e-mail now opens in Teams, without going through the browser.",
-            "improvement",
-            "https://intranet.example.org/whats-new/teams",
-        ),
-        ("Faster start-up", "The computer is ready about ten seconds earlier.", "improvement", ""),
-        ("New wallpaper", "", "new", ""),
-        ("Printing on the floor printers", "Documents no longer stay stuck in the queue.", "fix", ""),
-    ],
-    "fr": [
-        (
-            "Liens de réunion Teams",
-            "Un lien de réunion reçu par courriel s'ouvre maintenant dans Teams, sans passer par le navigateur.",
-            "improvement",
-            "https://intranet.example.org/nouveautes/teams",
-        ),
-        ("Démarrage plus rapide", "Le poste est prêt une dizaine de secondes plus tôt.", "improvement", ""),
-        ("Nouveau fond d'écran", "", "new", ""),
-        ("Impression sur les imprimantes d'étage", "Les documents ne restent plus bloqués dans la file.", "fix", ""),
-    ],
-}
+NOTES = [  # title, description, category, url
+    (
+        "Teams meeting links",
+        "A meeting link received by e-mail now opens in Teams, without going through the browser.",
+        "improvement",
+        "https://intranet.example.org/whats-new/teams",
+    ),
+    ("Faster start-up", "The computer is ready about ten seconds earlier.", "improvement", ""),
+    ("New wallpaper", "", "new", ""),
+    ("Printing on the floor printers", "Documents no longer stay stuck in the queue.", "fix", ""),
+]
 
 
 # ---------------------------------------------------------------- fake daemon (child process)
 
 
-def fake_daemon(scene: str, lang: str) -> None:
+def fake_daemon(scene: str) -> None:
     """Serve the daemon interface with the values of a scene, until killed."""
     from gi.repository import Gio, GLib
 
@@ -86,8 +71,8 @@ def fake_daemon(scene: str, lang: str) -> None:
                 "version": GLib.Variant("s", "2026.12"),
                 "announce": GLib.Variant("b", True),
                 "security": GLib.Variant("b", False),
-                "notes": GLib.Variant("as", [n[0] for n in NOTES[lang]]),
-                "items": items(NOTES[lang]),
+                "notes": GLib.Variant("as", [n[0] for n in NOTES]),
+                "items": items(NOTES),
                 "detailsUrl": GLib.Variant("s", "https://intranet.example.org/whats-new"),
             },
         ),
@@ -108,8 +93,8 @@ def fake_daemon(scene: str, lang: str) -> None:
     }
     history = [  # oldest first, as sent by the daemon; 2026.12 is still pending
         (NOW - 97 * 86400, "2026.09", "user", []),
-        (NOW - 62 * 86400, "2026.10", "opportunistic", NOTES[lang][2:]),
-        (NOW - 34 * 86400, "2026.11", "schedule", NOTES[lang][1:2]),
+        (NOW - 62 * 86400, "2026.10", "opportunistic", NOTES[2:]),
+        (NOW - 34 * 86400, "2026.11", "schedule", NOTES[1:2]),
     ]
 
     def entry(t: int, version: str, reason: str, notes: list[tuple[str, str, str, str]]) -> dict[str, GLib.Variant]:
@@ -224,31 +209,28 @@ def application(scene: str, out: str) -> None:
 
 
 def main() -> None:
-    """Render every scene in both languages."""
-    if len(sys.argv) == 4 and sys.argv[1] == "--daemon":
-        return fake_daemon(sys.argv[2], sys.argv[3])
+    """Render every scene, in English."""
+    if len(sys.argv) == 3 and sys.argv[1] == "--daemon":
+        return fake_daemon(sys.argv[2])
     if len(sys.argv) == 4 and sys.argv[1] == "--app":
         return application(sys.argv[2], sys.argv[3])
-    for lang in ("en", "fr"):
-        env = dict(
-            os.environ,
-            LANGUAGE=lang,
-            LANG="fr_FR.UTF-8" if lang == "fr" else "en_US.UTF-8",
-            BASCULE_BUS="session",
-            BASCULE_SKIP_SESSION_CHECK="1",
-            GTK_A11Y="none",
-        )
-        for scene in SCENES:
-            daemon = subprocess.Popen(
-                [sys.executable, __file__, "--daemon", scene, lang], stdout=subprocess.PIPE, text=True
-            )
-            assert daemon.stdout is not None
-            assert daemon.stdout.readline().strip() == "ready"
-            out = HERE / f"{scene}.{lang}.png"
-            subprocess.run([sys.executable, __file__, "--app", scene, out], env=env, check=True, timeout=60)
-            daemon.terminate()
-            daemon.wait()
-            print(out)
+    env = dict(
+        os.environ,
+        LANGUAGE="en",
+        LANG="en_US.UTF-8",
+        BASCULE_BUS="session",
+        BASCULE_SKIP_SESSION_CHECK="1",
+        GTK_A11Y="none",
+    )
+    for scene in SCENES:
+        daemon = subprocess.Popen([sys.executable, __file__, "--daemon", scene], stdout=subprocess.PIPE, text=True)
+        assert daemon.stdout is not None
+        assert daemon.stdout.readline().strip() == "ready"
+        out = HERE / f"{scene}.en.png"  # name kept: the AppStream file links to these images
+        subprocess.run([sys.executable, __file__, "--app", scene, out], env=env, check=True, timeout=60)
+        daemon.terminate()
+        daemon.wait()
+        print(out)
 
 
 if __name__ == "__main__":

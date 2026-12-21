@@ -1,7 +1,5 @@
 # Bascule
 
-*English · [Français](README.fr.md)*
-
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/giubai-git/bascule/badge)](https://scorecard.dev/viewer/?uri=github.com/giubai-git/bascule)
 
 **Bascule restarts NixOS computers after an update, at a time that suits the people who use them.**
