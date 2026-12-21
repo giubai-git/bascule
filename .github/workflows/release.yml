@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-name: 🚀 Release
+name: Release
 
 # When the maintainer pushes a signed tag vX.Y.Z (git tag -s vX.Y.Z -m "Bascule X.Y.Z"), this
 # workflow creates the release: first as a draft, with the notes of the version in CHANGELOG.md, the
