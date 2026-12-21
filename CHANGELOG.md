@@ -4,6 +4,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Added
+
+- Active hours chosen by the user, as in Windows Update: when `reboot.activeHours.start` and `end` are left unset (new default), the hours start at 8:00 – 18:00 (`reboot.activeHours.userDefault`) and the user of the active local session can change them from the Updates window ("Active hours" row, then a dialog with the start, the end and "Restore the default"). Limits: at most 18 hours (`maxLength`), ending by 22:00 at the latest (`latestEnd`), so that a restart window always remains. Kept per computer across restarts. D-Bus method `SetActiveHours`, polkit action `fr.giubai.bascule.active-hours` (active local session), events `active-hours-changed` and `active-hours-refused`.
+
+### Changed
+
+- **Breaking**: `reboot.activeHours.start` and `end` now default to `null`, which means "left to the user" (see above); setting them imposes the hours, as before. No active hours at all is now `reboot.activeHours.enable = false` (previously both set to `null`). The hours set by the administrator must have their start before their end.
+- When users may change their active hours, desktops are woken up for the night restart at `latestEnd` (22:00), never inside the active hours.
+
 ## [0.5.1] — 2026-12-21
 
 ### Fixed

@@ -18,7 +18,7 @@ from gi.repository import Adw, Gio, Gtk  # noqa: E402
 
 from ..common import notes as whats_new  # noqa: E402
 from ..common import text  # noqa: E402
-from ..common.contract import BootCheck, Phase, Snapshot  # noqa: E402
+from ..common.contract import BootCheck, Phase, Snapshot, UserHours  # noqa: E402
 from ..common.i18n import _  # noqa: E402
 from .tray import ICON_SOON, ICON_URGENT, state_icon  # noqa: E402
 
@@ -120,6 +120,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.hours = Adw.ActionRow(title=_("Active hours"), subtitle=_("Set by the IT department"))
         self.hours_value = _label("", "dim-label", wrap=False)
         self.hours.add_suffix(self.hours_value)
+        # Shown when the user may change them (row activatable)
+        self.hours_next = Gtk.Image(icon_name="go-next-symbolic", accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        self.hours.add_suffix(self.hours_next)
+        self.hours.connect("activated", lambda *_: self.app.activate_action("active-hours", None))
         info.add(self.hours)
         history = Adw.ActionRow(title=_("Update history"), activatable=True)
         history.add_suffix(Gtk.Image(icon_name="go-next-symbolic", accessible_role=Gtk.AccessibleRole.PRESENTATION))
@@ -180,6 +184,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.notes.set_visible(bool(groups))
         self.details.set_visible(bool(rel.details_url))
         self.hours_value.set_label(text.active_hours(*s.active_hours))
+        editable = s.user_hours is not None
+        self.hours.set_activatable(editable)
+        self.hours_next.set_visible(editable)
+        self.hours.set_subtitle(_("You can change them") if editable else _("Set by the IT department"))
 
     def note_row(self, note: whats_new.Note) -> Adw.ActionRow:
         """Title, description under it, "Learn more" button of the note."""
@@ -335,6 +343,96 @@ class ScheduleDialog(Adw.Dialog):
         when = int(local.timestamp())
         if self.app.client is not None:
             self.app.client.schedule(when, self._done)
+
+    def _done(self, error: str) -> None:
+        if error:
+            self.app.window_toast(error)
+        else:
+            self.close()
+
+
+class ActiveHoursDialog(Adw.Dialog):
+    """Active hours chosen by the user (§4.2): start and end, within the limits of the daemon."""
+
+    def __init__(self, app: App, current: tuple[int, int], limits: UserHours) -> None:
+        super().__init__(title=_("Active hours"), content_width=420)
+        self.app = app
+        self.limits = limits
+        box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=18,
+            margin_top=12,
+            margin_bottom=24,
+            margin_start=24,
+            margin_end=24,
+        )
+        never = _("The computer never restarts automatically during these hours.")
+        limit = _("At most {length} hours, ending at {latest}:00 at the latest.")
+        explanation = never + " " + limit.format(length=limits.max_length, latest=limits.latest_end)
+        box.append(_label(explanation, "dim-label"))
+        hour = _("{hour}:00")
+        self.start = Gtk.DropDown.new_from_strings([hour.format(hour=h) for h in range(24)])
+        self.end = Gtk.DropDown.new_from_strings([hour.format(hour=h) for h in range(1, limits.latest_end + 1)])
+        grid = Gtk.Grid(column_spacing=12, row_spacing=6, column_homogeneous=True)
+        for column, (caption, widget) in enumerate(((_("Start"), self.start), (_("End"), self.end))):
+            # Accessible name: the visible caption is not linked to the field
+            widget.update_property([Gtk.AccessibleProperty.LABEL], [caption])
+            grid.attach(_label(caption, "caption-heading"), column, 0, 1, 1)
+            grid.attach(widget, column, 1, 1, 1)
+        box.append(grid)
+        self.problem = _label("", "error")
+        box.append(self.problem)
+
+        default = Gtk.Button(label=_("Restore the default ({hours})").format(hours=text.active_hours(*limits.default)))
+        default.add_css_class("flat")
+        default.connect("clicked", lambda *_: self._set(limits.default))
+        box.append(default)
+        actions = Gtk.Box(spacing=12, homogeneous=True)
+        cancel = Gtk.Button(label=_("Cancel"))
+        cancel.connect("clicked", lambda *_: self.close())
+        self.ok = Gtk.Button(label=_("Save"))
+        self.ok.add_css_class("suggested-action")
+        self.ok.connect("clicked", lambda *_: self._confirm())
+        actions.append(cancel)
+        actions.append(self.ok)
+        box.append(actions)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        toolbar.set_content(box)
+        self.set_child(toolbar)
+        self.set_default_widget(self.ok)
+        self.start.connect("notify::selected", lambda *_: self._check())
+        self.end.connect("notify::selected", lambda *_: self._check())
+        self._set(current if limits.allowed(*current) else limits.default)
+
+    def chosen(self) -> tuple[int, int]:
+        """Hours selected in the dialog (start, end)."""
+        return int(self.start.get_selected()), int(self.end.get_selected()) + 1
+
+    def _set(self, hours: tuple[int, int]) -> None:
+        start, end = hours
+        self.start.set_selected(min(max(start, 0), 23))
+        self.end.set_selected(min(max(end, 1), self.limits.latest_end) - 1)
+        self._check()
+
+    def _check(self) -> None:
+        """Save only hours the daemon accepts; say why otherwise."""
+        start, end = self.chosen()
+        if end <= start:
+            problem = _("The end must be after the start.")
+        elif end - start > self.limits.max_length:
+            problem = _("At most {length} hours.").format(length=self.limits.max_length)
+        else:
+            problem = ""
+        self.problem.set_label(problem)
+        self.problem.set_visible(bool(problem))
+        self.ok.set_sensitive(not problem)
+
+    def _confirm(self) -> None:
+        start, end = self.chosen()
+        if self.limits.allowed(start, end) and self.app.client is not None:
+            self.app.client.set_active_hours(start, end, self._done)
 
     def _done(self, error: str) -> None:
         if error:

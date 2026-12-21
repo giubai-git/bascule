@@ -245,8 +245,19 @@ def history_reason(reason: str) -> str:
     }.get(reason, reason)
 
 
-def daemon_error(name: str, fallback: str) -> str:
-    """Message of a named daemon error (fr.giubai.Bascule1.Error.<name>), in the session language."""
+def daemon_error(name: str, fallback: str, *, hours: bool = False) -> str:
+    """Message of a named daemon error (fr.giubai.Bascule1.Error.<name>), in the session language.
+
+    `hours`: answer to a change of the active hours, whose refusals have their own wording.
+    """
+    if hours:
+        about_hours = {
+            "Disabled": _("Active hours are set by the IT department."),
+            "NotAuthorized": _("Active hours can only be changed from the active local session."),
+            "OutOfWindow": _("These active hours are not allowed."),
+        }
+        if name in about_hours:
+            return about_hours[name]
     messages = {
         "TooManyRequests": _("Too many requests: try again in a minute."),
         "Disabled": _("Scheduling is disabled on this computer."),

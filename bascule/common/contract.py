@@ -44,7 +44,12 @@ PROPERTIES: Final = {
 }
 
 # Method -> (input types, output types)
-METHODS: Final = {"Schedule": ("t", ""), "CancelSchedule": ("", ""), "GetHistory": ("", "aa{sv}")}
+METHODS: Final = {
+    "Schedule": ("t", ""),
+    "CancelSchedule": ("", ""),
+    "GetHistory": ("", "aa{sv}"),
+    "SetActiveHours": ("yy", ""),
+}
 
 # Restart less than this away: frequent reminders, "soon" icon (seconds)
 CLOSE: Final = 24 * 3600
@@ -92,6 +97,19 @@ class Release:
 
 
 @dataclass(frozen=True)
+class UserHours:
+    """Active hours left to the user (`UiSettings`): default value and limits of a choice."""
+
+    default: tuple[int, int] = (8, 18)
+    max_length: int = 18
+    latest_end: int = 22
+
+    def allowed(self, start: int, end: int) -> bool:
+        """Same rule as the daemon: start before end, `max_length` hours at most, ending by `latest_end`."""
+        return 0 <= start < end and end - start <= self.max_length and end <= self.latest_end
+
+
+@dataclass(frozen=True)
 class Snapshot:
     """Daemon properties read by the application.
 
@@ -112,6 +130,8 @@ class Snapshot:
     reminder_interval: int = 3600
     product_name: str = ""
     always_show_icon: bool = False
+    # None: active hours set by the administrator
+    user_hours: UserHours | None = None
 
     @property
     def can_schedule(self) -> bool:
@@ -126,6 +146,15 @@ class Snapshot:
         ui = dict(props.get("UiSettings") or {})
         start, end = props.get("ActiveHours", d.active_hours)
         low, high = props.get("ScheduleWindow", d.schedule_window)
+        user_hours = None
+        if ui.get("active-hours-user"):
+            u = UserHours()
+            default = tuple(int(h) for h in ui.get("active-hours-default", u.default))
+            user_hours = UserHours(
+                default=(default[0], default[1]) if len(default) == 2 else u.default,
+                max_length=int(ui.get("active-hours-max-length", u.max_length)),
+                latest_end=int(ui.get("active-hours-latest-end", u.latest_end)),
+            )
         return cls(
             pending=bool(props.get("Pending", d.pending)),
             # A phase added by a newer daemon still means a pending restart
@@ -147,4 +176,5 @@ class Snapshot:
             reminder_interval=int(ui.get("reminder-interval") or d.reminder_interval),
             product_name=str(ui.get("product-name", d.product_name)),
             always_show_icon=bool(ui.get("always-show-icon", d.always_show_icon)),
+            user_hours=user_hours,
         )

@@ -47,6 +47,8 @@ class Client:
         return Snapshot.from_properties({n: self.get(n) for n in PROPERTIES if self.get(n) is not None})
 
     def _call(self, method: str, params: GLib.Variant | None, done: Callable[[str], None]) -> None:
+        hours = method == "SetActiveHours"
+
         def finish(proxy: Gio.DBusProxy, res: Gio.AsyncResult) -> None:
             try:
                 proxy.call_finish(res)
@@ -57,7 +59,7 @@ class Client:
                 remote = Gio.DBusError.get_remote_error(e) or ""
                 raw = e.message.split(": ", 2)[-1] if remote else e.message
                 done(
-                    text.daemon_error(remote.removeprefix(ERROR_PREFIX), raw)
+                    text.daemon_error(remote.removeprefix(ERROR_PREFIX), raw, hours=hours)
                     if remote.startswith(ERROR_PREFIX)
                     else raw
                 )
@@ -71,6 +73,10 @@ class Client:
     def cancel_schedule(self, done: Callable[[str], None]) -> None:
         """Cancel the user schedule; `done` gets the error, or ""."""
         self._call("CancelSchedule", None, done)
+
+    def set_active_hours(self, start: int, end: int, done: Callable[[str], None]) -> None:
+        """Ask the daemon for these active hours (local hours); `done` gets the error, or ""."""
+        self._call("SetActiveHours", GLib.Variant("(yy)", (start, end)), done)
 
     def history(self, done: Callable[[list[dict[str, Any]]], None]) -> None:
         """History (oldest first), delivered to `done` without blocking the interface; [] on error."""
