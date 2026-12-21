@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: 2026 Anthony Bailly
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Prepare release
+
+# Run by hand (Actions tab, "Prepare release", "Run workflow"): opens the pull request of a release,
+# so that no file is edited by hand. tools/prepare_release.py writes the new version wherever it
+# appears (Cargo.toml, both Cargo.lock, pyproject.toml, po/ headers, xgettext command of the
+# specification), moves the [Unreleased] section of CHANGELOG.md to the dated section of the
+# version and adds the AppStream entry with the two summaries given here. Refused without a change
+# if the version is not X.Y.Z greater than the current one, if [Unreleased] is empty, or if the tag
+# or the branch of the release already exists.
+#
+# Then: review the pull request, merge it (squash), and push the signed tag on main as before: the
+# Release workflow creates the release.
+#
+# A pull request opened with the token of the workflow starts no workflow (GitHub rule against
+# loops): the CI is therefore started on the branch by workflow_dispatch, which this token may do;
+# its checks are attached to the commit of the pull request. Needs the repository setting "Allow
+# GitHub Actions to create and approve pull requests" (Settings, Actions, General).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, X.Y.Z (Semantic Versioning, from the [Unreleased] section)"
+        required: true
+        type: string
+      summary:
+        description: "AppStream summary of the release, in English (one sentence)"
+        required: true
+        type: string
+      summary_fr:
+        description: "Same summary, in French"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Pull request of the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch of the release
+      pull-requests: write # open its pull request
+      actions: write # start the CI on the branch (workflow_dispatch)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0 # tags, to refuse a version already released
+          persist-credentials: false
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' <<< "$VERSION" \
+            || fail "$VERSION is not a version X.Y.Z"
+          ! git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || fail "the tag v$VERSION already exists"
+          ! git ls-remote --exit-code --heads origin "release/v$VERSION" >/dev/null \
+            || fail "the branch release/v$VERSION already exists: merge or delete it"
+      - name: Write the release in the files
+        env:
+          VERSION: ${{ inputs.version }}
+          SUMMARY: ${{ inputs.summary }}
+          SUMMARY_FR: ${{ inputs.summary_fr }}
+        run: python3 tools/prepare_release.py "$VERSION" --summary "$SUMMARY" --summary-fr "$SUMMARY_FR"
+      - name: Branch, pull request and CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          branch="release/v$VERSION"
+          git switch -c "$branch"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898283+github-actions[bot]@users.noreply.github.com" \
+            commit -a -m "Release $VERSION"
+          # Token passed in a header for this push only (not kept in .git/config)
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$branch"
+          {
+            echo "Release $VERSION, prepared by the Prepare release workflow (\`tools/prepare_release.py\`)."
+            echo
+            echo "## Notes of the version (CHANGELOG.md)"
+            echo
+            awk -v v="$VERSION" '/^## \[/ { if (p) exit; p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md
+            echo
+            echo "## Next steps"
+            echo
+            echo "1. Review the notes and the AppStream summaries; edit this branch if needed."
+            echo "2. Merge (squash), keeping the title \`Release $VERSION\`."
+            echo "3. Push the signed tag on main: \`git switch main && git pull --ff-only && git tag -s v$VERSION -m \"Bascule $VERSION\" && git push origin v$VERSION\`."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$branch" --title "Release $VERSION" --body-file "$RUNNER_TEMP/body.md"
+          gh workflow run ci.yml --ref "$branch"
