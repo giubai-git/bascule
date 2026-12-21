@@ -22,6 +22,7 @@ bascule-gtk                             (session)
   etc/xdg/autostart/fr.giubai.Bascule.desktop
   share/dbus-1/services/fr.giubai.Bascule.service
   share/icons/hicolor/scalable/apps/fr.giubai.Bascule.svg   (and -symbolic variants; Icon= in the .desktop files)
+  share/bascule/icons/hicolor/index.theme   (theme of its own for IconThemePath of the status icon: symbolic/apps, linked to the -symbolic variants)
   share/metainfo/fr.giubai.Bascule.metainfo.xml   (AppStream: name, description, developer, languages)
   share/locale/fr/LC_MESSAGES/bascule.mo   (French translation, §4.7)
   share/doc/bascule-gtk/LICENSE

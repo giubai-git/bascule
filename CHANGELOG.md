@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Fixed
+
+- Status icon shown as "…" in the GNOME panel (notably with `ui.alwaysShowIcon` when nothing is pending): the AppIndicator extension looks the icon up only in the `IconThemePath` folder, where a `hicolor` theme without `index.theme` does not list `symbolic/apps`, so no state icon was found and its loading placeholder stayed. `IconThemePath` now points to `share/bascule/icons`, a theme of its own with an `index.theme`.
+
 ## [0.5.0] — 2026-12-20
 
 ### Added
