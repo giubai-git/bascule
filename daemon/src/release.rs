@@ -556,7 +556,7 @@ pub(crate) mod tests {
         assert_eq!(titles(&s.notes), ["B", "A", "C"]);
         assert_eq!(target.max_deferral(&booted), 86400);
         // Target built from an older configuration: nothing announced
-        assert!(booted.announced(&target).is_empty());
+        assert_eq!(booted.announced(&target), []);
         // Booted system without log: every version of the target
         assert_eq!(target.announced(&Release::default()).len(), 3);
         // Nothing in common: every version
@@ -579,8 +579,8 @@ pub(crate) mod tests {
         assert_eq!(h("v2", Some("v0")), ["B"]);
         assert_eq!(h("v2", Some("")), ["B"]);
         // Back to an older version, version unknown to the log, empty version: none
-        assert!(h("v2", Some("v4")).is_empty());
-        assert!(h("v9", Some("v1")).is_empty());
-        assert!(h("", None).is_empty());
+        assert_eq!(h("v2", Some("v4")), [""; 0]);
+        assert_eq!(h("v9", Some("v1")), [""; 0]);
+        assert_eq!(h("", None), [""; 0]);
     }
 }

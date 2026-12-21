@@ -594,5 +594,5 @@ async fn version_log_announcement_and_history() {
     let shown: Vec<(&str, Vec<String>)> =
         view.iter().map(|v| (v.entry.version.as_str(), release::titles(&v.notes))).collect();
     assert_eq!(shown, [("v1", vec!["A".to_owned()]), ("v3", vec!["C".to_owned(), "B".to_owned()])]);
-    assert!(d.state.targets.is_empty());
+    assert_eq!(d.state.targets, []);
 }
