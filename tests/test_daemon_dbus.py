@@ -63,6 +63,26 @@ def _make_system(path: str, version: str, notes: list[object]) -> None:
     release.write_text(json.dumps({"version": version, "notes": notes}))
 
 
+def test_basculectl_closed_output() -> None:
+    """basculectl ends quietly when its standard output is closed (`| grep -q`, `| head`)."""
+    if not CTL.exists():
+        pytest.skip(f"basculectl missing: {CTL}")
+    read, write = os.pipe()
+    os.close(read)
+    try:
+        r = subprocess.run(
+            [CTL, "config", "--json"],
+            env=dict(os.environ, LANGUAGE="en"),
+            stdout=write,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=30,
+        )
+    finally:
+        os.close(write)
+    assert (r.returncode, r.stderr) == (0, ""), r
+
+
 class Proxy:
     """Properties and methods of fr.giubai.Bascule1 (dbus-python, no cache)."""
 
