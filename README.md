@@ -100,24 +100,29 @@ services.bascule = {
   };
   support.groups = [ "desktop-support" ];        # members can use basculectl extend / reboot-soon
   release = {                                    # shown in the window
-    version = "2026.12";
-    notes = [
-      "New wallpaper."                           # short form: a title
+    versions = [                                 # version log, newest first
       {
-        title = "Teams meeting links";
-        description = "A meeting link received by e-mail now opens in Teams.";
-        category = "improvement";                # new, improvement, fix, security or removed
-        url = "https://intranet.example.org/whats-new/teams";
+        version = "2026.12";
+        notes = [
+          "New wallpaper."                       # short form: a title
+          {
+            title = "Teams meeting links";
+            description = "A meeting link received by e-mail now opens in Teams.";
+            category = "improvement";            # new, improvement, fix, security or removed
+            url = "https://intranet.example.org/whats-new/teams";
+          }
+        ];
+        detailsUrl = "https://intranet.example.org/whats-new/2026.12";
       }
+      { version = "2026.11"; notes = [ "Firefox 140" ]; }
     ];
-    detailsUrl = "https://intranet.example.org/whats-new/2026.12";
     allowedUrlPrefixes = [ "https://intranet.example.org/" ];
     learnMore = true;                            # false: no "Learn more" button at all
   };
 };
 ```
 
-Up to 10 notes, each a plain title or a title with a description, a category and its own "Learn more" link; the window groups them by category. Write them in the language of the users: they are shown as written, as plain text, and links are only accepted in `url` and `detailsUrl`, within the allowed prefixes. `learnMore = false` removes every "Learn more" button, for example on computers without access to the intranet. All options and their defaults are described in [`nix/module.nix`](nix/module.nix). A configuration that would be unsupported or dangerous is refused when the system is built.
+To announce what's new, add a version at the top of `versions`: a generation built without changing the list (a fix, a technical update) announces nothing, and the versions of a generation never booted are announced with the next one. The whole log can stay in the configuration; the 10 most recent versions are written in each generation. Up to 10 notes per version, each a plain title or a title with a description, a category and its own "Learn more" link; the window groups them by category. Write them in the language of the users: they are shown as written, as plain text, and links are only accepted in `url` and `detailsUrl`, within the allowed prefixes. `learnMore = false` removes every "Learn more" button, for example on computers without access to the intranet. All options and their defaults are described in [`nix/module.nix`](nix/module.nix). A configuration that would be unsupported or dangerous is refused when the system is built.
 
 ## Technical details
 

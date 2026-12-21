@@ -19,7 +19,7 @@ use zbus::{OwnedVariant, Variant};
 use crate::checks::CheckState;
 use crate::policy::Phase;
 use crate::release::{self, Note, Synthesis};
-use crate::state::HistoryEntry;
+use crate::state::HistoryView;
 
 /// Well-known name of the daemon on the system bus.
 pub const BUS_NAME: &str = "fr.giubai.Bascule1";
@@ -282,7 +282,7 @@ pub struct Iface {
     pub view: watch::Receiver<View>,
     /// History published by the loop: `GetHistory` reads it without going through the loop (no
     /// queued request, no UID lookup: nothing to saturate).
-    pub history: watch::Receiver<Vec<HistoryEntry>>,
+    pub history: watch::Receiver<Vec<HistoryView>>,
     /// Requests to the loop.
     pub tx: mpsc::Sender<Request>,
 }
@@ -334,16 +334,16 @@ pub(crate) fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
 
 /// History as `a{sv}` dictionaries (time, id, version, notes and items, reason).
 #[must_use]
-pub(crate) fn history_dicts(entries: &[HistoryEntry]) -> Vec<HashMap<String, OwnedVariant>> {
+pub(crate) fn history_dicts(entries: &[HistoryView]) -> Vec<HashMap<String, OwnedVariant>> {
     entries
         .iter()
-        .map(|e| {
+        .map(|HistoryView { entry: e, notes }| {
             dict(vec![
                 ("time", Variant::from(e.time.to_dbus())),
                 ("id", Variant::from(e.id.as_str())),
                 ("version", Variant::from(e.version.as_str())),
-                ("notes", Variant::from(release::titles(&e.notes))),
-                ("items", Variant::from(items(&e.notes))),
+                ("notes", Variant::from(release::titles(notes))),
+                ("items", Variant::from(items(notes))),
                 ("reason", Variant::from(e.reason.as_str())),
             ])
         })

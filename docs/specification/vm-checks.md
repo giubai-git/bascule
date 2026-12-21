@@ -38,7 +38,7 @@ Part of the [specification](../specification.md); section numbers (§) are share
 32. Hardware clock 2 days off, NTP synchronization after boot → correct deadline, `clock-sync`.
 33. TPM check (lanzaboote with measured boot): pcrlock component missing, policy not computed again → failure (`tpm-policy`); normal generation → success and unlocking without the recovery key; paths and read permissions confirmed.
 34. Suspended state in the application and the icon: texts, no reminders and no buttons.
-35. Two successive commits without changing `version` or `notes`, deployed by Comin → nothing announced again, window "An update is installed".
+35. Two successive commits without changing `release.versions`, deployed by Comin → nothing announced again, window "An update is installed", a single history entry for the version.
 36. ESP readable by group: Secure Boot boot and TPM unlocking without regression; `findmnt -no OPTIONS /boot` shows `fmask=0137,dmask=0027,gid=<gid>` after `umask=0077`.
 37. Catalog: `journalctl --list-catalog` contains the Bascule events; `journalctl -x MESSAGE_ID=<pending>` shows the explanation.
 38. Shared GID: second local group on the daemon GID → `gid-shared`, `BootCheck = failed`, no forced restart.

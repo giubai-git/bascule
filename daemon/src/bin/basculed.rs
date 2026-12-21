@@ -57,7 +57,7 @@ async fn main() -> zbus::Result<()> {
     };
 
     let (view, view_rx) = watch::channel(daemon.view.clone());
-    let (history, history_rx) = watch::channel(daemon.history.entries.clone());
+    let (history, history_rx) = watch::channel(daemon.history_view());
     let (tx, mut rx) = mpsc::channel::<Request>(32);
     conn.object_server().at(OBJECT_PATH, Iface { view: view_rx, history: history_rx, tx }).await?;
     conn.request_name(BUS_NAME).await?;
@@ -95,12 +95,10 @@ async fn main() -> zbus::Result<()> {
                     });
                     let changed = daemon.view.changed(&view.borrow());
                     view.send_replace(daemon.view.clone());
-                    history.send_if_modified(|h| {
-                        let modified = *h != daemon.history.entries;
-                        if modified {
-                            h.clone_from(&daemon.history.entries);
-                        }
-                        modified
+                    let published = daemon.history_view();
+                    history.send_if_modified(|h| *h != published && {
+                        *h = published;
+                        true
                     });
                     if !changed.is_empty() {
                         let _ = iface::emit_changed(&daemon.view, iface_ref.signal_emitter(), &changed).await;

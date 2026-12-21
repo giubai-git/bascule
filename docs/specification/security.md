@@ -50,7 +50,7 @@ Out of this component, by design: local administrators (sudo) can stop the daemo
 |---|---|---|---|
 | UID of the caller (events `scheduled`, `schedule-cancelled`, `schedule-refused`, `active-hours-changed`, `active-hours-refused`, `extended`, `reboot-soon`, `support-refused`) | system journal | root and the groups allowed to read the system journal | yes (indirect identifier) |
 | Support reason: ticket number only (§3.11) | system journal | same | no in itself (links to a ticket) |
-| Update history (date, generation, version, notes, technical reason) | `/var/lib/bascule/history.json`, `GetHistory` | every account of the computer | no |
+| Update history (date, generation, version, technical reason; notes read from the booted generation) | `/var/lib/bascule/history.json`, `GetHistory` | every account of the computer | no |
 | Last announced version | `~/.local/state/bascule/last-version` (per user, XDG state directory) | the user | no |
 
 - **Purpose**: traceability of the actions on the restart (scheduling, support actions) and security of the fleet. No other use.

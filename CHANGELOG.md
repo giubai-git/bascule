@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking**: release notes are declared as a version log, newest first: `release.versions = [ { version; notes; detailsUrl; maxDeferral; } … ]` replaces `release.version`, `release.notes`, `release.detailsUrl` and `release.maxDeferral`. To announce what's new, add a version at the top of the list; the whole log can stay in the configuration, and the 10 most recent versions are written in each generation (`etc/bascule/release.json`, new format). A generation announces its versions that the booted system does not have: the versions of a generation never booted are announced with the next one, and a technical generation announces nothing.
+- Update history: one entry per version. A new generation with the same version updates the last entry instead of adding an empty one. The notes are no longer stored in `history.json` or `state.json`: they are read from the version log of the booted system. Notes already in `history.json` are ignored.
+
 ### Fixed
 
 - `basculectl` no longer crashes with a core dump when its output is closed early (`basculectl config --json | grep -q …`, `| head`): it now ends quietly with exit code 0.

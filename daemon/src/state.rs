@@ -16,7 +16,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use crate::policy;
-use crate::release::{self, Note, PendingRelease};
+use crate::release::{Note, Release};
 use crate::time::{RealTime, RefTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -52,11 +52,7 @@ pub(crate) struct Target {
     pub(crate) seq: i64,
     /// Boot during which it was detected.
     pub(crate) boot_id: String,
-    /// Version of its release file.
-    pub(crate) version: String,
-    /// Notes of its release file.
-    pub(crate) notes: Vec<Note>,
-    /// Its security deadline (0: none).
+    /// Its security deadline, computed at detection from its release file (0: none; §3.12).
     pub(crate) max_deferral: i64,
 }
 
@@ -122,14 +118,6 @@ pub(crate) struct BootState {
     pub(crate) last_reboot_at: RefTime,
     /// Desktop wake-up timer started.
     pub(crate) wake_active: bool,
-}
-
-impl Target {
-    /// Release information kept at detection.
-    #[must_use]
-    pub(crate) fn release(&self) -> PendingRelease {
-        PendingRelease { version: self.version.clone(), notes: self.notes.clone(), max_deferral: self.max_deferral }
-    }
 }
 
 impl BootState {
@@ -216,25 +204,33 @@ pub(crate) struct InProgress {
     pub(crate) confirmed: bool,
 }
 
-/// Booted generation: real time, identifier, version, announced notes, reason.
+/// Version applied: real time, identifier of the last generation booted with it, version,
+/// reason. No notes: they are read from the log of the booted system (§3.6); a `notes` field of
+/// an earlier file is ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryEntry {
-    /// Start of the computer (real time).
+    /// Start of the computer on this version (real time).
     pub(crate) time: RealTime,
-    /// Booted generation.
+    /// Last generation booted with this version.
     pub(crate) id: String,
-    /// Its version.
+    /// Its version (empty: no version declared).
     #[serde(default)]
     pub(crate) version: String,
-    /// Notes announced for it.
-    #[serde(default)]
-    pub(crate) notes: Vec<Note>,
     /// Why it was booted (see `RebootReason`).
     #[serde(default)]
     pub(crate) reason: String,
 }
 
-/// History of the booted generations and restart under way.
+/// History entry as published on D-Bus, with its notes (§3.6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryView {
+    /// The entry.
+    pub(crate) entry: HistoryEntry,
+    /// Notes computed from the log of the booted system.
+    pub(crate) notes: Vec<Note>,
+}
+
+/// History of the versions applied and restart under way.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct History {
     /// Entries, oldest first.
@@ -250,6 +246,29 @@ impl History {
     pub(crate) fn append(&mut self, entry: HistoryEntry) {
         self.entries.push(entry);
         self.keep_last();
+    }
+
+    /// Records a booted generation: same non-empty version as the last entry → that entry takes
+    /// its identifier (technical update); otherwise a new entry.
+    pub(crate) fn record(&mut self, entry: HistoryEntry) {
+        match self.entries.last_mut() {
+            Some(last) if !entry.version.is_empty() && last.version == entry.version => last.id = entry.id,
+            _ => self.append(entry),
+        }
+    }
+
+    /// Entries with their notes, read from `log`, the log of the booted system (§3.6).
+    #[must_use]
+    pub(crate) fn view(&self, log: &Release) -> Vec<HistoryView> {
+        let mut previous: Option<&str> = None;
+        self.entries
+            .iter()
+            .map(|e| {
+                let notes = log.history_notes(&e.version, previous);
+                previous = Some(e.version.as_str());
+                HistoryView { entry: e.clone(), notes }
+            })
+            .collect()
     }
 
     /// The `MAX_HISTORY` most recent entries.
@@ -438,7 +457,7 @@ pub(crate) fn on_boot(state: &mut State, booted_id: &str) {
     }
 }
 
-/// Records a pending generation. True if it is new.
+/// Records a pending generation with its security deadline (0: none). True if it is new.
 ///
 /// `first_seen_floor`: date imposed for a recreated state (system start time).
 /// Beyond `MAX_TARGETS`, merged with the newest of the kept entries.
@@ -451,7 +470,7 @@ pub(crate) fn note_target(
     target_id: &str,
     now: RefTime,
     boot_id: &str,
-    release: &PendingRelease,
+    max_deferral: i64,
     first_seen_floor: Option<RefTime>,
 ) -> bool {
     if state.targets.iter().any(|t| t.id == target_id) {
@@ -462,9 +481,7 @@ pub(crate) fn note_target(
         first_seen: first_seen_floor.map_or(now, |f| now.min(f)),
         seq: state.next_seq,
         boot_id: boot_id.to_owned(),
-        version: release.version.clone(),
-        notes: release.notes.clone(),
-        max_deferral: release.max_deferral,
+        max_deferral,
     };
     state.next_seq += 1;
     if state.targets.len() < MAX_TARGETS {
@@ -479,12 +496,7 @@ pub(crate) fn note_target(
         .map(|x| x.first_seen + x.max_deferral)
         .min()
         .map_or(0, |m| MIN_DEFERRAL_AFTER_MERGE.max(m - last.first_seen));
-    let mut merged_notes: Vec<Note> = Vec::new();
-    for n in new.notes.iter().chain(&last.notes) {
-        release::push_unique(&mut merged_notes, n);
-    }
-    merged_notes.truncate(release::MAX_NOTES);
-    *last = Target { first_seen: last.first_seen, notes: merged_notes, max_deferral: merged_deferral, ..new };
+    *last = Target { first_seen: last.first_seen, max_deferral: merged_deferral, ..new };
     true
 }
 
@@ -522,9 +534,8 @@ mod tests {
         RealTime::from_secs(secs)
     }
 
-    fn note(s: &mut State, id: &str, now: i64, md: i64, notes: &[&str]) -> bool {
-        let notes = notes.iter().map(|n| Note::short(n)).collect();
-        note_target(s, id, t(now), "b", &PendingRelease { version: "v".into(), notes, max_deferral: md }, None)
+    fn note(s: &mut State, id: &str, now: i64, md: i64) -> bool {
+        note_target(s, id, t(now), "b", md, None)
     }
 
     #[test]
@@ -546,7 +557,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.json");
         let mut s = State::default();
-        note(&mut s, "g1", 100, 0, &["a"]);
+        note(&mut s, "g1", 100, 0);
         s.boot.scheduled = t(5);
         s.user_active_hours = Some((7, 17));
         // Found by fuzzing: a float must read back exactly (serde_json, float_roundtrip)
@@ -576,10 +587,10 @@ mod tests {
     #[test]
     fn new_generation_never_postpones_and_removal_at_boot() {
         let mut s = State::default();
-        assert!(note(&mut s, "g1", 100, 0, &[]));
-        assert!(!note(&mut s, "g1", 200, 0, &[]));
-        assert!(note(&mut s, "g2", 300, 0, &[]));
-        assert!(note(&mut s, "g3", 400, 0, &[]));
+        assert!(note(&mut s, "g1", 100, 0));
+        assert!(!note(&mut s, "g1", 200, 0));
+        assert!(note(&mut s, "g2", 300, 0));
+        assert!(note(&mut s, "g3", 400, 0));
         assert_eq!(s.targets[0].first_seen, t(100));
         on_boot(&mut s, "g2");
         assert_eq!(s.targets.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["g3"]);
@@ -591,14 +602,13 @@ mod tests {
     fn merge_beyond_five() {
         let mut s = State::default();
         for k in 0..5 {
-            note(&mut s, &format!("g{k}"), 100 * k, if k == 4 { 50_000 } else { 0 }, &["x"]);
+            note(&mut s, &format!("g{k}"), 100 * k, if k == 4 { 50_000 } else { 0 });
         }
-        note(&mut s, "g5", 1000, 0, &["y"]);
+        note(&mut s, "g5", 1000, 0);
         assert_eq!(s.targets.len(), 5);
         let last = s.targets.last().unwrap();
         assert_eq!((last.id.as_str(), last.first_seen, last.max_deferral), ("g5", t(400), 50_000));
-        assert_eq!(release::titles(&last.notes), ["y", "x"]);
-        note(&mut s, "g6", 2000, 3600, &[]);
+        note(&mut s, "g6", 2000, 3600);
         let last = s.targets.last().unwrap();
         assert_eq!(last.max_deferral, 2000 + 3600 - 400); // smallest security deadline
     }
@@ -606,7 +616,7 @@ mod tests {
     #[test]
     fn nothing_pending_resets_the_pending_update() {
         let mut s = State::default();
-        note(&mut s, "g1", 100, 0, &[]);
+        note(&mut s, "g1", 100, 0);
         s.suspended_target = "g1".into();
         let b = &mut s.boot;
         (b.anchor_real, b.scheduled, b.soon_at, b.reboot_soon_at, b.grace_until) = (r(7), t(1), t(2), t(3), t(4));
@@ -630,7 +640,7 @@ mod tests {
     #[test]
     fn future_dates_and_suspension() {
         let mut s = State::default();
-        note(&mut s, "g1", 10_000, 0, &[]);
+        note(&mut s, "g1", 10_000, 0);
         assert!(clamp_future(&mut s, t(100)));
         assert_eq!(s.targets[0].first_seen, t(100));
         assert!(!clamp_future(&mut s, t(100)));
@@ -646,13 +656,7 @@ mod tests {
         let path = dir.path().join("history.json");
         let mut h = History::default();
         for k in 0..30 {
-            h.append(HistoryEntry {
-                time: r(k),
-                id: format!("g{k}"),
-                version: String::new(),
-                notes: vec![],
-                reason: String::new(),
-            });
+            h.append(HistoryEntry { time: r(k), id: format!("g{k}"), version: String::new(), reason: String::new() });
         }
         h.in_progress =
             Some(InProgress { target: "x".into(), reason: "deadline".into(), time: r(1), confirmed: false });
@@ -667,7 +671,35 @@ mod tests {
             {"id": "c"}, {"time": 2, "id": "d", "notes": [3]}, "text"]}"#,
         )
         .unwrap();
+        // Notes of an earlier file ignored
         let h3 = load_history(&path);
-        assert_eq!(h3.entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"]);
+        assert_eq!(h3.entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "d"]);
+    }
+
+    fn entry(id: &str, version: &str, time: i64) -> HistoryEntry {
+        HistoryEntry { time: r(time), id: id.into(), version: version.into(), reason: "user".into() }
+    }
+
+    #[test]
+    fn one_history_entry_per_version() {
+        let mut h = History::default();
+        h.record(entry("g1", "v1", 1));
+        h.record(entry("g2", "v1", 2)); // technical update: same entry, new identifier
+        h.record(entry("g3", "v2", 3));
+        h.record(entry("g4", "", 4));
+        h.record(entry("g5", "", 5)); // empty version: never merged
+        let ids: Vec<_> = h.entries.iter().map(|e| (e.id.as_str(), e.time)).collect();
+        assert_eq!(ids, [("g2", r(1)), ("g3", r(3)), ("g4", r(4)), ("g5", r(5))]);
+    }
+
+    #[test]
+    fn notes_of_the_history_view() {
+        let mut h = History::default();
+        for (id, v) in [("g1", "v1"), ("g3", "v3"), ("g0", "")] {
+            h.record(entry(id, v, 0));
+        }
+        let booted = crate::release::tests::log(&[("v3", &["C"], 0), ("v2", &["B"], 0), ("v1", &["A"], 0)]);
+        let titles: Vec<Vec<String>> = h.view(&booted).iter().map(|v| crate::release::titles(&v.notes)).collect();
+        assert_eq!(titles, [vec!["A"], vec!["C", "B"], vec![]]);
     }
 }
