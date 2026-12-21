@@ -7,6 +7,7 @@ Part of the [specification](../specification.md); section numbers (§) are share
 | Threat | Countermeasure |
 |---|---|
 | User preventing the restart | decision by the system daemon, execution by logind; application not needed |
+| User choosing active hours that avoid every restart | hours left to the user only when the administrator does not set them; at most 18 hours, ending by 22:00 (settings), checked by the daemon: a restart window remains every day; forced restart only waits for their end; polkit action of its own, active local session only, other session refused; logged (`active-hours-changed`) |
 | Successive deployments pushing the deadline back | deadline set by the oldest pending generation; security deadline kept |
 | User influencing the daemon settings | single file in the Nix store, read-only, owned by root; no other source of settings |
 | Abusive D-Bus calls | polkit (active local session), other session refused, rate limit, time validation; reads (properties, `GetHistory`) served outside the loop |
@@ -47,7 +48,7 @@ Out of this component, by design: local administrators (sudo) can stop the daemo
 
 | Data | Where | Who can read it | Personal |
 |---|---|---|---|
-| UID of the caller (events `scheduled`, `schedule-cancelled`, `schedule-refused`, `extended`, `reboot-soon`, `support-refused`) | system journal | root and the groups allowed to read the system journal | yes (indirect identifier) |
+| UID of the caller (events `scheduled`, `schedule-cancelled`, `schedule-refused`, `active-hours-changed`, `active-hours-refused`, `extended`, `reboot-soon`, `support-refused`) | system journal | root and the groups allowed to read the system journal | yes (indirect identifier) |
 | Support reason: ticket number only (§3.11) | system journal | same | no in itself (links to a ticket) |
 | Update history (date, generation, version, notes, technical reason) | `/var/lib/bascule/history.json`, `GetHistory` | every account of the computer | no |
 | Last announced version | `~/.local/state/bascule/last-version` (per user, XDG state directory) | the user | no |

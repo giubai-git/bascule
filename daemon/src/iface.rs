@@ -81,6 +81,9 @@ macro_rules! properties {
             pub(crate) product_name: String,
             /// Status icon shown when nothing is pending too (`UiSettings`).
             pub(crate) always_show_icon: bool,
+            /// Active hours a user may change: default start and end, longest length, latest
+            /// end (`UiSettings`); `None`: set by the administrator.
+            pub(crate) user_hours: Option<(u8, u8, u8, u8)>,
         }
 
         impl Default for View {
@@ -92,6 +95,7 @@ macro_rules! properties {
                     reminder_interval: 0,
                     product_name: String::new(),
                     always_show_icon: false,
+                    user_hours: None,
                 }
             }
         }
@@ -106,8 +110,8 @@ macro_rules! properties {
                 if self.release != other.release {
                     out.push("Release");
                 }
-                if (self.reminder_interval, &self.product_name, self.always_show_icon)
-                    != (other.reminder_interval, &other.product_name, other.always_show_icon)
+                if (self.reminder_interval, &self.product_name, self.always_show_icon, self.user_hours)
+                    != (other.reminder_interval, &other.product_name, other.always_show_icon, other.user_hours)
                 {
                     out.push("UiSettings");
                 }
@@ -162,6 +166,10 @@ macro_rules! properties {
 
             async fn reboot_soon(&self, #[zbus(header)] hdr: Header<'_>, reason: String) -> Result<(), ReprError> {
                 self.ask(&hdr, Action::RebootSoon(reason)).await
+            }
+
+            async fn set_active_hours(&self, #[zbus(header)] hdr: Header<'_>, start: u8, end: u8) -> Result<(), ReprError> {
+                self.ask(&hdr, Action::SetActiveHours(start, end)).await
             }
         }
     };
@@ -225,11 +233,20 @@ impl View {
 
     /// `UiSettings` property: settings forwarded to the application.
     fn ui_dict(&self) -> HashMap<String, OwnedVariant> {
-        dict(vec![
+        let mut pairs = vec![
             ("reminder-interval", Variant::from(self.reminder_interval)),
             ("product-name", Variant::from(self.product_name.as_str())),
             ("always-show-icon", Variant::from(self.always_show_icon)),
-        ])
+            ("active-hours-user", Variant::from(self.user_hours.is_some())),
+        ];
+        if let Some((start, end, length, latest)) = self.user_hours {
+            pairs.extend([
+                ("active-hours-default", Variant::from((start, end))),
+                ("active-hours-max-length", Variant::from(length)),
+                ("active-hours-latest-end", Variant::from(latest)),
+            ]);
+        }
+        dict(pairs)
     }
 }
 
@@ -244,6 +261,8 @@ pub enum Action {
     Extend(u64, String),
     /// Restart within the notice delay, with a ticket number.
     RebootSoon(String),
+    /// Active hours chosen by the user (start, end).
+    SetActiveHours(u8, u8),
 }
 
 /// D-Bus call passed to the loop.
@@ -383,6 +402,7 @@ mod introspection {
             reminder_interval: 8,
             product_name: "MonOS".into(),
             always_show_icon: true,
+            user_hours: Some((8, 18, 18, 22)),
         };
         let changed = after.changed(&before);
         assert_eq!(changed.len(), 14, "{changed:?}");

@@ -253,6 +253,43 @@ async fn scheduling_and_support() {
     assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn active_hours_chosen_by_the_user() {
+    // Set by the administrator: not changeable
+    let (_dir, mut d, _now) = daemon(&serde_json::json!({}));
+    assert!(matches!(d.set_active_hours(":1.1", 7, 17).await, Err(ReprError::Disabled(_))));
+    assert_eq!(d.view.user_hours, None);
+    // Left to the user: default 8-18, 18 h at most, ending at 22:00 at the latest
+    let user = serde_json::json!({"active-hours-start": 8, "active-hours-end": 18, "active-hours-user": true});
+    let (dir, mut d, now) = daemon(&user);
+    assert_eq!((d.view.active_hours, d.view.user_hours), ((8, 18), Some((8, 18, 18, 22))));
+    d.set_active_hours(":1.1", 7, 17).await.unwrap();
+    assert_eq!((d.state.user_active_hours, d.active_hours(), d.view.active_hours), (Some((7, 17)), (7, 17), (7, 17)));
+    let inputs = d.inputs(now, &pending(&d), false, false);
+    assert_eq!((inputs.active_start, inputs.active_end), (7, 17));
+    for (start, end) in [(3, 22), (10, 23), (12, 12), (18, 8)] {
+        assert!(
+            matches!(d.set_active_hours(":1.1", start, end).await, Err(ReprError::OutOfWindow(_))),
+            "{start}-{end}"
+        );
+    }
+    assert_eq!(d.active_hours(), (7, 17)); // refusals change nothing
+    d.calls.clear();
+    // Kept across a restart of the daemon (saved at once)
+    let config = dir.path().join("config.json");
+    let reopened = Daemon::open(FakeSys::default(), config.to_str().unwrap(), dir.path());
+    assert_eq!((reopened.active_hours(), reopened.view.active_hours), ((7, 17), (7, 17)));
+    // Default value restored: stored as "no choice", so that a new default applies
+    d.set_active_hours(":1.1", 8, 18).await.unwrap();
+    assert_eq!(d.state.user_active_hours, None);
+    *d.sys.sessions.borrow_mut() = vec![session(1001, "user", false, RealTime::NONE, "other")];
+    assert!(matches!(d.set_active_hours(":1.1", 9, 17).await, Err(ReprError::OtherSessions(_))));
+    // The administrator sets the hours later: the earlier choice no longer applies
+    d.state.user_active_hours = Some((9, 17));
+    d.settings.active_hours_user = false;
+    assert_eq!(d.active_hours(), (8, 18));
+}
+
 fn pending(d: &Daemon<FakeSys>) -> Vec<PendingTarget> {
     d.state.targets.iter().map(|t| PendingTarget { first_seen: t.first_seen, max_deferral: t.max_deferral }).collect()
 }

@@ -85,6 +85,13 @@ settings! {
         warning_delay: i64 = 900, "warning-delay" => |v| int(v, 60, 4 * 3600);
         active_hours_start: i64 = 8, "active-hours-start" => |v| int(v, 0, 23);
         active_hours_end: i64 = 18, "active-hours-end" => |v| int(v, 0, 24);
+        /// The user of the active local session may change the active hours (§3.4): the two
+        /// keys above are then their default value.
+        active_hours_user: bool = false, "active-hours-user" => Value::as_bool;
+        /// Longest active hours a user may choose (hours).
+        active_hours_max_length: i64 = 18, "active-hours-max-length" => |v| int(v, 1, 23);
+        /// Latest end of active hours a user may choose (hour, wake-up time of desktops).
+        active_hours_latest_end: i64 = 22, "active-hours-latest-end" => |v| int(v, 1, 24);
         allow_user_schedule: bool = true, "allow-user-schedule" => Value::as_bool;
         opportunistic_enabled: bool = true, "opportunistic-enabled" => Value::as_bool;
         opportunistic_random_delay: i64 = 1800, "opportunistic-random-delay" => |v| int(v, 0, 4 * 3600);
@@ -168,6 +175,14 @@ fn url_prefixes(v: &Value) -> Option<Vec<String>> {
 }
 
 impl Settings {
+    /// Active hours a user may choose: start before end, at most `active-hours-max-length`
+    /// hours, ending at `active-hours-latest-end` at the latest. Night restart and forced restart
+    /// always keep a window outside them.
+    #[must_use]
+    pub(crate) fn user_hours_allowed(&self, start: i64, end: i64) -> bool {
+        (0..end).contains(&start) && end - start <= self.active_hours_max_length && end <= self.active_hours_latest_end
+    }
+
     /// TPM policy checked before a restart (lanzaboote with pcrlock).
     #[must_use]
     pub(crate) fn pcrlock_check(&self) -> bool {
@@ -208,6 +223,11 @@ pub fn parse(data: Option<&[u8]>) -> (Settings, Vec<String>) {
         problems.push("daemon.active-hours".into());
         s.active_hours_start = 8;
         s.active_hours_end = 18;
+    }
+    if s.active_hours_user && !s.user_hours_allowed(s.active_hours_start, s.active_hours_end) {
+        // Default value outside the limits given to users: hours kept, but no longer changeable
+        problems.push("daemon.active-hours-user".into());
+        s.active_hours_user = false;
     }
     (s, problems)
 }
@@ -272,6 +292,24 @@ mod tests {
             parse(Some(br#"{"version": 1, "daemon": {"active-hours-start": 19, "active-hours-end": 7}}"#));
         assert_eq!((s.active_hours_start, s.active_hours_end), (8, 18));
         assert_eq!(problems, ["daemon.active-hours"]);
+    }
+
+    #[test]
+    fn hours_chosen_by_users() {
+        let (s, problems) = parse(Some(br#"{"version": 1, "daemon": {"active-hours-user": true}}"#));
+        assert!(s.active_hours_user && problems.is_empty());
+        assert!(s.user_hours_allowed(8, 18) && s.user_hours_allowed(4, 22) && s.user_hours_allowed(0, 1));
+        // Empty, reversed, longer than 18 h, ending after 22:00
+        for (start, end) in [(9, 9), (18, 8), (3, 22), (10, 23), (-1, 5)] {
+            assert!(!s.user_hours_allowed(start, end), "{start}-{end}");
+        }
+        let data = br#"{"version": 1, "daemon": {"active-hours-user": true, "active-hours-start": 0,
+            "active-hours-end": 0, "active-hours-max-length": 9}}"#;
+        let (s, problems) = parse(Some(data));
+        assert!(!s.active_hours_user && s.active_hours_max_length == 9);
+        assert_eq!(problems, ["daemon.active-hours-user"]);
+        let (s, problems) = parse(Some(br#"{"version": 1, "daemon": {"active-hours-latest-end": 0}}"#));
+        assert_eq!((s.active_hours_latest_end, problems), (22, vec!["daemon.active-hours-latest-end".to_owned()]));
     }
 
     #[test]

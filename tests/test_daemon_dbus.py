@@ -72,7 +72,14 @@ class Proxy:
         self._iface = dbus.Interface(obj, "fr.giubai.Bascule1")
 
     def __getattr__(self, name: str) -> Any:  # noqa: ANN401 (D-Bus value or method of dbus-python)
-        if name[0].isupper() and name not in ("Schedule", "CancelSchedule", "GetHistory", "Extend", "RebootSoon"):
+        if name[0].isupper() and name not in (
+            "Schedule",
+            "CancelSchedule",
+            "GetHistory",
+            "Extend",
+            "RebootSoon",
+            "SetActiveHours",
+        ):
             return self._props.Get("fr.giubai.Bascule1", name)
         return getattr(self._iface, name)
 
@@ -404,3 +411,37 @@ class TestDaemon(dbusmock.DBusTestCase):
         assert any("action=reboot-soon" in r and "reason=InvalidReason" in r for r in refused), journal
         assert any("reason=TooManyRequests" in r for r in refused), journal
         assert "John Doe" not in journal
+
+    def test_active_hours_chosen_by_the_user(self) -> None:
+        """Active hours left to the user: default 8-18, choice within the limits, kept on restart."""
+        tmp = self.env["tmp"]
+        config = tmp / "updates-hours.json"
+        daemon = {"active-hours-start": 8, "active-hours-end": 18, "active-hours-user": True}
+        system = {"esp-path": str(self.env["esp"]), "boot-loader": "lanzaboote", "tpm-check": "none"}
+        config.write_text(json.dumps({"version": 1, "daemon": daemon, "system": system}))
+        state = tmp / "state-hours"
+        state.mkdir(exist_ok=True)
+        self.env = dict(self.env, config=config, state=state)
+        self.start_daemon()
+        self.wait_for(lambda: tuple(self.proxy().ActiveHours) == (8, 18))
+        p = self.proxy()
+        ui = dict(p.UiSettings)
+        assert ui["active-hours-user"] == True  # noqa: E712
+        assert tuple(ui["active-hours-default"]) == (8, 18)
+        assert (ui["active-hours-max-length"], ui["active-hours-latest-end"]) == (18, 22)
+
+        with pytest.raises(dbus.exceptions.DBusException) as e:
+            p.SetActiveHours(dbus.Byte(7), dbus.Byte(17))
+        check_error(e, "NotAuthorized")  # polkit: active local session only
+        dbus.Interface(self.polkit_obj, dbusmock.MOCK_IFACE).SetAllowed(["fr.giubai.bascule.active-hours"])
+        p.SetActiveHours(dbus.Byte(7), dbus.Byte(17))
+        self.wait_for(lambda: tuple(self.proxy().ActiveHours) == (7, 17))
+        with pytest.raises(dbus.exceptions.DBusException) as e:
+            p.SetActiveHours(dbus.Byte(3), dbus.Byte(22))  # 19 hours
+        check_error(e, "OutOfWindow")
+
+        journal = self.stop_daemon()
+        assert any(line.startswith("[active-hours-changed]") and "start=7" in line for line in journal.splitlines())
+        assert any(line.startswith("[active-hours-refused]") and "OutOfWindow" in line for line in journal.splitlines())
+        self.start_daemon()  # kept across a restart of the daemon
+        self.wait_for(lambda: tuple(self.proxy().ActiveHours) == (7, 17))

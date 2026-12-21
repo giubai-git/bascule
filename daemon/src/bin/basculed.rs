@@ -118,6 +118,7 @@ async fn main() -> zbus::Result<()> {
                         Action::CancelSchedule => daemon.cancel_schedule(&sender).await,
                         Action::Extend(until, reason) => daemon.extend(&sender, until, &reason).await,
                         Action::RebootSoon(reason) => daemon.reboot_soon(&sender, &reason).await,
+                        Action::SetActiveHours(start, end) => daemon.set_active_hours(&sender, start, end).await,
                     };
                     if result.is_ok() {
                         wanted = true;

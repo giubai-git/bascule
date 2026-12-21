@@ -46,6 +46,8 @@ pub(crate) const RATE_LIMIT: usize = 10;
 pub(crate) const REBOOT_SOON_INTERVAL: i64 = 3600;
 /// polkit action of scheduling (active local session).
 pub(crate) const ACTION_SCHEDULE: &str = "fr.giubai.bascule.schedule";
+/// polkit action of the active hours chosen by the user (active local session).
+pub(crate) const ACTION_ACTIVE_HOURS: &str = "fr.giubai.bascule.active-hours";
 /// polkit action of the support (extension, restart within the notice delay).
 pub(crate) const ACTION_MANAGE: &str = "fr.giubai.bascule.manage";
 /// Marks of the observation mode kept (one per restart that would have happened).
@@ -401,16 +403,27 @@ impl<S: SysApi> Daemon<S> {
         target_failed || !self.check.ok
     }
 
+    /// Effective active hours (start, end): the choice of a user when the settings allow it and
+    /// it is still within their limits, otherwise those of the settings (§3.4).
+    pub(crate) fn active_hours(&self) -> (i64, i64) {
+        let s = &self.settings;
+        match self.state.user_active_hours {
+            Some((start, end)) if s.active_hours_user && s.user_hours_allowed(start, end) => (start, end),
+            _ => (s.active_hours_start, s.active_hours_end),
+        }
+    }
+
     fn inputs(&self, now: RefTime, pending: &[PendingTarget], suspended: bool, urgent: bool) -> Inputs {
         let (s, b) = (&self.settings, &self.state.boot);
+        let (active_start, active_end) = self.active_hours();
         Inputs {
             now,
             pending: pending.to_vec(),
             max_deferral: s.max_deferral,
             warning_delay: s.warning_delay,
             max_extension: s.max_extension,
-            active_start: s.active_hours_start,
-            active_end: s.active_hours_end,
+            active_start,
+            active_end,
             tz: system::local_tz(),
             scheduled: b.scheduled,
             extended_until: b.extended_until,
@@ -456,16 +469,24 @@ impl<S: SysApi> Daemon<S> {
 
     fn empty_view(&self) -> View {
         let s = &self.settings;
+        // Hours checked between 0 and 24 by the settings
+        let hour = |h: i64| u8::try_from(h).unwrap_or(0);
+        let (start, end) = self.active_hours();
         View {
-            // Hours checked between 0 and 24 by the settings
-            active_hours: (
-                u8::try_from(s.active_hours_start).unwrap_or(0),
-                u8::try_from(s.active_hours_end).unwrap_or(0),
-            ),
+            active_hours: (hour(start), hour(end)),
             enforced: s.enforce,
             reminder_interval: system::non_negative(s.reminder_interval),
             product_name: s.product_name.clone(),
             always_show_icon: s.always_show_icon,
+            // Choice of the active hours: allowed, default value, limits (§3.4)
+            user_hours: s.active_hours_user.then(|| {
+                (
+                    hour(s.active_hours_start),
+                    hour(s.active_hours_end),
+                    hour(s.active_hours_max_length),
+                    hour(s.active_hours_latest_end),
+                )
+            }),
             ..View::default()
         }
     }

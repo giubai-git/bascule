@@ -192,6 +192,9 @@ pub(crate) struct State {
     pub(crate) last_suspension: RefTime,
     /// Generation whose boot failed (empty: none).
     pub(crate) suspended_target: String,
+    /// Active hours chosen by a user (start, end); `None`: the default value of the settings.
+    /// Used only while the settings let users change them (`active-hours-user`).
+    pub(crate) user_active_hours: Option<(i64, i64)>,
     /// Section of the current boot.
     pub(crate) boot: BootState,
     /// Set when the state was recreated (event state-reset).
@@ -545,6 +548,7 @@ mod tests {
         let mut s = State::default();
         note(&mut s, "g1", 100, 0, &["a"]);
         s.boot.scheduled = t(5);
+        s.user_active_hours = Some((7, 17));
         // Found by fuzzing: a float must read back exactly (serde_json, float_roundtrip)
         s.boot.anchor_boottime = 4.444_444_144_444_446e40;
         write_atomic(&path, &encode(&state_to_json(&s))).unwrap();
