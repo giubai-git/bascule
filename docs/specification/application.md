@@ -105,6 +105,7 @@ Menu: state · "Restart now" · "Schedule…" · "Open Updates". Click: opens th
 - **Desktop files, AppStream metadata, polkit**: English with `[fr]` keys and `xml:lang="fr"` elements, validated at build time.
 - **Journal catalog**: `bascule.catalog` (English) and `bascule.fr.catalog` (French), §3.14.
 - **`basculectl`**: English, French when the locale is French (§3.11).
+- **English only**: the documentation (README, specification, contributing guide), its screenshots, code comments and the repository tooling.
 - **Not translated**: release notes (written by the administrator in the language of the users, §3.12), journal `MESSAGE` fields and structured fields, `--json` outputs, D-Bus names and values.
 - **Updating the catalogs** after a change of texts:
   ```sh

@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - **Breaking**: `reboot.activeHours.start` and `end` now default to `null`, which means "left to the user" (see above); setting them imposes the hours, as before. No active hours at all is now `reboot.activeHours.enable = false` (previously both set to `null`). The hours set by the administrator must have their start before their end.
 - When users may change their active hours, desktops are woken up for the night restart at `latestEnd` (22:00), never inside the active hours.
 
+### Removed
+
+- French translation of the README (`README.fr.md`) and French screenshots: the documentation is in English only. The software itself (application, `.desktop` files, AppStream metadata, polkit messages, journal catalog, `basculectl`) keeps its French translation.
+
 ## [0.5.1] — 2026-12-21
 
 ### Fixed
