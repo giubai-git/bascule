@@ -38,6 +38,8 @@ python3Packages.buildPythonApplication {
       ../daemon/src/policy.rs
       ../daemon/src/checks.rs
       ../po
+      # Preparation of a release, run by the Prepare release workflow (tests/test_prepare_release.py)
+      ../tools/prepare_release.py
       # Every Python test: a new test file is run without being listed here
       (lib.fileset.fileFilter (f: f.hasExt "py") ../tests)
     ];
