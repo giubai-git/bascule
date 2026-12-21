@@ -4,22 +4,26 @@
 
 name: Release
 
-# When a release vX.Y.Z is published (web: Releases > Draft a new release, new tag vX.Y.Z on main),
-# this workflow adds to it the source archive, its checksums and a provenance attestation of the
-# archive (SLSA build provenance, signed with Sigstore by the identity of this workflow). The
-# attestation is attached (.sigstore.json) and kept in the attestations of the repository:
+# When the maintainer pushes a signed tag vX.Y.Z (git tag -s vX.Y.Z -m "Bascule X.Y.Z"), this
+# workflow creates the release: first as a draft, with the notes of the version in CHANGELOG.md, the
+# source archive, its checksums and a provenance attestation of the archive (SLSA build provenance,
+# signed with Sigstore by the identity of this workflow); then it publishes it. Releases are
+# immutable (repository setting): once published, files and tag are locked, so everything is added
+# while the release is still a draft. The attestation is attached (.sigstore.json) and kept in the
+# attestations of the repository:
 #   gh attestation verify bascule-X.Y.Z.tar.gz --repo giubai-git/bascule
-# Nothing is added unless the tag names a commit of main signed by GitHub (squash merge of a pull
-# request), the version of the daemon and a section of CHANGELOG.md; a tag signed by the
-# maintainer (git tag -s) must have a valid signature too.
+# Nothing is created unless the tag is annotated with a valid signature and names a commit of main
+# signed by GitHub (squash merge of a pull request), the version of the daemon and a non-empty
+# section of CHANGELOG.md. Do not publish a release from the web form: it would be immutable at
+# once, without files, and this workflow refuses to touch it.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*.*.*"]
 
 permissions: {}
 
 concurrency:
-  group: release-${{ github.event.release.tag_name }}
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -28,19 +32,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write # add the files and the notes to the release
+      contents: write # create and publish the release
       id-token: write # identity of this workflow for Sigstore
       attestations: write # keep the attestation in the repository
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
+          ref: ${{ github.ref }}
           fetch-depth: 0 # history of main, to check that the tag is on it
           persist-credentials: false
       - name: Check the tag
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) fail "$TAG is not a version tag vX.Y.Z" ;; esac
@@ -50,14 +54,33 @@ jobs:
           [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq .commit.verification.verified)" = true ] \
             || fail "the commit of $TAG is not signed"
           ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")
-          if [ "$(printf '%s' "$ref" | jq -r .object.type)" = tag ]; then
-            sha=$(printf '%s' "$ref" | jq -r .object.sha)
-            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.verified)" = true ] \
-              || fail "$TAG is an annotated tag without a valid signature"
-          fi
+          [ "$(printf '%s' "$ref" | jq -r .object.type)" = tag ] \
+            || fail "$TAG is a lightweight tag: push a signed annotated tag (git tag -s)"
+          sha=$(printf '%s' "$ref" | jq -r .object.sha)
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.verified)" = true ] \
+            || fail "$TAG is an annotated tag without a valid signature"
           grep -qx "version = \"$version\"" daemon/Cargo.toml || fail "daemon/Cargo.toml is not at $version"
-          grep -q "^## \[$version\]" CHANGELOG.md || fail "no section $version in CHANGELOG.md"
+          awk -v v="$version" '/^## \[/ { if (p) exit; p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md > notes.md
+          [ -n "$(tr -d '[:space:]' < notes.md)" ] || fail "no section $version in CHANGELOG.md, or an empty one"
           echo "VERSION=$version" >> "$GITHUB_ENV"
+      # A draft left by a failed run is deleted (drafts are not immutable; the tag stays). A published
+      # release is left alone: published from the web form, it is already immutable.
+      - name: No published release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" > existing.txt
+          while read -r id draft; do
+            if [ "$draft" = true ]; then
+              echo "Deleting the draft $id left by an earlier run"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            else
+              echo "::error::a release $TAG is already published (web form?): immutable, files can no longer be added"
+              exit 1
+            fi
+          done < existing.txt
       - name: Source archive and checksums
         run: |
           mkdir dist
@@ -68,34 +91,13 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/bascule-*.tar.gz
-      # Notes: the section of the version in CHANGELOG.md, unless notes were written by hand. What the
-      # web form fills in by itself does not count as notes: the message of the annotated tag (and its
-      # signature), the generated "What's Changed" list and the "Full Changelog" link. The body of a
-      # release published without notes is null, not "".
-      - name: Files and notes of the release
+      - name: Draft, files, then publication
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
           cp "$BUNDLE" "dist/bascule-$VERSION.tar.gz.sigstore.json"
-          gh release upload "$TAG" dist/* --clobber
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.body // ""' > body.md
-          git for-each-ref --format='%(contents)' "refs/tags/$TAG" > tag-message.txt
-          if python3 - body.md tag-message.txt <<'PY'
-          import re, sys
-          body, tag = (open(f, encoding="utf-8").read().replace("\r", "") for f in sys.argv[1:])
-          strip = lambda t: re.sub(r"-----BEGIN [A-Z ]+-----.*?-----END [A-Z ]+-----", "", t, flags=re.S)
-          tag_lines = {l.strip() for l in strip(tag).splitlines()}
-          generated = re.compile(r"(#+ (What's Changed|New Contributors)|\*\*Full Changelog\*\*: \S+|[*-] .* in https://\S+)")
-          rest = [l for l in strip(body).splitlines()
-                  if l.strip() and l.strip() not in tag_lines and not generated.fullmatch(l.strip())]
-          sys.exit(1 if rest else 0)  # 0: nothing written by hand
-          PY
-          then
-            awk -v v="$VERSION" '/^## \[/ { if (p) exit; p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md > notes.md
-            [ -s notes.md ] || { echo "::error::empty section $VERSION in CHANGELOG.md"; exit 1; }
-            gh release edit "$TAG" --title "Bascule $VERSION" --notes-file notes.md
-          else
-            echo "Notes written by hand: left as they are"
-          fi
+          gh release create "$TAG" --draft --verify-tag --title "Bascule $VERSION" --notes-file notes.md dist/*
+          gh release edit "$TAG" --draft=false
