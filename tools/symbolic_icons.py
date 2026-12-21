@@ -10,6 +10,11 @@ only, colored by their class (none: foreground; warning, error, success), and no
 made of filled paths: the strokes are turned into outlines, and the cut-outs (badge out of the
 arrow, "!" out of the disc) are computed here, with skia-pathops.
 
+Colors tell a level, not a hue: the theme chooses the hue of each class (GNOME Shell draws the
+top bar with the palette of St, whose warning is orange; GTK uses an amber). The badges therefore
+rise from the foreground (restart needed) to warning (less than 24 h) then error (urgent), and
+each state has a shape of its own, so that no state depends on a given hue.
+
     nix-shell -p 'python3.withPackages (p: [ p.skia-pathops ])' --run 'python3 tools/symbolic_icons.py'
 """
 
@@ -133,8 +138,8 @@ def bang() -> pathops.Path:
 
 ICONS = {
     "fr.giubai.Bascule-symbolic": (
-        "Restart needed: eight-pointed star (warning)",
-        [("", arrow(5.6)), ("warning", star())],
+        "Restart needed: eight-pointed star (foreground: no alert yet)",
+        [("", arrow(5.6)), ("", star())],
     ),
     "fr.giubai.Bascule-scheduled-symbolic": (
         "Restart scheduled by the user: clock (success)",
@@ -150,8 +155,8 @@ ICONS = {
         ],
     ),
     "fr.giubai.Bascule-soon-symbolic": (
-        "Less than 24 h: orange dot, the warning color under the error color at 50 %",
-        [("", arrow(5.6)), ("warning", circle(*BADGE, 3.1)), ("error", circle(*BADGE, 3.1))],
+        "Less than 24 h: dot (warning)",
+        [("", arrow(5.6)), ("warning", circle(*BADGE, 3.1))],
     ),
     "fr.giubai.Bascule-urgent-symbolic": (
         'Urgent: red disc with "!" cut out (error)',
@@ -189,9 +194,6 @@ def write(name: str, comment: str, parts: list[tuple[str, pathops.Path]]) -> Non
     ]
     for cls, path in parts:
         attrs = f' class="{cls}"' if cls else ""
-        # The orange of the dot: the error color at 50 % over the warning color
-        if name.endswith("soon-symbolic") and cls == "error":
-            attrs += ' fill-opacity=".5"'
         lines.append(f'  <path{attrs} d="{svg_d(path)}" fill="{COLORS[cls]}"/>')
     lines.append("</svg>")
     (DATA / f"{name}.svg").write_text("\n".join(lines) + "\n")

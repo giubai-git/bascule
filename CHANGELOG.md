@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Changed
+
+- State icons: the colors tell a level, no longer a hue, since the theme chooses the hues (GNOME Shell draws the top bar with an orange warning color, so the "yellow" star of "restart needed" looked like the orange dot of the last day). The badge now rises with the urgency: star in the color of the top bar (restart needed, no alert yet), dot in the warning color (less than 24 h), disc with "!" in the error color (urgent); the shapes alone still tell the states apart. The dot is no longer drawn as two layers.
+
 ## [0.6.0] — 2026-12-21
 
 ### Added
