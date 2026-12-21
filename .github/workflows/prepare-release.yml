@@ -78,13 +78,37 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           branch="release/v$VERSION"
-          git switch -c "$branch"
-          git -c user.name="github-actions[bot]" \
-            -c user.email="41898283+github-actions[bot]@users.noreply.github.com" \
-            commit -a -m "Release $VERSION"
-          # Token passed in a header for this push only (not kept in .git/config)
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$branch"
+          base=$(git rev-parse HEAD)
+          # The ruleset of main requires signed commits: a commit made here with git and pushed would
+          # be unsigned and would block the merge. The commit is therefore made by the GraphQL
+          # mutation createCommitOnBranch, which GitHub signs (shown "Verified"): the branch is
+          # created on main, then the files changed by prepare_release.py are sent to it.
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$base" >/dev/null
+          git add -A
+          python3 - "$GITHUB_REPOSITORY" "$branch" "$base" "Release $VERSION" > "$RUNNER_TEMP/commit.json" <<'EOF'
+          import base64, json, subprocess, sys
+          repo, branch, base, headline = sys.argv[1:]
+          out = subprocess.run(["git", "diff", "--cached", "--name-status", "--no-renames", "-z"],
+                               capture_output=True, check=True).stdout.decode().split("\0")
+          additions, deletions = [], []
+          for status, path in zip(out[0::2], out[1::2]):
+              if status == "D":
+                  deletions.append({"path": path})
+              else:
+                  with open(path, "rb") as f:
+                      additions.append({"path": path, "contents": base64.b64encode(f.read()).decode()})
+          if not additions and not deletions:
+              sys.exit("prepare_release.py changed no file")
+          query = ("mutation($input: CreateCommitOnBranchInput!) "
+                   "{ createCommitOnBranch(input: $input) { commit { oid } } }")
+          json.dump({"query": query, "variables": {"input": {
+              "branch": {"repositoryNameWithOwner": repo, "branchName": branch},
+              "message": {"headline": headline},
+              "expectedHeadOid": base,
+              "fileChanges": {"additions": additions, "deletions": deletions},
+          }}}, sys.stdout)
+          EOF
+          gh api graphql --input "$RUNNER_TEMP/commit.json" --jq '.data.createCommitOnBranch.commit.oid'
           {
             echo "Release $VERSION, prepared by the Prepare release workflow (\`tools/prepare_release.py\`)."
             echo
