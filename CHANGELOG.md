@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-21
+
 ### Fixed
 
 - Status icon shown as "…" in the GNOME panel (notably with `ui.alwaysShowIcon` when nothing is pending): the AppIndicator extension looks the icon up only in the `IconThemePath` folder, where a `hicolor` theme without `index.theme` does not list `symbolic/apps`, so no state icon was found and its loading placeholder stayed. `IconThemePath` now points to `share/bascule/icons`, a theme of its own with an `index.theme`.
@@ -145,7 +147,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 First version: `basculed` daemon, Updates application, `basculectl` tool, NixOS module `services.bascule` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
 
-[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/giubai-git/bascule/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/giubai-git/bascule/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/giubai-git/bascule/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/giubai-git/bascule/compare/v0.2.1...v0.3.0
