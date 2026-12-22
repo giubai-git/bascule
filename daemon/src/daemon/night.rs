@@ -48,9 +48,9 @@ impl<S: SysApi> Daemon<S> {
         } else if b.calm_since.is_none() {
             b.calm_since = now;
         }
-        if b.night_for != oldest_seq || b.night_offset.is_none() {
-            b.night_for = oldest_seq;
-            b.night_offset = Some(random_below(self.settings.opportunistic_random_delay));
+        if b.pending.night_for != oldest_seq || b.pending.night_offset.is_none() {
+            b.pending.night_for = oldest_seq;
+            b.pending.night_offset = Some(random_below(self.settings.opportunistic_random_delay));
         }
         let s = &self.settings;
         let (due, next_at) = policy::night_reboot_due(&NightInputs {
@@ -59,7 +59,7 @@ impl<S: SysApi> Daemon<S> {
             active_start,
             active_end,
             calm_since: b.calm_since,
-            random_offset: b.night_offset.unwrap_or(0),
+            random_offset: b.pending.night_offset.unwrap_or(0),
             resumed_at: b.resumed_at,
             oldest_detection: oldest_seen,
         });
@@ -68,7 +68,7 @@ impl<S: SysApi> Daemon<S> {
         }
         let real = RealTime::now();
         if !s.enforce {
-            let mark = format!("opportunistic@{}", b.night_for);
+            let mark = format!("opportunistic@{}", b.pending.night_for);
             self.would_reboot(mark, RebootReason::Opportunistic, real);
         } else if (b.night_requested_real.is_none() || real - b.night_requested_real >= NIGHT_REQUEST_VALIDITY)
             && !self.begin_reboot(now, RebootReason::Opportunistic, real, Event::NightRefused).await

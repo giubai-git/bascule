@@ -182,16 +182,18 @@ async fn night_refused_observation_suspension() {
 async fn grace_period_on_resume() {
     let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     let b = &mut d.state.boot;
-    b.last_reboot_at = now + 600;
-    b.scheduled = now - 10;
+    b.pending.last_reboot_at = now + 600;
+    b.pending.scheduled = now - 10;
     b.sleep_started = now - 3 * 86400;
     assert!(d.on_prepare_sleep(false, system::boottime()));
     let b = &d.state.boot;
-    assert!(b.grace_used && (b.grace_until - (now + 14400)).abs() <= 2 && b.scheduled.is_none());
-    let first = b.grace_until;
+    assert!(
+        b.pending.grace_used && (b.pending.grace_until - (now + 14400)).abs() <= 2 && b.pending.scheduled.is_none()
+    );
+    let first = b.pending.grace_until;
     d.state.boot.sleep_started = d.now() - 3 * 86400;
     d.on_prepare_sleep(false, system::boottime());
-    assert_eq!(d.state.boot.grace_until, first); // once per pending update
+    assert_eq!(d.state.boot.pending.grace_until, first); // once per pending update
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -231,9 +233,9 @@ async fn scheduling_and_support() {
     let (low, _) = d.view.schedule_window;
     assert!(matches!(d.schedule(":1.1", low - 10).await, Err(BasculeError::OutOfWindow(_))));
     d.schedule(":1.1", low + 60).await.unwrap();
-    assert!(d.state.boot.scheduled.is_some());
+    assert!(d.state.boot.pending.scheduled.is_some());
     d.cancel_schedule(":1.1").await.unwrap();
-    assert!(d.state.boot.scheduled.is_none());
+    assert!(d.state.boot.pending.scheduled.is_none());
     assert!(matches!(d.reboot_soon(":1.1", "Jean Dupont").await, Err(BasculeError::InvalidReason(_))));
     // Ticket number only: no free text (data minimization)
     assert!(matches!(d.reboot_soon(":1.1", "INC-123456 asked by John").await, Err(BasculeError::InvalidReason(_))));
@@ -297,9 +299,9 @@ fn pending(d: &Daemon<FakeSys>) -> Vec<PendingTarget> {
 async fn rollback_then_new_update_keeps_its_own_deadline() {
     // reboot-soon on G2, rollback by an administrator (nothing pending), then G3 in the same boot
     let (_dir, mut d, now) = daemon(&serde_json::json!({"max-deferral": 604_800}));
-    d.state.boot.soon_at = now + 900;
-    d.state.boot.grace_until = now + 600;
-    d.state.boot.scheduled = now + 1800;
+    d.state.boot.pending.soon_at = now + 900;
+    d.state.boot.pending.grace_until = now + 600;
+    d.state.boot.pending.scheduled = now + 1800;
     st::clear_targets(&mut d.state);
     let bid = d.state.boot.boot_id.clone();
     let g3 = "/nix/store/44444444444444444444444444444444-nixos-system-y";
@@ -311,9 +313,9 @@ async fn rollback_then_new_update_keeps_its_own_deadline() {
 #[tokio::test(flavor = "current_thread")]
 async fn expired_reboot_soon_is_dropped() {
     let (_dir, mut d, now) = daemon(&serde_json::json!({"max-deferral": 604_800}));
-    d.state.boot.soon_at = now - SOON_STALE - 1; // restart did not happen
+    d.state.boot.pending.soon_at = now - SOON_STALE - 1; // restart did not happen
     let (_r, at) = d.compute(now, &pending(&d), false).await;
-    assert!(d.state.boot.soon_at.is_none());
+    assert!(d.state.boot.pending.soon_at.is_none());
     assert!(at > now + 86_400);
 }
 
@@ -381,7 +383,7 @@ async fn reconcile_schedules_then_respects_the_administrator() {
     // An administrator replaces the schedule: respected for this deadline, never overwritten
     *d.sys.scheduled.borrow_mut() = ("poweroff".into(), (at + 7200).to_usec());
     d.reconcile(now, r.reboot_at, &r).await;
-    assert_eq!((d.state.boot.programmed_real, d.state.boot.overridden_for), (RealTime::NONE, r.deadline));
+    assert_eq!((d.state.boot.programmed_real, d.state.boot.pending.overridden_for), (RealTime::NONE, r.deadline));
     assert_eq!(d.sys.scheduled.borrow().0, "poweroff");
     *d.sys.scheduled.borrow_mut() = (String::new(), 0); // and then cancels it
     d.reconcile(now, r.reboot_at, &r).await;
@@ -415,14 +417,14 @@ async fn system_inhibitor_postpones_twice() {
     let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     *d.sys.inhibitors.borrow_mut() = vec![("fwupd".into(), 0)];
     d.precheck(now, now + 300).await;
-    assert_eq!((d.state.boot.postponed_count, d.state.boot.postponed_to), (1, now + 300 + POSTPONE));
+    assert_eq!((d.state.boot.pending.postponed_count, d.state.boot.pending.postponed_to), (1, now + 300 + POSTPONE));
     d.precheck(now + POSTPONE, now + POSTPONE + 300).await;
     d.precheck(now + 2 * POSTPONE, now + 2 * POSTPONE + 300).await;
-    assert_eq!(d.state.boot.postponed_count, MAX_POSTPONES); // twice at most
+    assert_eq!(d.state.boot.pending.postponed_count, MAX_POSTPONES); // twice at most
     let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     *d.sys.inhibitors.borrow_mut() = vec![("fwupd".into(), 0)];
     d.precheck(now, now + 3600).await; // more than 10 min before: not checked yet
-    assert_eq!(d.state.boot.postponed_count, 0);
+    assert_eq!(d.state.boot.pending.postponed_count, 0);
 }
 
 // ---------------------------------------------------------------- sleep and shutdown (guard)

@@ -73,12 +73,18 @@ impl<S: SysApi> Daemon<S> {
         let b = &mut self.state.boot;
         b.resumed_at = now;
         let slept = if b.sleep_started.is_some() { now - b.sleep_started } else { 0 };
-        let granted = policy::grace_until(now, slept, b.last_reboot_at, self.settings.absence_grace, b.grace_used);
+        let granted = policy::grace_until(
+            now,
+            slept,
+            b.pending.last_reboot_at,
+            self.settings.absence_grace,
+            b.pending.grace_used,
+        );
         if granted.is_some() {
-            let old = b.last_reboot_at;
-            (b.grace_until, b.grace_used) = (granted, true);
-            if b.scheduled.is_some() && b.scheduled < now {
-                b.scheduled = RefTime::NONE; // past schedule removed
+            let old = b.pending.last_reboot_at;
+            (b.pending.grace_until, b.pending.grace_used) = (granted, true);
+            if b.pending.scheduled.is_some() && b.pending.scheduled < now {
+                b.pending.scheduled = RefTime::NONE; // past schedule removed
             }
             let (before, after) = (self.to_real(old), self.to_real(granted));
             journal!(Event::Grace, before = before, after = after, slept = slept);

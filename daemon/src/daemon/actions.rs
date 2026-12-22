@@ -128,8 +128,8 @@ impl<S: SysApi> Daemon<S> {
         let Some(scheduled) = RealTime::from_dbus(when_real).and_then(|t| self.to_ref(t)) else {
             return Err(Self::refuse(uid, out_of_window()));
         };
-        self.state.boot.scheduled = scheduled;
-        self.state.boot.urgent_for = RefTime::NONE;
+        self.state.boot.pending.scheduled = scheduled;
+        self.state.boot.pending.urgent_for = RefTime::NONE;
         journal!(Event::Scheduled, uid = uid, at = when_real);
         Ok(())
     }
@@ -141,8 +141,8 @@ impl<S: SysApi> Daemon<S> {
     /// Named error of the interface when a check refuses (logged as `schedule-refused`).
     pub async fn cancel_schedule(&mut self, sender: &str) -> Result<(), BasculeError> {
         let uid = self.common_checks(sender).await?;
-        if self.state.boot.scheduled.is_some() {
-            self.state.boot.scheduled = RefTime::NONE;
+        if self.state.boot.pending.scheduled.is_some() {
+            self.state.boot.pending.scheduled = RefTime::NONE;
             journal!(Event::ScheduleCancelled, uid = uid);
         }
         Ok(())
@@ -190,13 +190,13 @@ impl<S: SysApi> Daemon<S> {
                 "The date must be after the current deadline (to bring it forward: reboot-soon).".into(),
             ));
         }
-        if self.state.boot.extended_deadline == r.security_deadline {
+        if self.state.boot.pending.extended_deadline == r.security_deadline {
             return Err(BasculeError::AlreadyExtended("An extension was already granted for this deadline.".into()));
         }
         let b = &mut self.state.boot;
-        b.extended_until = until.min(r.security_deadline + self.settings.max_extension);
-        b.extended_deadline = r.security_deadline;
-        let at = self.to_real(self.state.boot.extended_until);
+        b.pending.extended_until = until.min(r.security_deadline + self.settings.max_extension);
+        b.pending.extended_deadline = r.security_deadline;
+        let at = self.to_real(self.state.boot.pending.extended_until);
         journal!(Event::Extended, uid = uid, until = at, reason = reason);
         Ok(())
     }
@@ -223,10 +223,10 @@ impl<S: SysApi> Daemon<S> {
             return Err(BasculeError::TooManyRequests("reboot-soon: at most once per hour.".into()));
         }
         b.reboot_soon_at = now;
-        b.soon_at = now + self.settings.warning_delay;
-        b.overridden_for = RefTime::NONE;
+        b.pending.soon_at = now + self.settings.warning_delay;
+        b.pending.overridden_for = RefTime::NONE;
         self.state.suspended_target.clear(); // lifts a target-boot-failed suspension
-        let at = self.to_real(self.state.boot.soon_at);
+        let at = self.to_real(self.state.boot.pending.soon_at);
         journal!(Event::RebootSoon, uid = uid, at = at, reason = reason);
         Ok(())
     }

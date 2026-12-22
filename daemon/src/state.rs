@@ -56,9 +56,8 @@ pub(crate) struct Target {
     pub(crate) max_deferral: i64,
 }
 
-/// Booleans kept as they are: each one is an independent mark persisted in `state.json`, not a
-/// state machine.
-#[allow(clippy::struct_excessive_bools)]
+/// Section of the current boot in `state.json`: the clock anchor and the marks of the boot, and
+/// those of the pending update (`pending`, emptied when nothing is pending any more).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct BootState {
@@ -70,6 +69,37 @@ pub(crate) struct BootState {
     pub(crate) anchor_boottime: f64,
     /// Anchor revised at synchronization (or given up after 1 h).
     pub(crate) anchor_final: bool,
+    /// What belongs to the pending update; written at the same level of `state.json` (format
+    /// unchanged).
+    #[serde(flatten)]
+    pub(crate) pending: PendingUpdate,
+    /// "reason@time" already logged (observation mode).
+    pub(crate) would_reboot: Vec<String>,
+    /// Last reboot-soon (limit of once per hour, kept across updates).
+    pub(crate) reboot_soon_at: RefTime,
+    /// Real time scheduled by the daemon with logind (reconciled by the pass).
+    pub(crate) programmed_real: RealTime,
+    /// booted-older-generation already logged.
+    pub(crate) older_logged: bool,
+    /// Last failed check reason logged.
+    pub(crate) check_logged: String,
+    /// No blocking session since (0: a session blocks).
+    pub(crate) calm_since: RefTime,
+    /// Real time of the `RebootWithFlags` request.
+    pub(crate) night_requested_real: RealTime,
+    /// Reference time when going to sleep.
+    pub(crate) sleep_started: RefTime,
+    /// Reference time when resuming from sleep.
+    pub(crate) resumed_at: RefTime,
+    /// Desktop wake-up timer started (reconciled by the pass).
+    pub(crate) wake_active: bool,
+}
+
+/// Marks of the pending update, dropped together when nothing is pending any more
+/// (`clear_targets`): a later update starts from its own deadline.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct PendingUpdate {
     /// User schedule (reference time).
     pub(crate) scheduled: RefTime,
     /// Extension granted by the support (reference time; 0: none).
@@ -82,42 +112,22 @@ pub(crate) struct BootState {
     pub(crate) grace_used: bool,
     /// Deadline for which the urgent phase has started.
     pub(crate) urgent_for: RefTime,
-    /// "reason@time" already logged (observation mode).
-    pub(crate) would_reboot: Vec<String>,
-    /// Last reboot-soon (limit of once per hour).
-    pub(crate) reboot_soon_at: RefTime,
     /// Time of the restart requested by reboot-soon.
     pub(crate) soon_at: RefTime,
-    /// Real time scheduled by the daemon with logind.
-    pub(crate) programmed_real: RealTime,
     /// Deadline for which an administrator took over.
     pub(crate) overridden_for: RefTime,
     /// Postponements for a system account inhibitor.
     pub(crate) postponed_count: i64,
     /// Postponed restart time (reference time; 0: none).
     pub(crate) postponed_to: RefTime,
-    /// booted-older-generation already logged.
-    pub(crate) older_logged: bool,
-    /// Last failed check reason logged.
-    pub(crate) check_logged: String,
     /// Last target logged (event pending).
     pub(crate) pending_logged: String,
-    /// No blocking session since (0: a session blocks).
-    pub(crate) calm_since: RefTime,
-    /// Random delay drawn for the current pending update (`None`: to draw).
+    /// Random delay drawn for the night restart (`None`: to draw).
     pub(crate) night_offset: Option<i64>,
-    /// Pending update concerned (seq of the oldest generation).
+    /// Pending update the delay was drawn for (seq of the oldest generation).
     pub(crate) night_for: i64,
-    /// Real time of the `RebootWithFlags` request.
-    pub(crate) night_requested_real: RealTime,
-    /// Reference time when going to sleep.
-    pub(crate) sleep_started: RefTime,
-    /// Reference time when resuming from sleep.
-    pub(crate) resumed_at: RefTime,
     /// Last computed `RebootAt` (grace period).
     pub(crate) last_reboot_at: RefTime,
-    /// Desktop wake-up timer started.
-    pub(crate) wake_active: bool,
 }
 
 impl BootState {
@@ -507,11 +517,7 @@ pub(crate) fn note_target(
 pub(crate) fn clear_targets(state: &mut State) {
     state.targets.clear();
     state.suspended_target.clear();
-    let b = &mut state.boot;
-    let none = RefTime::NONE;
-    (b.scheduled, b.extended_until, b.extended_deadline, b.grace_until, b.grace_used) = (none, none, none, none, false);
-    (b.urgent_for, b.soon_at, b.overridden_for, b.postponed_count, b.postponed_to) = (none, none, none, 0, none);
-    (b.night_offset, b.night_for, b.last_reboot_at, b.pending_logged) = (None, 0, none, String::new());
+    state.boot.pending = PendingUpdate::default();
 }
 
 /// One target-boot-failed suspension per computer and per 30-day period.
@@ -553,12 +559,27 @@ mod tests {
     }
 
     #[test]
+    fn pending_update_written_flat() {
+        // Same `boot` section as before `PendingUpdate`: its fields at the level of the others
+        let seed = include_str!("../fuzz/seeds/state_files/state.json");
+        let raw: Value = serde_json::from_str(seed).unwrap();
+        let state = state_from_json(raw.clone()).unwrap();
+        assert_eq!(state_to_json(&state)["boot"], raw["boot"]);
+        let mut s = State::default();
+        s.boot.pending.scheduled = t(5);
+        let boot = &state_to_json(&s)["boot"];
+        assert_eq!((boot["scheduled"].as_i64(), boot.get("pending")), (Some(5), None));
+        clear_targets(&mut s);
+        assert_eq!(s.boot.pending, PendingUpdate::default());
+    }
+
+    #[test]
     fn round_trip_and_atomic_write() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.json");
         let mut s = State::default();
         note(&mut s, "g1", 100, 0);
-        s.boot.scheduled = t(5);
+        s.boot.pending.scheduled = t(5);
         s.user_active_hours = Some((7, 17));
         // Found by fuzzing: a float must read back exactly (serde_json, float_roundtrip)
         s.boot.anchor_boottime = 4.444_444_144_444_446e40;
@@ -619,20 +640,31 @@ mod tests {
         note(&mut s, "g1", 100, 0);
         s.suspended_target = "g1".into();
         let b = &mut s.boot;
-        (b.anchor_real, b.scheduled, b.soon_at, b.reboot_soon_at, b.grace_until) = (r(7), t(1), t(2), t(3), t(4));
-        (b.extended_until, b.extended_deadline, b.urgent_for, b.overridden_for) = (t(5), t(6), t(8), t(9));
-        (b.postponed_count, b.night_offset, b.programmed_real, b.wake_active, b.grace_used) =
+        (b.anchor_real, b.pending.scheduled, b.pending.soon_at, b.reboot_soon_at, b.pending.grace_until) =
+            (r(7), t(1), t(2), t(3), t(4));
+        (b.pending.extended_until, b.pending.extended_deadline, b.pending.urgent_for, b.pending.overridden_for) =
+            (t(5), t(6), t(8), t(9));
+        (b.pending.postponed_count, b.pending.night_offset, b.programmed_real, b.wake_active, b.pending.grace_used) =
             (1, Some(10), r(11), true, true);
         clear_targets(&mut s);
         let b = &s.boot;
         assert!(s.targets.is_empty() && s.suspended_target.is_empty());
         let none = RefTime::NONE;
         assert_eq!(
-            (b.scheduled, b.soon_at, b.grace_until, b.grace_used, b.extended_until),
+            (
+                b.pending.scheduled,
+                b.pending.soon_at,
+                b.pending.grace_until,
+                b.pending.grace_used,
+                b.pending.extended_until
+            ),
             (none, none, none, false, none)
         );
-        assert_eq!((b.extended_deadline, b.urgent_for, b.overridden_for, b.postponed_count), (none, none, none, 0));
-        assert_eq!(b.night_offset, None);
+        assert_eq!(
+            (b.pending.extended_deadline, b.pending.urgent_for, b.pending.overridden_for, b.pending.postponed_count),
+            (none, none, none, 0)
+        );
+        assert_eq!(b.pending.night_offset, None);
         // Kept: clock anchor, hourly limit of reboot-soon, logind schedule and wake-up timer
         assert_eq!((b.anchor_real, b.reboot_soon_at, b.programmed_real, b.wake_active), (r(7), t(3), r(11), true));
     }
