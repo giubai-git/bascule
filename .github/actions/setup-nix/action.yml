@@ -4,11 +4,19 @@
 
 # Nix and its store kept in the GitHub Actions cache (no secret, no third-party service): the
 # same preparation for every job that builds. The code must be checked out before.
+#
+# GitHub keeps 10 GB of caches per repository and drops the least recently used first. So only
+# main saves caches; a pull request restores those of main (a cache saved by a pull request would
+# serve that pull request alone).
 name: Set up Nix
 description: Install Nix and restore the Nix store of the job from the GitHub Actions cache
 inputs:
   extra-config:
     description: Lines added to nix.conf (for example system-features for the NixOS test)
+    required: false
+    default: ""
+  cache-of:
+    description: Job whose cache is restored, never saved (default, the job itself, saved on main)
     required: false
     default: ""
 runs:
@@ -22,6 +30,7 @@ runs:
           ${{ inputs.extra-config }}
     - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
       with:
-        primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('flake.lock', 'daemon/Cargo.lock', '**/*.nix') }}
-        restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+        primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-of || github.job }}-${{ hashFiles('flake.lock', 'daemon/Cargo.lock', '**/*.nix') }}
+        restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-of || github.job }}-
+        save: ${{ inputs.cache-of == '' && github.ref == 'refs/heads/main' }}
         gc-max-store-size-linux: 4G
