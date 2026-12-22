@@ -1,0 +1,5 @@
+bascule/app/main.py
+bascule/app/notify.py
+bascule/app/tray.py
+bascule/app/window.py
+bascule/common/text.py

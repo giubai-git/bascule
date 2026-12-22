@@ -24,12 +24,13 @@ NOW = int(dt.datetime(2026, 12, 10, 16, 0, tzinfo=TZ).timestamp())  # Thursday
 LATER = int(dt.datetime(2026, 12, 18, 18, 0, tzinfo=TZ).timestamp())  # Friday
 
 
+def _strings(path: Path) -> set[str]:
+    calls = CALL.finditer(path.read_text(encoding="utf-8"))
+    return {m.group(1) + ("\0" + m.group(2) if m.group(2) else "") for m in calls}
+
+
 def _source_strings() -> set[str]:
-    found = set()
-    for path in SOURCES.rglob("*.py"):
-        for m in CALL.finditer(path.read_text(encoding="utf-8")):
-            found.add(m.group(1) + ("\0" + m.group(2) if m.group(2) else ""))
-    return found
+    return {s for path in SOURCES.rglob("*.py") for s in _strings(path)}
 
 
 def _fields(s: str) -> set[str]:
@@ -46,6 +47,11 @@ def test_every_string_translated_in_french() -> None:
 
 def test_no_obsolete_translation() -> None:
     assert set(parse_po(PO_DIR / "fr.po")) - {""} <= _source_strings()
+
+
+def test_potfiles_lists_every_file_with_texts() -> None:
+    listed = (PO_DIR / "POTFILES.in").read_text(encoding="utf-8").splitlines()
+    assert listed == sorted(str(p.relative_to(SOURCES.parent)) for p in SOURCES.rglob("*.py") if _strings(p))
 
 
 def test_french_texts(localedir: str) -> None:

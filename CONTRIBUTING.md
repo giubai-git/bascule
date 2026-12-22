@@ -68,7 +68,7 @@ Copyright and license of each file (REUSE specification, checked by `reuse lint`
 - `.desktop` files, AppStream metadata and polkit messages: English with French entries (`[fr]`, `xml:lang="fr"`).
 - Journal catalog: `data/bascule.catalog` (English) and `data/bascule.fr.catalog` (French).
 
-To add a language: copy `po/bascule.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/bascule.pot`. `tests/test_i18n.py` fails if a text has no French translation.
+To add a language: copy `po/bascule.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. A source file that gets its first text goes into `po/POTFILES.in`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/bascule.pot`. `tests/test_i18n.py` fails if a text has no French translation.
 
 ## Screenshots
 
