@@ -43,6 +43,13 @@
   <content_rating type="oars-1.1"/>
   <launchable type="desktop-id">fr.giubai.Bascule.desktop</launchable>
   <releases>
+    <release version="0.7.0" date="2026-12-22">
+      <description>
+        <p>Hardened reading of release files, a leaner D-Bus interface and a fix for cut error messages.</p>
+        <p xml:lang="fr">Lecture des fichiers de version durcie, interface D-Bus allégée et messages d’erreur qui ne sont plus tronqués.</p>
+      </description>
+      <url type="details">https://github.com/giubai-git/bascule/blob/main/CHANGELOG.md</url>
+    </release>
     <release version="0.6.2" date="2026-12-21">
       <description>
         <p>Release notes are declared as a version log.</p>

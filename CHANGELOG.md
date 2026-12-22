@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-22
+
 ### Changed
 
 - `basculectl config` and `config.json`: the settings of the night restart are named `night-enabled` and `night-random-delay`, like their module options `reboot.night.enable` and `reboot.night.randomDelay` (previously `opportunistic-enabled` and `opportunistic-random-delay`). Nothing to change in the configuration of the module.
@@ -193,7 +195,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 First version: `basculed` daemon, Updates application, `basculectl` tool, NixOS module `services.bascule` (systemd-boot and lanzaboote), night restart, grace period, desktop wake-up, observation mode, bootability check, journal catalog.
 
-[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/giubai-git/bascule/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/giubai-git/bascule/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/giubai-git/bascule/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/giubai-git/bascule/compare/v0.5.1...v0.6.0
