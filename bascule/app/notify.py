@@ -205,7 +205,7 @@ def up_to_date(entries: list[dict[str, Any]], last_announced: str | None) -> tup
         return None, None
     current = entries[-1]
     version = str(current.get("version", ""))
-    titles = [n["title"] for n in whats_new.items(current)]
+    titles = [n.title for n in whats_new.items(current)]
     if last_announced is None:
         return None, version  # first start: recorded without notification
     if version == last_announced:
