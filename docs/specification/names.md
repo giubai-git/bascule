@@ -1,4 +1,4 @@
-# Bascule specification — Names and status
+# Bascule specification — Names
 
 Part of the [specification](../specification.md); section numbers (§) are shared by every part.
 
@@ -17,7 +17,3 @@ Part of the [specification](../specification.md); section numbers (§) are share
 | Configuration file | `/etc/bascule/config.json` (sections `daemon`, `ui`, `system`); state `/var/lib/bascule`; release file `etc/bascule/release.json` |
 | Gettext domain | `bascule` (`share/locale/<lang>/LC_MESSAGES/bascule.mo`) |
 | Nix packages and module | `bascule` (daemon and `basculectl`), `bascule-gtk` (application, command `bascule`), module `services.bascule` (the repository, standalone) |
-
-## 12. Status
-
-Version 0.2.1: complete features; daemon in Rust tested by `cargo test` (tables, properties, fake system) and by the D-Bus integration test; application tested by pytest, in English and French; NixOS test in a virtual machine in the continuous integration. First rollout planned on a fleet of 2,000 computers, in observation mode first. English is the main language, with a French translation (§4.7).
