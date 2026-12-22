@@ -23,7 +23,7 @@ rustPlatform.buildRustPackage {
       ../daemon/tests
       # Read by a test of daemon/src/state.rs (include_str!)
       ../daemon/fuzz/seeds/state_files/state.json
-      ../data
+      ../data/daemon
       ../LICENSE
       ../THIRD-PARTY-LICENSES
     ];
@@ -38,18 +38,18 @@ rustPlatform.buildRustPackage {
   # D-Bus and polkit policies, interface contract: well-formed XML
   nativeCheckInputs = [ libxml2 ];
   postCheck = ''
-    xmllint --noout data/*.policy data/*.conf data/*.xml
+    xmllint --noout data/daemon/*.policy data/daemon/*.conf data/daemon/*.xml
   '';
 
   postInstall = ''
     mkdir -p $out/libexec
     mv $out/bin/basculed $out/libexec/basculed
-    install -Dm644 data/fr.giubai.Bascule1.conf $out/share/dbus-1/system.d/fr.giubai.Bascule1.conf
-    install -Dm644 data/fr.giubai.Bascule1.service $out/share/dbus-1/system-services/fr.giubai.Bascule1.service
-    install -Dm644 data/fr.giubai.Bascule1.xml $out/share/dbus-1/interfaces/fr.giubai.Bascule1.xml
-    install -Dm644 data/fr.giubai.bascule.policy $out/share/polkit-1/actions/fr.giubai.bascule.policy
-    install -Dm644 data/bascule.catalog $out/lib/systemd/catalog/bascule.catalog
-    install -Dm644 data/bascule.fr.catalog $out/lib/systemd/catalog/bascule.fr.catalog
+    install -Dm644 data/daemon/fr.giubai.Bascule1.conf $out/share/dbus-1/system.d/fr.giubai.Bascule1.conf
+    install -Dm644 data/daemon/fr.giubai.Bascule1.service $out/share/dbus-1/system-services/fr.giubai.Bascule1.service
+    install -Dm644 data/daemon/fr.giubai.Bascule1.xml $out/share/dbus-1/interfaces/fr.giubai.Bascule1.xml
+    install -Dm644 data/daemon/fr.giubai.bascule.policy $out/share/polkit-1/actions/fr.giubai.bascule.policy
+    install -Dm644 data/daemon/bascule.catalog $out/lib/systemd/catalog/bascule.catalog
+    install -Dm644 data/daemon/bascule.fr.catalog $out/lib/systemd/catalog/bascule.fr.catalog
     # License and notices of the Rust crates built into the binaries
     install -Dm644 -t $out/share/doc/bascule LICENSE THIRD-PARTY-LICENSES
   '';

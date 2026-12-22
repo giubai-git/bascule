@@ -160,7 +160,7 @@ def fake_daemon(scene: str) -> None:
             "items": items(notes),
         }
 
-    with (ROOT / "data" / "fr.giubai.Bascule1.xml").open() as f:
+    with (ROOT / "data" / "daemon" / "fr.giubai.Bascule1.xml").open() as f:
         iface = Gio.DBusNodeInfo.new_for_xml(f.read()).interfaces[0]
 
     def call(
@@ -256,7 +256,7 @@ def application(scene: str, out: str) -> None:
         settings.set_property("gtk-font-name", "Inter 11")
         settings.set_property("gtk-icon-theme-name", "Adwaita")
         # State icons of the application, as installed by the package
-        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(ROOT / "data"))
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(ROOT / "data" / "app" / "icons"))
         from bascule.app.window import MainWindow
 
         win = app.window = MainWindow(app)

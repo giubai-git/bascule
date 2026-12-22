@@ -199,7 +199,7 @@ macro_rules! text_properties {
 
 text_properties!(Phase, CheckState);
 
-// The order is the one of the introspection file (data/fr.giubai.Bascule1.xml).
+// The order is the one of the introspection file (data/daemon/fr.giubai.Bascule1.xml).
 properties! {
     pending: bool = false => "Pending",
     phase: Phase = Phase::None => "Phase",
@@ -359,7 +359,7 @@ pub async fn emit_changed(view: &View, emitter: &SignalEmitter<'_>, names: &[&st
     zbus::fdo::Properties::properties_changed(emitter, iface, changed, Cow::Borrowed(&[])).await
 }
 
-/// Snapshot of the published interface: `data/fr.giubai.Bascule1.xml`, contract with the
+/// Snapshot of the published interface: `data/daemon/fr.giubai.Bascule1.xml`, contract with the
 /// application (Python) and the specification. A difference fails the test;
 /// `BASCULE_UPDATE_INTROSPECTION=1 cargo test` rewrites the file after an intended change.
 #[cfg(test)]
@@ -417,7 +417,7 @@ mod introspection {
         let (_view_tx, view) = watch::channel(view);
         let (_history_tx, history) = watch::channel(Vec::new());
         let xml = introspection_xml(&Iface { view, history, tx });
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/fr.giubai.Bascule1.xml");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/daemon/fr.giubai.Bascule1.xml");
         if std::env::var_os("BASCULE_UPDATE_INTROSPECTION").is_some() {
             std::fs::write(path, &xml).unwrap();
         }

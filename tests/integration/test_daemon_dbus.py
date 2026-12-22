@@ -49,8 +49,8 @@ def make_pe(path: Path, sections: dict[str, bytes]) -> None:
     path.write_bytes(bytes(out) + body)
 
 
-HERE = Path(__file__).resolve().parent
-DAEMON = Path(os.environ.get("BASCULE_DAEMON") or HERE.parent / "daemon" / "target" / "debug" / "basculed")
+ROOT = Path(__file__).resolve().parents[2]
+DAEMON = Path(os.environ.get("BASCULE_DAEMON") or ROOT / "daemon" / "target" / "debug" / "basculed")
 CTL = Path(os.environ.get("BASCULE_CTL") or DAEMON.parent / "basculectl")
 MANAGER = "org.freedesktop.login1.Manager"
 G1 = "/nix/store/" + "1" * 32 + "-nixos-system-test-g1"

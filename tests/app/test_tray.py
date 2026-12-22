@@ -63,7 +63,7 @@ def test_state_icons(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) 
     assert icon(snapshot(GraceGranted=True), now) == tray.ICON_SOON
     assert icon(snapshot(Phase="urgent", RebootAt=now + 600, Scheduled=now + 600), now) == tray.ICON_URGENT
     assert icon(snapshot(Phase="suspended", RebootAt=0), now) == tray.ICON_PAUSED
-    data = Path(__file__).resolve().parent.parent / "data"
+    data = Path(__file__).resolve().parents[2] / "data" / "app" / "icons"
     for name in (
         tray.ICON_UP_TO_DATE,
         tray.ICON_NORMAL,
@@ -113,7 +113,7 @@ class TestTrayBus(dbusmock.DBusTestCase):
         wobj = self.dbus_con.get_object("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher")
         wmock = dbus.Interface(wobj, dbusmock.MOCK_IFACE)
         wmock.AddMethod("", "RegisterStatusNotifierItem", "s", "", "")
-        pkg = str(Path(__file__).resolve().parent.parent)
+        pkg = str(Path(__file__).resolve().parents[2])
         proc = subprocess.Popen(
             [sys.executable, "-c", HELPER, pkg], stdout=subprocess.PIPE, text=True, env=dict(os.environ, LANGUAGE="en")
         )

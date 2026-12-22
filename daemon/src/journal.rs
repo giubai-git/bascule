@@ -4,7 +4,7 @@
 
 //! Structured journal events (§3.14) and systemd notification (`sd_notify`).
 //!
-//! The catalog (`data/bascule.catalog`, embedded at compile time) is the single source of
+//! The catalog (`data/daemon/bascule.catalog`, embedded at compile time) is the single source of
 //! events: identifier (`MESSAGE_ID`) and subject. `MESSAGE` is a fixed text per type; every
 //! value goes into a `BASCULE_*` field, after removal of non-printable characters.
 
@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// English catalog of the events, built into the binary.
-pub(crate) const CATALOG: &str = include_str!("../../data/bascule.catalog");
+pub(crate) const CATALOG: &str = include_str!("../../data/daemon/bascule.catalog");
 
 /// Declares the events from a single list: variant, name (catalog), syslog priority.
 macro_rules! events {
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn every_event_in_both_catalogs() {
-        let french = include_str!("../../data/bascule.fr.catalog");
+        let french = include_str!("../../data/daemon/bascule.fr.catalog");
         for (id, _) in ENTRIES.values() {
             assert!(french.contains(&format!("\n-- {id} fr\n")), "{id} missing from the French catalog");
         }

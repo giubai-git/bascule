@@ -15,7 +15,7 @@ from pathlib import Path
 
 from bascule.common import text
 
-DAEMON = Path(__file__).resolve().parent.parent / "daemon" / "src"
+DAEMON = Path(__file__).resolve().parents[2] / "daemon" / "src"
 # Errors of Schedule and CancelSchedule (application)
 APPLICATION = {"TooManyRequests", "Disabled", "NotAuthorized", "OtherSessions", "NothingPending", "OutOfWindow"}
 # Errors of Extend and RebootSoon (basculectl)

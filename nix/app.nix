@@ -19,7 +19,7 @@
 # Updates application (GNOME session).
 python3Packages.buildPythonApplication {
   pname = "bascule-gtk";
-  # Single version source: daemon/Cargo.toml (pyproject.toml checked by tests/test_version.py)
+  # Single version source: daemon/Cargo.toml (pyproject.toml checked by tests/tools/test_version.py)
   version = (lib.importTOML ../daemon/Cargo.toml).package.version;
   pyproject = true;
 
@@ -32,14 +32,14 @@ python3Packages.buildPythonApplication {
       ../bascule
       ../data
       ../daemon/Cargo.toml
-      # Error names of the daemon, checked against the translations (tests/test_errors.py)
+      # Error names of the daemon, checked against the translations (tests/app/test_errors.py)
       ../daemon/src/dbus.rs
       ../daemon/src/bin/basculectl.rs
-      # Phase and check state values of the daemon, checked against the application (tests/test_contract.py)
+      # Phase and check state values of the daemon, checked against the application (tests/app/test_contract.py)
       ../daemon/src/policy.rs
       ../daemon/src/checks.rs
       ../po
-      # Scripts of the release workflows (tests/test_prepare_release.py, tests/test_commit_request.py)
+      # Scripts of the release workflows (tests/tools/test_prepare_release.py, tests/tools/test_commit_request.py)
       ../tools/prepare_release.py
       ../tools/release_notes.py
       ../tools/commit_request.py
@@ -67,11 +67,11 @@ python3Packages.buildPythonApplication {
     python3Packages.pytestCheckHook
     desktop-file-utils
     appstream
-    gitMinimal # temporary repositories of tests/test_commit_request.py
+    gitMinimal # temporary repositories of tests/tools/test_commit_request.py
   ];
   # All tests of tests/ but the D-Bus integration test, which needs dbus-daemon and a writable
   # store (run in the NixOS test)
-  disabledTestPaths = [ "tests/test_daemon_dbus.py" ];
+  disabledTestPaths = [ "tests/integration/test_daemon_dbus.py" ];
 
   dontWrapGApps = true;
   preFixup = ''
@@ -84,11 +84,11 @@ python3Packages.buildPythonApplication {
   '';
 
   postInstall = ''
-    install -Dm644 data/fr.giubai.Bascule.desktop $out/share/applications/fr.giubai.Bascule.desktop
-    install -Dm644 data/fr.giubai.Bascule-autostart.desktop $out/etc/xdg/autostart/fr.giubai.Bascule.desktop
-    install -Dm644 data/fr.giubai.Bascule.metainfo.xml $out/share/metainfo/fr.giubai.Bascule.metainfo.xml
-    install -Dm644 data/fr.giubai.Bascule.svg $out/share/icons/hicolor/scalable/apps/fr.giubai.Bascule.svg
-    for icon in data/fr.giubai.Bascule*-symbolic.svg; do
+    install -Dm644 data/app/fr.giubai.Bascule.desktop $out/share/applications/fr.giubai.Bascule.desktop
+    install -Dm644 data/app/fr.giubai.Bascule-autostart.desktop $out/etc/xdg/autostart/fr.giubai.Bascule.desktop
+    install -Dm644 data/app/fr.giubai.Bascule.metainfo.xml $out/share/metainfo/fr.giubai.Bascule.metainfo.xml
+    install -Dm644 data/app/icons/fr.giubai.Bascule.svg $out/share/icons/hicolor/scalable/apps/fr.giubai.Bascule.svg
+    for icon in data/app/icons/fr.giubai.Bascule*-symbolic.svg; do
       install -Dm644 "$icon" "$out/share/icons/hicolor/symbolic/apps/$(basename "$icon")"
     done
     # IconThemePath of the status icon: a theme of its own with an index.theme. The AppIndicator
@@ -109,7 +109,7 @@ python3Packages.buildPythonApplication {
     Type=Scalable
     EOF
     ln -s $out/share/icons/hicolor/symbolic $out/share/bascule/icons/hicolor/symbolic
-    install -Dm644 data/fr.giubai.Bascule.service.in $out/share/dbus-1/services/fr.giubai.Bascule.service
+    install -Dm644 data/app/fr.giubai.Bascule.service.in $out/share/dbus-1/services/fr.giubai.Bascule.service
     substituteInPlace $out/share/dbus-1/services/fr.giubai.Bascule.service --replace-fail "@out@" "$out"
     install -Dm644 -t $out/share/doc/bascule-gtk LICENSE
     # Translations (found by bascule/common/i18n.py in $out/share/locale)

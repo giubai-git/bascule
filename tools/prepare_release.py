@@ -14,7 +14,7 @@ Changes, from the current version (the one of daemon/Cargo.toml):
   specification;
 - CHANGELOG.md: the content of [Unreleased] becomes the section of the version, dated, under an empty
   [Unreleased]; the comparison links follow;
-- data/fr.giubai.Bascule.metainfo.xml: a <release> entry with the two summaries (English, French).
+- data/app/fr.giubai.Bascule.metainfo.xml: a <release> entry with the two summaries (English, French).
 
 Refused, without changing anything: a version that is not X.Y.Z or not greater than the current one,
 an empty [Unreleased] section, an empty summary.
@@ -129,7 +129,7 @@ def prepare(root: Path, release: Release) -> list[Path]:
             "po/fr.po",
             "docs/specification/application.md",
             "CHANGELOG.md",
-            "data/fr.giubai.Bascule.metainfo.xml",
+            "data/app/fr.giubai.Bascule.metainfo.xml",
         )
     }
     text = {name: path.read_text() for name, path in files.items()}
@@ -152,7 +152,7 @@ def prepare(root: Path, release: Release) -> list[Path]:
     }
     out = {name: _replace_once(text[name], pattern, repl, name) for name, (pattern, repl) in rules.items()}
     out["CHANGELOG.md"] = changelog(text["CHANGELOG.md"], old, new, release.date)
-    out["data/fr.giubai.Bascule.metainfo.xml"] = metainfo(text["data/fr.giubai.Bascule.metainfo.xml"], release)
+    out["data/app/fr.giubai.Bascule.metainfo.xml"] = metainfo(text["data/app/fr.giubai.Bascule.metainfo.xml"], release)
     changed = [files[name] for name in files if out.get(name, text[name]) != text[name]]
     for name, content in out.items():
         files[name].write_text(content)
