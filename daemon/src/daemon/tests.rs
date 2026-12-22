@@ -464,17 +464,30 @@ async fn guard_waits_for_a_request_under_way() {
     let dir = tempfile::tempdir().unwrap();
     let (mut g, at) = guard_with_schedule(dir.path(), false);
     let shared = g.shared.clone();
-    shared.scheduling.store(true, Relaxed);
+    shared.scheduling.send_replace(true);
     // The loop finishes its request to logind while the guard handles the sleep signal
     let loop_side = async {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         shared.set_reboot(at);
-        shared.scheduling.store(false, Relaxed);
+        shared.scheduling.send_replace(false);
     };
     let started = Instant::now();
     tokio::join!(g.on_sleep(true), loop_side);
     assert_eq!(g.sys.cancels.get(), 1);
     assert!(started.elapsed() < guard::SCHEDULING_WAIT);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn guard_stops_waiting_for_a_request_at_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut g, _) = guard_with_schedule(dir.path(), true);
+    let shared = g.shared.clone();
+    let _busy = guard::Scheduling::start(&shared); // never ends
+    let started = Instant::now();
+    g.on_sleep(true).await;
+    let waited = started.elapsed();
+    assert!(waited >= guard::SCHEDULING_WAIT && waited < guard::SCHEDULING_WAIT * 2, "{waited:?}");
+    assert_eq!(g.sys.cancels.get(), 1); // the daemon's schedule is cancelled all the same
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -556,9 +569,9 @@ fn scheduling_flag_cleared_on_every_way_out() {
     let shared = Shared::default();
     {
         let _busy = guard::Scheduling::start(&shared);
-        assert!(shared.scheduling.load(Relaxed));
+        assert!(*shared.scheduling.borrow());
     }
-    assert!(!shared.scheduling.load(Relaxed));
+    assert!(!*shared.scheduling.borrow());
 }
 
 #[tokio::test(flavor = "current_thread")]

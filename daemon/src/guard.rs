@@ -20,6 +20,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
 use std::time::Duration;
 
+use tokio::sync::watch;
+
 use crate::journal::Event;
 use crate::state as st;
 use crate::system::SysApi;
@@ -48,8 +50,9 @@ pub struct Shared {
     night_real: AtomicI64,
     /// Time of the "in progress" history entry (0: none).
     in_progress: AtomicI64,
-    /// A request to logind is under way (set by the loop around the call).
-    pub(crate) scheduling: AtomicBool,
+    /// A request to logind is under way (set by the loop around the call); the guard waits for
+    /// it to be cleared.
+    pub(crate) scheduling: watch::Sender<bool>,
     /// Between `PrepareForSleep(true)` and `(false)`: the loop schedules nothing.
     pub(crate) sleeping: AtomicBool,
 }
@@ -95,19 +98,19 @@ impl Shared {
 
 /// A request to logind is under way while this value lives: the guard waits for its result
 /// before acting on sleep. The flag is cleared on every way out (error, early return).
-pub(crate) struct Scheduling<'a>(&'a AtomicBool);
+pub(crate) struct Scheduling<'a>(&'a watch::Sender<bool>);
 
 impl<'a> Scheduling<'a> {
     /// Marks a request to logind under way until the value is dropped.
     pub(crate) fn start(shared: &'a Shared) -> Self {
-        shared.scheduling.store(true, Relaxed);
+        shared.scheduling.send_replace(true);
         Scheduling(&shared.scheduling)
     }
 }
 
 impl Drop for Scheduling<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Relaxed);
+        self.0.send_replace(false);
     }
 }
 
@@ -148,12 +151,8 @@ impl<S: SysApi> Guard<S> {
         }
         self.shared.sleeping.store(true, Relaxed);
         // A request to logind under way: its result decides what to cancel
-        let waited = tokio::time::timeout(SCHEDULING_WAIT, async {
-            while self.shared.scheduling.load(Relaxed) {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        });
-        let _ = waited.await;
+        let mut scheduling = self.shared.scheduling.subscribe();
+        let _ = tokio::time::timeout(SCHEDULING_WAIT, scheduling.wait_for(|busy| !busy)).await;
         let ours = self.shared.reboot();
         if ours.is_some()
             && let Ok((kind, usec)) = self.sys.scheduled_shutdown().await
