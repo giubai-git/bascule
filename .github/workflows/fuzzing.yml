@@ -21,8 +21,10 @@ on:
 
 permissions: {}
 
+# A new push to a pull request cancels its older run; a run of main or a scheduled run is never
+# cancelled by another one (its own group), so that every commit of main keeps its results
 concurrency:
-  group: fuzzing-${{ github.ref }}
+  group: fuzzing-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:

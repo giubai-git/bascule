@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -113,3 +114,25 @@ def test_empty_unreleased_is_refused(repo: Path) -> None:
     with pytest.raises(pr.ReleaseError, match="empty"):
         pr.prepare(repo, _release())
     assert (repo / "daemon/Cargo.toml").read_text() == FILES["daemon/Cargo.toml"]
+
+
+NOTES = "# Changelog\n\n## [Unreleased]\n\n## [0.6.0] — 2026-12-22\n\n### Fixed\n\n- An icon.\n\n## [0.5.1] — 2026-12-21\n\n- Old.\n"
+
+
+def test_notes_of_a_version() -> None:
+    assert pr.notes(NOTES, "0.6.0") == "### Fixed\n\n- An icon.\n"
+    assert pr.notes(NOTES, "0.5.1") == "- Old.\n"
+    # 0.6 is not 0.6.0; [Unreleased] is empty
+    for missing in ("0.6", "0.5.2", "Unreleased"):
+        with pytest.raises(pr.ReleaseError, match=f"no section {missing}"):
+            pr.notes(NOTES, missing)
+
+
+def test_release_notes_command(tmp_path: Path) -> None:
+    (tmp_path / "CHANGELOG.md").write_text(NOTES)
+    script = ROOT / "tools" / "release_notes.py"
+    run = subprocess.run([sys.executable, script, "0.6.0"], cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert (run.returncode, run.stdout, run.stderr) == (0, "### Fixed\n\n- An icon.\n", "")
+    run = subprocess.run([sys.executable, script, "0.7.0"], cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert run.returncode == 1
+    assert "no section 0.7.0" in run.stderr

@@ -13,6 +13,7 @@
   desktop-file-utils,
   appstream,
   gettext,
+  gitMinimal,
 }:
 
 # Updates application (GNOME session).
@@ -38,8 +39,10 @@ python3Packages.buildPythonApplication {
       ../daemon/src/policy.rs
       ../daemon/src/checks.rs
       ../po
-      # Preparation of a release, run by the Prepare release workflow (tests/test_prepare_release.py)
+      # Scripts of the release workflows (tests/test_prepare_release.py, tests/test_commit_request.py)
       ../tools/prepare_release.py
+      ../tools/release_notes.py
+      ../tools/commit_request.py
       # Every Python test: a new test file is run without being listed here
       (lib.fileset.fileFilter (f: f.hasExt "py") ../tests)
     ];
@@ -64,6 +67,7 @@ python3Packages.buildPythonApplication {
     python3Packages.pytestCheckHook
     desktop-file-utils
     appstream
+    gitMinimal # temporary repositories of tests/test_commit_request.py
   ];
   # All tests of tests/ but the D-Bus integration test, which needs dbus-daemon and a writable
   # store (run in the NixOS test)

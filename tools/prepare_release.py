@@ -91,6 +91,15 @@ def changelog(text: str, old: str, new: str, date: str) -> str:
     )
 
 
+def notes(text: str, version: str) -> str:
+    """Section of `version` in CHANGELOG.md, without its heading; error if it is missing or empty."""
+    pattern = rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)"
+    match = re.search(pattern, text, flags=re.MULTILINE | re.DOTALL)
+    if match is None or not match.group(1).strip():
+        raise ReleaseError(f"CHANGELOG.md: no section {version}, or an empty one")
+    return match.group(1).strip() + "\n"
+
+
 def metainfo(text: str, release: Release) -> str:
     """AppStream file with the entry of the release first in <releases>."""
     if not release.summary.strip() or not release.summary_fr.strip():
