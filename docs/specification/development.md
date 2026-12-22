@@ -6,7 +6,7 @@ Part of the [specification](../specification.md); section numbers (§) are share
 
 The files and what each one holds are described in [`ARCHITECTURE.md`](../../ARCHITECTURE.md), in one place only.
 
-Tooling: `flake.nix` and `flake.lock` (locked nixpkgs, `nix develop`), `daemon/deny.toml` (cargo deny), `daemon/about.toml` and `daemon/about.hbs` (cargo about: `THIRD-PARTY-LICENSES`, checked by the CI against `Cargo.lock`), `daemon/rustfmt.toml`, `daemon/clippy.toml`, `.github/` (CI, Dependabot), `SECURITY.md`, `ARCHITECTURE.md` (tour of the code), `CONTRIBUTING.md` (development, translations, screenshots, publishing), `docs/specification.md` (index of this specification, split by subject in `docs/specification/`), `README.md`, with screenshots made by `docs/screenshots/capture.py` (the application in English against a fake daemon, at a fixed date).
+Tooling: `flake.nix` and `flake.lock` (locked nixpkgs, `nix develop`), `daemon/deny.toml` (cargo deny), `daemon/about.toml` and `daemon/about.hbs` (cargo about: `THIRD-PARTY-LICENSES`, checked by the CI against `Cargo.lock`), `daemon/rustfmt.toml`, `daemon/clippy.toml`, `.github/` (CI, Dependabot), `SECURITY.md`, `ARCHITECTURE.md` (tour of the code), `CONTRIBUTING.md` (development, translations, screenshots, publishing), `docs/specification.md` (index of this specification, split by subject in `docs/specification/`), `README.md`, with screenshots made by `tools/screenshots.py` (the application in English against a fake daemon, at a fixed date).
 
 Daemon memory: about 8 MB (32 MB for the former version in Python). No line of JavaScript outside polkit rules.
 
