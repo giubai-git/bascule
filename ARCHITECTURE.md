@@ -79,7 +79,7 @@ in order (`src/daemon.rs`):
   the daemon takes the cautious reading: the deadline stays, the user keeps at least the notice
   delay, and a journal event says why.
 - **Contracts are files.** The D-Bus interface is `data/daemon/fr.giubai.Bascule1.xml`, checked against
-  the daemon (snapshot test) and against the application (`tests/test_contract.py`). The bounds of
+  the daemon (snapshot test) and against the application (`tests/app/test_contract.py`). The bounds of
   the settings are checked between the NixOS module and the daemon (`nix/tests/limits.py`).
 
 ## The application (`bascule/`)
@@ -127,8 +127,9 @@ documentation. `default.nix` and `flake.nix` expose them for a pinned or a flake
 | Robustness of the readers (generated inputs) | `daemon/src/robustness.rs` | `cargo test` |
 | Fuzzing of the readers (coverage-guided) | `daemon/fuzz/`, `daemon/src/fuzzing.rs` | workflow `Fuzzing` (ClusterFuzzLite), `cargo fuzz` |
 | Coverage, mutation testing of the computation | workflow `Proofs` | `cargo llvm-cov`, `cargo mutants` |
-| Daemon binary on a private bus | `tests/test_daemon_dbus.py` | pytest, NixOS test |
-| Application (pure decisions, contract, translations) | `tests/` | pytest |
+| Daemon binary on a private bus | `tests/integration/test_daemon_dbus.py` | pytest, NixOS test |
+| Application (pure decisions, contract, translations) | `tests/app/` | pytest |
+| Release scripts, single version | `tests/tools/` | pytest |
 | Whole chain in a virtual machine | `nix/tests/` | `nix build .#checks.x86_64-linux.nixos` |
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) lists the commands and the rules of writing enforced by the CI.

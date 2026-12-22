@@ -11,7 +11,7 @@ import pytest
 
 from bascule.common import contract
 
-XML = Path(__file__).resolve().parent.parent / "data" / "daemon" / "fr.giubai.Bascule1.xml"
+XML = Path(__file__).resolve().parents[2] / "data" / "daemon" / "fr.giubai.Bascule1.xml"
 
 
 def _iface() -> ET.Element:
@@ -87,7 +87,7 @@ def test_unknown_values_from_a_newer_daemon(caplog: pytest.LogCaptureFixture) ->
 
 def test_values_match_the_daemon() -> None:
     # Texts published by the daemon (Phase::as_str, CheckState::as_str in daemon/src)
-    root = Path(__file__).resolve().parent.parent / "daemon" / "src"
+    root = Path(__file__).resolve().parents[2] / "daemon" / "src"
     daemon = (root / "policy.rs").read_text() + (root / "checks.rs").read_text()
     for kind in (contract.Phase, contract.BootCheck):
         for member in kind:

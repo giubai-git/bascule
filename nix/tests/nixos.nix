@@ -118,7 +118,7 @@ pkgs.testers.runNixOSTest {
             "cp -r ${../../tests} /tmp/tests && cd /tmp && "
             "PATH=${pkgs.dbus}/bin:$PATH BASCULE_DBUS_TEST_REQUIRED=1 "
             "BASCULE_DAEMON=${daemon}/libexec/basculed BASCULE_CTL=${daemon}/bin/basculectl "
-            "${python}/bin/python -m pytest -q -p no:cacheprovider --noconftest -rA /tmp/tests/test_daemon_dbus.py 2>&1"
+            "${python}/bin/python -m pytest -q -p no:cacheprovider --noconftest -rA /tmp/tests/integration/test_daemon_dbus.py 2>&1"
         )
         print(out)
         assert status == 0, "D-Bus contract test failed"

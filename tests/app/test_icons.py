@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-ICONS = Path(__file__).resolve().parent.parent / "data" / "app" / "icons"
+ICONS = Path(__file__).resolve().parents[2] / "data" / "app" / "icons"
 SVG = "{http://www.w3.org/2000/svg}"
 # https://docs.gtk.org/gtk4/icon-format.html: other elements and attributes are ignored by GTK,
 # so a mask, a <polygon> or a stroke paint would be lost in the window and the status icon

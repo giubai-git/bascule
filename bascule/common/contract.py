@@ -4,7 +4,7 @@
 
 """Part of the fr.giubai.Bascule1 interface used by the application.
 
-Checked against data/daemon/fr.giubai.Bascule1.xml (tests/test_contract.py), itself checked against
+Checked against data/daemon/fr.giubai.Bascule1.xml (tests/app/test_contract.py), itself checked against
 the daemon (the daemon's "introspection" test): a rename on either side fails the tests.
 """
 

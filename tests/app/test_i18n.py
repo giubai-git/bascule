@@ -15,9 +15,9 @@ from zoneinfo import ZoneInfo
 from bascule.app import notify
 from bascule.common import i18n, text
 
-from .conftest import PO_DIR, parse_po
+from ..conftest import PO_DIR, parse_po
 
-SOURCES = Path(__file__).resolve().parent.parent / "bascule"
+SOURCES = Path(__file__).resolve().parents[2] / "bascule"
 CALL = re.compile(r'\b(?:_|ngettext)\(\s*"((?:[^"\\]|\\.)*)"(?:\s*,\s*"((?:[^"\\]|\\.)*)")?')
 TZ = ZoneInfo("Europe/Paris")
 NOW = int(dt.datetime(2026, 12, 10, 16, 0, tzinfo=TZ).timestamp())  # Thursday

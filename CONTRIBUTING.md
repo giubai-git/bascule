@@ -24,7 +24,7 @@ nix flake update                             # once a month: new nixpkgs (flake.
 
 ### State icons
 
-The symbolic icons of `data/app/icons/` (`*-symbolic.svg`) are generated: change `tools/symbolic_icons.py`, then run it (`nix-shell -p 'python3.withPackages (p: [ p.skia-pathops ])' --run 'python3 tools/symbolic_icons.py'`) and regenerate the screenshots. GTK 4.20 and later read only filled `<path>`, `<circle>` and `<rect>` elements colored by class (`warning`, `error`, `success`) in these files: no mask, stroke or `<polygon>` (`tests/test_icons.py`).
+The symbolic icons of `data/app/icons/` (`*-symbolic.svg`) are generated: change `tools/symbolic_icons.py`, then run it (`nix-shell -p 'python3.withPackages (p: [ p.skia-pathops ])' --run 'python3 tools/symbolic_icons.py'`) and regenerate the screenshots. GTK 4.20 and later read only filled `<path>`, `<circle>` and `<rect>` elements colored by class (`warning`, `error`, `success`) in these files: no mask, stroke or `<polygon>` (`tests/app/test_icons.py`).
 
 ### Git hooks
 
@@ -44,7 +44,7 @@ One subject per pull request, on a branch from an up-to-date `main`; merged by s
 
 - `Cargo.lock` changed (Dependabot included): regenerate `THIRD-PARTY-LICENSES` (command above; checked by the CI).
 - D-Bus interface changed on purpose: update `data/daemon/fr.giubai.Bascule1.xml` (`BASCULE_UPDATE_INTROSPECTION=1 cargo test introspection`; checked by `cargo test`) and adapt the application.
-- Texts changed: regenerate `po/bascule.pot` and translate `po/fr.po` ([Translations](#translations); a text without French translation fails `tests/test_i18n.py`).
+- Texts changed: regenerate `po/bascule.pot` and translate `po/fr.po` ([Translations](#translations); a text without French translation fails `tests/app/test_i18n.py`).
 - Journal event added: both catalogs, `data/daemon/bascule.catalog` and `data/daemon/bascule.fr.catalog` (checked by `cargo test`).
 - Change of the daemon: the `Proofs` workflow too (coverage threshold, no surviving mutant).
 
@@ -58,7 +58,7 @@ The CI enforces them; a deliberate exception is written next to the code, with i
 - **Python** (PEP 8, PEP 257): Ruff with the docstring (`D`) and annotation (`ANN`) rules, `pathlib`, pytest style, complexity at most 12 per function; mypy in strict mode on the application, the tests and the screenshot script. Docstring summaries say what a function gives (as in the Rust documentation); tests are named after what they check. A closed set of values is a `StrEnum` (`Phase`, `BootCheck`, `Priority`), module constants are `Final`; errors that are handled are logged through a module logger (`logging.getLogger(__name__)`, rules `LOG` and `G`), never swallowed silently; shared test setup is a pytest fixture in `tests/conftest.py` (`now`, `tz`, `snapshot`).
 - **Nix** (nixpkgs conventions): `nixfmt`, `statix` (forms to avoid; `repeated_keys` left out, see `statix.toml`) and `deadnix` (unused code). Module options written with `mkOption` and named arguments, packages with `lib.mkPackageOption`; every option has a description, every setting an `example` that its type accepts, a computed default a `defaultText` (check `options`); `meta.maintainers` of the module and the packages from `nix/maintainers.nix`.
 
-Layout: `daemon/` (daemon and `basculectl`, Rust), `bascule/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus), `docs/` (specification, screenshots), `tools/` (release scripts, icon and screenshot generators); file by file in [`ARCHITECTURE.md`](ARCHITECTURE.md). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Bascule1`.
+Layout: `daemon/` (daemon and `basculectl`, Rust), `bascule/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus, release scripts), `docs/` (specification, screenshots), `tools/` (release scripts, icon and screenshot generators); file by file in [`ARCHITECTURE.md`](ARCHITECTURE.md). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Bascule1`.
 
 
 Copyright and license of each file (REUSE specification, checked by `reuse lint` in CI): a new file of code starts with the header `SPDX-FileCopyrightText: 2026 Anthony Bailly` and `SPDX-License-Identifier: GPL-3.0-or-later` in a comment (`reuse annotate --copyright "Anthony Bailly" --license GPL-3.0-or-later <file>`); files that cannot carry a comment (images, JSON, data, translations, documentation) are covered by `REUSE.toml`.
@@ -68,7 +68,7 @@ Copyright and license of each file (REUSE specification, checked by `reuse lint`
 - `.desktop` files, AppStream metadata and polkit messages: English with French entries (`[fr]`, `xml:lang="fr"`).
 - Journal catalog: `data/daemon/bascule.catalog` (English) and `data/daemon/bascule.fr.catalog` (French).
 
-To add a language: copy `po/bascule.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. A source file that gets its first text goes into `po/POTFILES.in`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/bascule.pot`. `tests/test_i18n.py` fails if a text has no French translation.
+To add a language: copy `po/bascule.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. A source file that gets its first text goes into `po/POTFILES.in`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/bascule.pot`. `tests/app/test_i18n.py` fails if a text has no French translation.
 
 ## Screenshots
 

@@ -19,7 +19,7 @@
 # Updates application (GNOME session).
 python3Packages.buildPythonApplication {
   pname = "bascule-gtk";
-  # Single version source: daemon/Cargo.toml (pyproject.toml checked by tests/test_version.py)
+  # Single version source: daemon/Cargo.toml (pyproject.toml checked by tests/tools/test_version.py)
   version = (lib.importTOML ../daemon/Cargo.toml).package.version;
   pyproject = true;
 
@@ -32,14 +32,14 @@ python3Packages.buildPythonApplication {
       ../bascule
       ../data
       ../daemon/Cargo.toml
-      # Error names of the daemon, checked against the translations (tests/test_errors.py)
+      # Error names of the daemon, checked against the translations (tests/app/test_errors.py)
       ../daemon/src/dbus.rs
       ../daemon/src/bin/basculectl.rs
-      # Phase and check state values of the daemon, checked against the application (tests/test_contract.py)
+      # Phase and check state values of the daemon, checked against the application (tests/app/test_contract.py)
       ../daemon/src/policy.rs
       ../daemon/src/checks.rs
       ../po
-      # Scripts of the release workflows (tests/test_prepare_release.py, tests/test_commit_request.py)
+      # Scripts of the release workflows (tests/tools/test_prepare_release.py, tests/tools/test_commit_request.py)
       ../tools/prepare_release.py
       ../tools/release_notes.py
       ../tools/commit_request.py
@@ -67,11 +67,11 @@ python3Packages.buildPythonApplication {
     python3Packages.pytestCheckHook
     desktop-file-utils
     appstream
-    gitMinimal # temporary repositories of tests/test_commit_request.py
+    gitMinimal # temporary repositories of tests/tools/test_commit_request.py
   ];
   # All tests of tests/ but the D-Bus integration test, which needs dbus-daemon and a writable
   # store (run in the NixOS test)
-  disabledTestPaths = [ "tests/test_daemon_dbus.py" ];
+  disabledTestPaths = [ "tests/integration/test_daemon_dbus.py" ];
 
   dontWrapGApps = true;
   preFixup = ''
