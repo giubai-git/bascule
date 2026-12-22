@@ -30,7 +30,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # AppStream metadata: CC0-1.0, as its <metadata_license> says
 [[annotations]]
-path = "data/fr.giubai.Bascule.metainfo.xml"
+path = "data/app/fr.giubai.Bascule.metainfo.xml"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Anthony Bailly"
 SPDX-License-Identifier = "CC0-1.0"

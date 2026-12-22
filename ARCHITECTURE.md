@@ -78,7 +78,7 @@ in order (`src/daemon.rs`):
 - **Fail towards restarting.** When something cannot be read (logind, the clock, a state file),
   the daemon takes the cautious reading: the deadline stays, the user keeps at least the notice
   delay, and a journal event says why.
-- **Contracts are files.** The D-Bus interface is `data/fr.giubai.Bascule1.xml`, checked against
+- **Contracts are files.** The D-Bus interface is `data/daemon/fr.giubai.Bascule1.xml`, checked against
   the daemon (snapshot test) and against the application (`tests/test_contract.py`). The bounds of
   the settings are checked between the NixOS module and the daemon (`nix/tests/limits.py`).
 
@@ -111,7 +111,8 @@ documentation. `default.nix` and `flake.nix` expose them for a pinned or a flake
 
 | Where | What |
 |---|---|
-| `data/` | Installed files that are not code: D-Bus contract and policy, polkit actions, journal catalogs, `.desktop` files, AppStream metadata, icons. |
+| `data/daemon/` | Installed with the daemon: D-Bus contract, policy and activation, polkit actions, journal catalogs. |
+| `data/app/` | Installed with the application: `.desktop` files, D-Bus activation, AppStream metadata, icons (`icons/`). |
 | `po/` | Translations of the application (gettext, §4.7). |
 | `tools/` | Scripts run by hand or by the release workflows: preparing a release, its notes, the signed commit, the state icons, the screenshots. |
 | `docs/` | The specification, typical configurations, the screenshots of the README. |

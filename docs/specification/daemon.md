@@ -131,7 +131,7 @@ A single pure function, `policy.compute_reboot_at()`, tested with tables. Inputs
 
 ### 3.3 D-Bus interface `fr.giubai.Bascule1`
 
-Object `/fr/giubai/Bascule1`. Exact reference for names and types: `data/fr.giubai.Bascule1.xml` (installed in `share/dbus-1/interfaces`), a snapshot of the daemon introspection checked by a daemon test; the part used by the application (`bascule/common/contract.py`) is checked against this file. A rename on one side makes the tests of both fail.
+Object `/fr/giubai/Bascule1`. Exact reference for names and types: `data/daemon/fr.giubai.Bascule1.xml` (installed in `share/dbus-1/interfaces`), a snapshot of the daemon introspection checked by a daemon test; the part used by the application (`bascule/common/contract.py`) is checked against this file. A rename on one side makes the tests of both fail.
 
 D-Bus error messages are in English; the application shows its own translated text for each error name (`text.daemon_error`), and `basculectl` does the same in French.
 

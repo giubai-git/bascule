@@ -63,7 +63,7 @@ def test_state_icons(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) 
     assert icon(snapshot(GraceGranted=True), now) == tray.ICON_SOON
     assert icon(snapshot(Phase="urgent", RebootAt=now + 600, Scheduled=now + 600), now) == tray.ICON_URGENT
     assert icon(snapshot(Phase="suspended", RebootAt=0), now) == tray.ICON_PAUSED
-    data = Path(__file__).resolve().parent.parent / "data"
+    data = Path(__file__).resolve().parent.parent / "data" / "app" / "icons"
     for name in (
         tray.ICON_UP_TO_DATE,
         tray.ICON_NORMAL,

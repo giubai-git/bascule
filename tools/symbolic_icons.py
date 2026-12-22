@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Writes the state icons of data/ in the symbolic icon format of GTK.
+"""Writes the state icons of data/app/icons/ in the symbolic icon format of GTK.
 
 GTK 4.20 and later read symbolic icons with a parser of their own: <path>, <circle> and <rect>
 only, colored by their class (none: foreground; warning, error, success), and no <mask>, <defs>,
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pathops
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+ICON_DIR = Path(__file__).resolve().parent.parent / "data" / "app" / "icons"
 ROUND = (pathops.LineCap.ROUND_CAP, pathops.LineJoin.ROUND_JOIN)
 # Colors of the palette, for viewers that do not recolor (GTK sets its own)
 FG, WARNING, ERROR, SUCCESS = "#222222", "#e5a50a", "#c01c28", "#26a269"
@@ -196,7 +196,7 @@ def write(name: str, comment: str, parts: list[tuple[str, pathops.Path]]) -> Non
         attrs = f' class="{cls}"' if cls else ""
         lines.append(f'  <path{attrs} d="{svg_d(path)}" fill="{COLORS[cls]}"/>')
     lines.append("</svg>")
-    (DATA / f"{name}.svg").write_text("\n".join(lines) + "\n")
+    (ICON_DIR / f"{name}.svg").write_text("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":

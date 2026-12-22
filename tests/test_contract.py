@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The application only uses what the daemon publishes (data/fr.giubai.Bascule1.xml)."""
+"""The application only uses what the daemon publishes (data/daemon/fr.giubai.Bascule1.xml)."""
 
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -11,7 +11,7 @@ import pytest
 
 from bascule.common import contract
 
-XML = Path(__file__).resolve().parent.parent / "data" / "fr.giubai.Bascule1.xml"
+XML = Path(__file__).resolve().parent.parent / "data" / "daemon" / "fr.giubai.Bascule1.xml"
 
 
 def _iface() -> ET.Element:

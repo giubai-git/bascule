@@ -84,11 +84,11 @@ python3Packages.buildPythonApplication {
   '';
 
   postInstall = ''
-    install -Dm644 data/fr.giubai.Bascule.desktop $out/share/applications/fr.giubai.Bascule.desktop
-    install -Dm644 data/fr.giubai.Bascule-autostart.desktop $out/etc/xdg/autostart/fr.giubai.Bascule.desktop
-    install -Dm644 data/fr.giubai.Bascule.metainfo.xml $out/share/metainfo/fr.giubai.Bascule.metainfo.xml
-    install -Dm644 data/fr.giubai.Bascule.svg $out/share/icons/hicolor/scalable/apps/fr.giubai.Bascule.svg
-    for icon in data/fr.giubai.Bascule*-symbolic.svg; do
+    install -Dm644 data/app/fr.giubai.Bascule.desktop $out/share/applications/fr.giubai.Bascule.desktop
+    install -Dm644 data/app/fr.giubai.Bascule-autostart.desktop $out/etc/xdg/autostart/fr.giubai.Bascule.desktop
+    install -Dm644 data/app/fr.giubai.Bascule.metainfo.xml $out/share/metainfo/fr.giubai.Bascule.metainfo.xml
+    install -Dm644 data/app/icons/fr.giubai.Bascule.svg $out/share/icons/hicolor/scalable/apps/fr.giubai.Bascule.svg
+    for icon in data/app/icons/fr.giubai.Bascule*-symbolic.svg; do
       install -Dm644 "$icon" "$out/share/icons/hicolor/symbolic/apps/$(basename "$icon")"
     done
     # IconThemePath of the status icon: a theme of its own with an index.theme. The AppIndicator
@@ -109,7 +109,7 @@ python3Packages.buildPythonApplication {
     Type=Scalable
     EOF
     ln -s $out/share/icons/hicolor/symbolic $out/share/bascule/icons/hicolor/symbolic
-    install -Dm644 data/fr.giubai.Bascule.service.in $out/share/dbus-1/services/fr.giubai.Bascule.service
+    install -Dm644 data/app/fr.giubai.Bascule.service.in $out/share/dbus-1/services/fr.giubai.Bascule.service
     substituteInPlace $out/share/dbus-1/services/fr.giubai.Bascule.service --replace-fail "@out@" "$out"
     install -Dm644 -t $out/share/doc/bascule-gtk LICENSE
     # Translations (found by bascule/common/i18n.py in $out/share/locale)

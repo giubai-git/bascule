@@ -30,7 +30,7 @@ def test_translation_headers() -> None:
 
 
 def test_newest_appstream_release() -> None:
-    text = ROOT.joinpath("data", "fr.giubai.Bascule.metainfo.xml").read_text()
+    text = ROOT.joinpath("data", "app", "fr.giubai.Bascule.metainfo.xml").read_text()
     newest = re.search(r'<release version="([^"]+)"', text)
     assert newest is not None
     assert newest.group(1) == _version()

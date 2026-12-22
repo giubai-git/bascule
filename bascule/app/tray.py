@@ -26,7 +26,7 @@ WATCHER: Final = "org.kde.StatusNotifierWatcher"
 ITEM_PATH: Final = "/StatusNotifierItem"
 MENU_PATH: Final = "/MenuBar"
 
-# State icons (data/): restart arrow, and a badge whose shape, not only its color, tells the
+# State icons (data/app/icons/): restart arrow, and a badge whose shape, not only its color, tells the
 # state (star, check, clock, dot, disc with "!", pause), colored by the theme palette
 ICON_UP_TO_DATE: Final = "fr.giubai.Bascule-uptodate-symbolic"
 ICON_NORMAL: Final = "fr.giubai.Bascule-symbolic"

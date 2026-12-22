@@ -44,7 +44,7 @@ FILES = {
         "[Unreleased]: https://github.com/giubai-git/bascule/compare/v0.5.1...HEAD\n"
         "[0.5.1]: https://github.com/giubai-git/bascule/compare/v0.5.0...v0.5.1\n"
     ),
-    "data/fr.giubai.Bascule.metainfo.xml": (
+    "data/app/fr.giubai.Bascule.metainfo.xml": (
         '<component>\n  <releases>\n    <release version="0.5.1" date="2026-12-21"/>\n  </releases>\n</component>\n'
     ),
 }
@@ -86,7 +86,7 @@ def test_changelog_section_and_links(repo: Path) -> None:
 
 def test_appstream_entry_first_and_escaped(repo: Path) -> None:
     pr.prepare(repo, _release())
-    text = (repo / "data/fr.giubai.Bascule.metainfo.xml").read_text()
+    text = (repo / "data/app/fr.giubai.Bascule.metainfo.xml").read_text()
     assert text.index('version="0.6.0" date="2026-12-22"') < text.index('version="0.5.1"')
     assert "<p>Icon fixed &amp; more</p>" in text
     assert '<p xml:lang="fr">Icône corrigée</p>' in text
