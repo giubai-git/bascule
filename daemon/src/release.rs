@@ -105,7 +105,8 @@ pub(crate) fn push_unique(list: &mut Vec<Note>, note: &Note) {
     }
 }
 
-/// Titles only (notifications, clients that only know the short form).
+/// Titles only (tests).
+#[cfg(test)]
 #[must_use]
 pub(crate) fn titles(notes: &[Note]) -> Vec<String> {
     notes.iter().map(|n| n.title.clone()).collect()

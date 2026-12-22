@@ -128,7 +128,6 @@ def fake_daemon(scene: str) -> None:
                 "version": GLib.Variant("s", LOG[0][0]),
                 "announce": GLib.Variant("b", bool(announced())),
                 "security": GLib.Variant("b", False),
-                "notes": GLib.Variant("as", [n[0] for n in log_notes(announced())]),
                 "items": items(log_notes(announced())),
                 "detailsUrl": GLib.Variant("s", "https://intranet.example.org/whats-new"),
             },
@@ -158,7 +157,6 @@ def fake_daemon(scene: str) -> None:
             "time": GLib.Variant("t", t),
             "version": GLib.Variant("s", version),
             "reason": GLib.Variant("s", reason),
-            "notes": GLib.Variant("as", [n[0] for n in notes]),
             "items": items(notes),
         }
 

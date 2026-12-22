@@ -55,7 +55,6 @@ def test_snapshot_from_properties() -> None:
             "ScheduleWindow": (10, 90),
             "Release": {
                 "version": "2026.12.12",
-                "notes": ["A"],
                 "items": [{"title": "A", "description": "", "category": "", "url": ""}],
                 "security": True,
                 "detailsUrl": "https://x/",

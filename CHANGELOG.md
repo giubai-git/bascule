@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 ### Changed
 
 - `basculectl config` and `config.json`: the settings of the night restart are named `night-enabled` and `night-random-delay`, like their module options `reboot.night.enable` and `reboot.night.randomDelay` (previously `opportunistic-enabled` and `opportunistic-random-delay`). Nothing to change in the configuration of the module.
+- D-Bus interface: the `Release` property and the entries of `GetHistory` no longer carry `notes`, the titles alone; `items` carries the same notes in full. Same for `basculectl status --json` and `history --json`.
 
 ### Security
 

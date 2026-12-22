@@ -117,7 +117,6 @@ def snapshot(now: int) -> Callable[..., Snapshot]:
             "Enforced": True,
             "Release": {
                 "version": "2026.12.12",
-                "notes": ["A"],
                 "items": [{"title": "A", "description": "", "category": "", "url": ""}],
                 "announce": True,
                 "security": False,

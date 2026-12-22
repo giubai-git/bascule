@@ -147,7 +147,7 @@ D-Bus error messages are in English; the application shows its own translated te
   <property name="Scheduled"      type="t"  access="read"/> <!-- 0 = not scheduled -->
   <property name="ActiveHours"    type="(yy)" access="read"/> <!-- effective active hours (local hours, end excluded): set by the administrator, or chosen by the user (§3.4.1); (0,0) = none -->
   <property name="ScheduleWindow" type="(tt)" access="read"/> <!-- earliest, latest accepted time; (0,0) = scheduling impossible -->
-  <property name="Release"        type="a{sv}" access="read"/> <!-- summary of the pending generations (§3.12): version (s, of the target; build date otherwise), announce (b, true if the target version differs from the booted system one), notes (as, titles of the notes of the versions announced by the target), items (aa{sv}, the same notes in full: title, description, category, url, each s, "" when absent), detailsUrl (s, of the target, validated again, "" otherwise), security (b, true if one of them has a maxDeferral) -->
+  <property name="Release"        type="a{sv}" access="read"/> <!-- summary of the pending generations (§3.12): version (s, of the target; build date otherwise), announce (b, true if the target version differs from the booted system one), items (aa{sv}, the notes of the versions announced by the target: title, description, category, url, each s, "" when absent), detailsUrl (s, of the target, validated again, "" otherwise), security (b, true if one of them has a maxDeferral) -->
   <property name="Enforced"       type="b"  access="read"/> <!-- false in observation mode (§3.9) -->
   <property name="BootCheck"      type="s"  access="read"/> <!-- ok | failed | target-boot-failed | unknown (§3.10, §3.2) -->
   <property name="ExtendedUntil"  type="t"  access="read"/> <!-- support extension, 0 = none (§3.11) -->
@@ -155,7 +155,7 @@ D-Bus error messages are in English; the application shows its own translated te
   <!-- Actions -->
   <method name="Schedule">       <arg name="when" type="t" direction="in"/></method>
   <method name="CancelSchedule"/>
-  <method name="GetHistory">     <arg name="entries" type="aa{sv}" direction="out"/></method> <!-- one entry per dictionary: time (t), id (s), version (s), notes (as, titles), items (aa{sv}, as in Release), both computed when the history is published (§3.6), reason (s); unknown keys ignored by clients -->
+  <method name="GetHistory">     <arg name="entries" type="aa{sv}" direction="out"/></method> <!-- one entry per dictionary: time (t), id (s), version (s), items (aa{sv}, as in Release), computed when the history is published (§3.6), reason (s); unknown keys ignored by clients -->
   <!-- Support (polkit action fr.giubai.bascule.manage, §3.11) -->
   <method name="Extend">         <arg name="until" type="t" direction="in"/><arg name="reason" type="s" direction="in"/></method>
   <method name="RebootSoon">     <arg name="reason" type="s" direction="in"/></method>

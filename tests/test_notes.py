@@ -22,7 +22,7 @@ def test_items() -> None:
     assert got[1] == {"title": "B", "description": "Text.", "category": "fix", "url": "https://intranet.example.org/b"}
     assert got[2]["category"] == ""
     assert got[2]["url"] == ""
-    # Titles alone (`notes`) are for clients that only know the short form
+    # Titles alone (`notes`, no longer published by the daemon) are not read
     assert notes.items({"notes": ["A"]}) == []
     assert notes.items({}) == []
 
