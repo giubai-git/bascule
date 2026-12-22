@@ -89,6 +89,8 @@ pkgs.testers.runNixOSTest {
         uid = machine.succeed("id -u bascule").strip()
         machine.fail(f"setpriv --reuid={uid} --regid=902 --clear-groups cat /var/lib/sops-nix/key.txt")
         machine.succeed("stat -c %a /var/lib/bascule | grep -x 700")
+        # Random seed of systemd-boot hidden, even where the ESP is readable by the daemon group
+        machine.succeed("systemctl show -p InaccessiblePaths basculed.service | grep -F -- '-/boot/loader/random-seed' >/dev/null")
 
     with subtest("Hardening"):
         # Exposure measured at 0.5 (SAFE) on 14/12/2026: any loss of hardening fails the test

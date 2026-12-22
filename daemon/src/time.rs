@@ -75,17 +75,19 @@ macro_rules! instant {
             }
         }
 
+        /// Saturating, like every operation below: a time read from a file or received over
+        /// D-Bus never wraps around (release builds do not check overflows).
         impl Add<i64> for $name {
             type Output = Self;
             fn add(self, secs: i64) -> Self {
-                Self(self.0 + secs)
+                Self(self.0.saturating_add(secs))
             }
         }
 
         impl Sub<i64> for $name {
             type Output = Self;
             fn sub(self, secs: i64) -> Self {
-                Self(self.0 - secs)
+                Self(self.0.saturating_sub(secs))
             }
         }
 
@@ -93,7 +95,7 @@ macro_rules! instant {
         impl Sub for $name {
             type Output = i64;
             fn sub(self, other: Self) -> i64 {
-                self.0 - other.0
+                self.0.saturating_sub(other.0)
             }
         }
 
@@ -160,6 +162,15 @@ mod tests {
         assert!(RefTime::NONE.is_none() && t.is_some());
         assert_eq!(RefTime::default(), RefTime::NONE);
         assert!(RefTime::from_secs(1) < t);
+    }
+
+    #[test]
+    fn arithmetic_saturates() {
+        let (max, min) = (RefTime::from_secs(i64::MAX), RefTime::from_secs(i64::MIN));
+        assert_eq!(max + 1, max);
+        assert_eq!(min - 1, min);
+        assert_eq!(max - min, i64::MAX);
+        assert_eq!(min - max, i64::MIN);
     }
 
     #[test]

@@ -180,6 +180,20 @@ pub(crate) fn check_image_path(image: &str, esp: &str, root: &str) -> Result<(),
     Ok(())
 }
 
+/// Content of a file of a generation (`relative` to the system path), at most `limit` bytes.
+///
+/// Read only if its real path (links resolved) is a regular file in the store (§3.2): a link
+/// leaving the store, a directory, a FIFO or a device is never opened, so that a generation
+/// cannot make the loop read elsewhere or wait on a pipe.
+#[must_use]
+pub(crate) fn read_store_file(system: &str, relative: &str, limit: u64, root: &str) -> Option<Vec<u8>> {
+    let real = std::fs::canonicalize(format!("{root}{system}/{relative}")).ok()?;
+    if !real.starts_with(format!("{root}{STORE}")) || !real.is_file() {
+        return None;
+    }
+    crate::state::read_bytes(real, limit)
+}
+
 /// Booted generation, from `/run/booted-system`.
 ///
 /// # Errors
@@ -408,6 +422,27 @@ pub(crate) mod tests {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(format!("{}{SYS}", root.path().display())).unwrap();
         root
+    }
+
+    #[test]
+    fn store_files_read_only_inside_the_store() {
+        let root = root_with_system();
+        let r = root.path().to_str().unwrap();
+        let etc = format!("{r}{SYS}/etc");
+        std::fs::create_dir_all(format!("{etc}/bascule")).unwrap();
+        std::fs::create_dir_all(format!("{r}/etc")).unwrap();
+        std::fs::write(format!("{etc}/bascule/release.json"), b"{}").unwrap();
+        assert_eq!(read_store_file(SYS, "etc/bascule/release.json", 1024, r).as_deref(), Some(&b"{}"[..]));
+        assert_eq!(read_store_file(SYS, "etc/bascule/release.json", 1, r), None); // beyond the limit
+        // Link leaving the store, directory, missing file: never read
+        std::fs::write(format!("{r}/etc/secret"), b"{}").unwrap();
+        std::os::unix::fs::symlink(format!("{r}/etc/secret"), format!("{etc}/outside.json")).unwrap();
+        for relative in ["etc/outside.json", "etc/bascule", "etc/missing.json"] {
+            assert_eq!(read_store_file(SYS, relative, 1024, r), None, "{relative}");
+        }
+        // Link to another file of the store: read (generations are links into the store)
+        std::os::unix::fs::symlink(format!("{etc}/bascule/release.json"), format!("{etc}/inside.json")).unwrap();
+        assert!(read_store_file(SYS, "etc/inside.json", 1024, r).is_some());
     }
 
     #[test]

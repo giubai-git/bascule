@@ -271,7 +271,7 @@ impl<S: SysApi> Daemon<S> {
         match detect::booted_system(&self.booted_link) {
             Ok(b) => {
                 self.booted = b;
-                self.booted_release = self.read_release(&self.booted.clone());
+                self.booted_release = self.read_release(&self.booted);
             }
             Err(e) => journal!(Event::DetectFailed, error = e),
         }
@@ -281,7 +281,7 @@ impl<S: SysApi> Daemon<S> {
     }
 
     fn read_release(&self, system_path: &str) -> Release {
-        let data = st::read_bytes(format!("{system_path}/{}", release::RELEASE_FILE), release::MAX_FILE_BYTES);
+        let data = detect::read_store_file(system_path, release::RELEASE_FILE, release::MAX_FILE_BYTES, "");
         let r = release::parse(data.as_deref().unwrap_or_default(), &self.settings.allowed_url_prefixes);
         if r.url_rejected {
             journal!(Event::InvalidUrl, generation = system_path);

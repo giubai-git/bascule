@@ -22,6 +22,15 @@ def _bus_type() -> Gio.BusType:
     return Gio.BusType.SESSION if os.environ.get("BASCULE_BUS") == "session" else Gio.BusType.SYSTEM
 
 
+def remote_message(message: str) -> str:
+    """Message of a remote D-Bus error, without the "GDBus.Error:<name>: " prefix that GLib adds.
+
+    Only that prefix goes: the message itself may hold ": " ("… range: 18 hours at most").
+    """
+    prefix, separator, rest = message.partition(": ")
+    return rest if separator and prefix.startswith("GDBus.Error:") else message
+
+
 class Client:
     """Proxy of the daemon on the system bus: properties, actions and history."""
 
@@ -44,7 +53,7 @@ class Client:
         """Published properties; daemon absent: nothing pending."""
         if not self.available:
             return Snapshot()
-        return Snapshot.from_properties({n: self.get(n) for n in PROPERTIES if self.get(n) is not None})
+        return Snapshot.from_properties({n: v for n in PROPERTIES if (v := self.get(n)) is not None})
 
     def _call(self, method: str, params: GLib.Variant | None, done: Callable[[str], None]) -> None:
         hours = method == "SetActiveHours"
@@ -55,14 +64,12 @@ class Client:
                 done("")
             except GLib.Error as e:
                 log.info("%s refused: %s", method, e.message)
-                # Named daemon error: message in the session language; otherwise the raw message
                 remote = Gio.DBusError.get_remote_error(e) or ""
-                raw = e.message.split(": ", 2)[-1] if remote else e.message
-                done(
-                    text.daemon_error(remote.removeprefix(ERROR_PREFIX), raw, hours=hours)
-                    if remote.startswith(ERROR_PREFIX)
-                    else raw
-                )
+                message = remote_message(e.message) if remote else e.message
+                # Named daemon error: message in the session language; otherwise the raw message
+                if remote.startswith(ERROR_PREFIX):
+                    message = text.daemon_error(remote.removeprefix(ERROR_PREFIX), message, hours=hours)
+                done(message)
 
         self.proxy.call(method, params, Gio.DBusCallFlags.NONE, 10_000, None, finish)
 

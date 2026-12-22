@@ -31,7 +31,7 @@ pub const INTERFACE: &str = "fr.giubai.Bascule1";
 /// Named errors of the interface (`fr.giubai.Bascule1.Error.<name>`), English message.
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "fr.giubai.Bascule1.Error")]
-pub enum ReprError {
+pub enum BasculeError {
     /// D-Bus failure (daemon stopped, caller unknown).
     #[zbus(error)]
     ZBus(zbus::Error),
@@ -53,7 +53,7 @@ pub enum ReprError {
     InvalidReason(String),
 }
 
-impl ReprError {
+impl BasculeError {
     /// Short name (event schedule-refused), taken from the D-Bus error name.
     #[must_use]
     pub(crate) fn kind(&self) -> String {
@@ -148,11 +148,11 @@ macro_rules! properties {
             }
 
             // --- actions
-            async fn schedule(&self, #[zbus(header)] hdr: Header<'_>, when: u64) -> Result<(), ReprError> {
+            async fn schedule(&self, #[zbus(header)] hdr: Header<'_>, when: u64) -> Result<(), BasculeError> {
                 self.ask(&hdr, Action::Schedule(when)).await
             }
 
-            async fn cancel_schedule(&self, #[zbus(header)] hdr: Header<'_>) -> Result<(), ReprError> {
+            async fn cancel_schedule(&self, #[zbus(header)] hdr: Header<'_>) -> Result<(), BasculeError> {
                 self.ask(&hdr, Action::CancelSchedule).await
             }
 
@@ -160,15 +160,15 @@ macro_rules! properties {
                 history_dicts(&self.history.borrow())
             }
 
-            async fn extend(&self, #[zbus(header)] hdr: Header<'_>, until: u64, reason: String) -> Result<(), ReprError> {
+            async fn extend(&self, #[zbus(header)] hdr: Header<'_>, until: u64, reason: String) -> Result<(), BasculeError> {
                 self.ask(&hdr, Action::Extend(until, reason)).await
             }
 
-            async fn reboot_soon(&self, #[zbus(header)] hdr: Header<'_>, reason: String) -> Result<(), ReprError> {
+            async fn reboot_soon(&self, #[zbus(header)] hdr: Header<'_>, reason: String) -> Result<(), BasculeError> {
                 self.ask(&hdr, Action::RebootSoon(reason)).await
             }
 
-            async fn set_active_hours(&self, #[zbus(header)] hdr: Header<'_>, start: u8, end: u8) -> Result<(), ReprError> {
+            async fn set_active_hours(&self, #[zbus(header)] hdr: Header<'_>, start: u8, end: u8) -> Result<(), BasculeError> {
                 self.ask(&hdr, Action::SetActiveHours(start, end)).await
             }
         }
@@ -273,7 +273,7 @@ pub struct Request {
     /// What is asked.
     pub action: Action,
     /// Where the loop sends its answer.
-    pub reply: oneshot::Sender<Result<(), ReprError>>,
+    pub reply: oneshot::Sender<Result<(), BasculeError>>,
 }
 
 /// Published object: reads the view and the history, passes actions to the loop.
@@ -305,14 +305,14 @@ impl Iface {
         self.view.borrow().clone()
     }
 
-    async fn ask(&self, hdr: &Header<'_>, action: Action) -> Result<(), ReprError> {
+    async fn ask(&self, hdr: &Header<'_>, action: Action) -> Result<(), BasculeError> {
         let sender = hdr.sender().map(ToString::to_string).unwrap_or_default();
         let (reply, rx) = oneshot::channel();
         self.tx
             .send(Request { sender, action, reply })
             .await
-            .map_err(|_| ReprError::ZBus(zbus::Error::Failure("daemon stopped".into())))?;
-        rx.await.map_err(|_| ReprError::ZBus(zbus::Error::Failure("daemon stopped".into())))?
+            .map_err(|_| BasculeError::ZBus(zbus::Error::Failure("daemon stopped".into())))?;
+        rx.await.map_err(|_| BasculeError::ZBus(zbus::Error::Failure("daemon stopped".into())))?
     }
 }
 
