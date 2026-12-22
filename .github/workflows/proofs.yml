@@ -36,7 +36,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Development shell: already in the cache of the build job of the CI
       - uses: ./.github/actions/setup-nix
+        with:
+          cache-of: build
       # Lines of the library run by its tests (binaries and test files left out). The zbus code
       # of system.rs and dbus.rs is mostly run by the D-Bus and NixOS tests, not here.
       # About 80 % when the threshold was set (December 2026): it may only go up.
@@ -55,7 +58,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Development shell: already in the cache of the build job of the CI
       - uses: ./.github/actions/setup-nix
+        with:
+          cache-of: build
       # In place: the daemon includes files from data/, outside daemon/ (a copy of daemon/ alone
       # would not build). No mutant is excluded; an exclusion would go, with its reason, in
       # daemon/.cargo/mutants.toml
