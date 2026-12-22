@@ -57,7 +57,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix
       # In place: the daemon includes files from data/, outside daemon/ (a copy of daemon/ alone
-      # would not build). Exclusions, each with its reason: .cargo/mutants.toml
+      # would not build). No mutant is excluded; an exclusion would go, with its reason, in
+      # daemon/.cargo/mutants.toml
       - name: cargo mutants
         run: |
           nix develop -c cargo mutants --dir daemon --in-place --no-shuffle --timeout 300 \
