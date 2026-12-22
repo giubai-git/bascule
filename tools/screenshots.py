@@ -7,7 +7,7 @@
 The application runs against a fake daemon (same D-Bus interface, values chosen per scene) at a
 fixed date, and each window is rendered to a PNG file by GTK itself. Run from the repository root:
 
-    xvfb-run -s "-screen 0 1600x1200x24" dbus-run-session -- python3 docs/screenshots/capture.py
+    xvfb-run -s "-screen 0 1600x1200x24" dbus-run-session -- python3 tools/screenshots.py
 
 Needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons and the Inter font.
 """
@@ -22,8 +22,8 @@ import zoneinfo
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent.parent
+ROOT = Path(__file__).resolve().parent.parent
+IMAGES = ROOT / "docs" / "screenshots"
 TZ = zoneinfo.ZoneInfo("Europe/Paris")
 NOW = int(dt.datetime(2026, 12, 14, 10, 12, tzinfo=TZ).timestamp())  # Monday morning
 FRIDAY_18 = int(dt.datetime(2026, 12, 18, 18, 0, tzinfo=TZ).timestamp())
@@ -298,7 +298,7 @@ def main() -> None:
         daemon = subprocess.Popen([sys.executable, __file__, "--daemon", scene], stdout=subprocess.PIPE, text=True)
         assert daemon.stdout is not None
         assert daemon.stdout.readline().strip() == "ready"
-        out = HERE / f"{scene}.en.png"  # name kept: the AppStream file links to these images
+        out = IMAGES / f"{scene}.en.png"  # name kept: the AppStream file links to these images
         subprocess.run([sys.executable, __file__, "--app", scene, out], env=env, check=True, timeout=60)
         daemon.terminate()
         daemon.wait()

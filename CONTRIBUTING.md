@@ -58,7 +58,7 @@ The CI enforces them; a deliberate exception is written next to the code, with i
 - **Python** (PEP 8, PEP 257): Ruff with the docstring (`D`) and annotation (`ANN`) rules, `pathlib`, pytest style, complexity at most 12 per function; mypy in strict mode on the application, the tests and the screenshot script. Docstring summaries say what a function gives (as in the Rust documentation); tests are named after what they check. A closed set of values is a `StrEnum` (`Phase`, `BootCheck`, `Priority`), module constants are `Final`; errors that are handled are logged through a module logger (`logging.getLogger(__name__)`, rules `LOG` and `G`), never swallowed silently; shared test setup is a pytest fixture in `tests/conftest.py` (`now`, `tz`, `snapshot`).
 - **Nix** (nixpkgs conventions): `nixfmt`, `statix` (forms to avoid; `repeated_keys` left out, see `statix.toml`) and `deadnix` (unused code). Module options written with `mkOption` and named arguments, packages with `lib.mkPackageOption`; every option has a description, every setting an `example` that its type accepts, a computed default a `defaultText` (check `options`); `meta.maintainers` of the module and the packages from `nix/maintainers.nix`.
 
-Layout: `daemon/` (daemon and `basculectl`, Rust), `bascule/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus), `docs/` (specification, screenshots). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Bascule1`.
+Layout: `daemon/` (daemon and `basculectl`, Rust), `bascule/` (application, Python), `po/` (translations), `nix/` (packages, NixOS module and NixOS test), `data/` (D-Bus, polkit, journal catalogs, icons), `tests/` (application, daemon integration on a fake bus), `docs/` (specification, screenshots), `tools/` (release scripts, icon and screenshot generators); file by file in [`ARCHITECTURE.md`](ARCHITECTURE.md). The contract between the daemon and the application is the D-Bus interface `fr.giubai.Bascule1`.
 
 
 Copyright and license of each file (REUSE specification, checked by `reuse lint` in CI): a new file of code starts with the header `SPDX-FileCopyrightText: 2026 Anthony Bailly` and `SPDX-License-Identifier: GPL-3.0-or-later` in a comment (`reuse annotate --copyright "Anthony Bailly" --license GPL-3.0-or-later <file>`); files that cannot carry a comment (images, JSON, data, translations, documentation) are covered by `REUSE.toml`.
@@ -68,14 +68,14 @@ Copyright and license of each file (REUSE specification, checked by `reuse lint`
 - `.desktop` files, AppStream metadata and polkit messages: English with French entries (`[fr]`, `xml:lang="fr"`).
 - Journal catalog: `data/bascule.catalog` (English) and `data/bascule.fr.catalog` (French).
 
-To add a language: copy `po/bascule.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/bascule.pot`. `tests/test_i18n.py` fails if a text has no French translation.
+To add a language: copy `po/bascule.pot` to `po/<lang>.po`, translate it, add `<lang>` to `po/LINGUAS`. A source file that gets its first text goes into `po/POTFILES.in`. After a change of the texts: `xgettext` (command in [`docs/specification/application.md`](docs/specification/application.md), §4.7), then `msgmerge -U po/fr.po po/bascule.pot`. `tests/test_i18n.py` fails if a text has no French translation.
 
 ## Screenshots
 
 The images of the README (`docs/screenshots/`) are made by the real application, in English, against a fake daemon, at a fixed date. After a visible change of the window or of the texts:
 
 ```sh
-xvfb-run -a -s "-screen 0 1600x1200x24" dbus-run-session -- python3 docs/screenshots/capture.py
+xvfb-run -a -s "-screen 0 1600x1200x24" dbus-run-session -- python3 tools/screenshots.py
 ```
 
 It needs GTK 4, libadwaita 1.5 or later, PyGObject, the Adwaita icons with SVG support (librsvg) and the Inter font.

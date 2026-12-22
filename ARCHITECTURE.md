@@ -43,7 +43,7 @@ One library crate and two binaries. Everything the binaries do not use is privat
 | `src/system.rs` | Everything outside the process: logind, polkit, systemd, hostnamed and timedated through the `SysApi` trait, `bootctl`, clocks. |
 | `src/state.rs` | `state.json` and `history.json`: formats, atomic and durable writes, rules on pending targets. |
 | `src/detect.rs`, `src/checks.rs` | What the default boot entry boots, and whether it can boot (systemd-boot, lanzaboote, pcrlock). |
-| `src/iface.rs` | The published D-Bus interface: a view of the state, and requests passed to the loop. |
+| `src/dbus.rs` | The published D-Bus interface: a view of the state, and requests passed to the loop. |
 | `src/settings.rs`, `src/release.rs`, `src/journal.rs`, `src/time.rs` | Configuration, version log of the release notes (what a target announces, notes of the history), journal events, the two time types. |
 | `src/bin/basculectl.rs` | Support tool: reads the state, asks for an extension or a restart (§3.11). |
 
@@ -92,6 +92,7 @@ in order (`src/daemon.rs`):
 | `app/tray.py` | Status icon (StatusNotifierItem and its menu); its state is computed by a pure function. |
 | `app/window.py` | The Updates window and the scheduling dialog. |
 | `app/client.py`, `app/session.py` | Proxy of the daemon; class of the graphical session and time zone. |
+| `common/notes.py` | Release notes read from the daemon, grouped by category. |
 | `common/text.py`, `common/i18n.py` | Every displayed text, through gettext (§4.7). |
 
 Decisions (`notify.plan`, `tray.tray_state`) are pure functions of a `Snapshot` and a time: they
@@ -105,6 +106,15 @@ policy; its options follow the nixpkgs conventions (`mkPackageOption`, an `examp
 setting, `meta.maintainers` from `nix/maintainers.nix`). `nix/tests/` holds the NixOS test (a
 virtual machine running the whole chain), the bounds check and the check of the option
 documentation. `default.nix` and `flake.nix` expose them for a pinned or a flake-based nixpkgs.
+
+## Other folders
+
+| Where | What |
+|---|---|
+| `data/` | Installed files that are not code: D-Bus contract and policy, polkit actions, journal catalogs, `.desktop` files, AppStream metadata, icons. |
+| `po/` | Translations of the application (gettext, §4.7). |
+| `tools/` | Scripts run by hand or by the release workflows: preparing a release, its notes, the signed commit, the state icons, the screenshots. |
+| `docs/` | The specification, typical configurations, the screenshots of the README. |
 
 ## Tests
 

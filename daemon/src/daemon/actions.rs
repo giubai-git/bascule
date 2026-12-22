@@ -7,7 +7,7 @@
 use std::time::Instant;
 
 use super::{ACTION_ACTIVE_HOURS, ACTION_MANAGE, ACTION_SCHEDULE, Daemon, RATE_LIMIT, REASON_RE, REBOOT_SOON_INTERVAL};
-use crate::iface::BasculeError;
+use crate::dbus::BasculeError;
 use crate::journal::Event;
 use crate::system::{self, SysApi};
 use crate::time::{RealTime, RefTime};

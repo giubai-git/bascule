@@ -11,7 +11,7 @@ use std::os::fd::OwnedFd;
 use std::sync::atomic::Ordering::Relaxed;
 
 use super::*;
-use crate::iface::BasculeError;
+use crate::dbus::BasculeError;
 use crate::state::{InProgress, RebootReason};
 use crate::system::{SessionInfo, SysError};
 

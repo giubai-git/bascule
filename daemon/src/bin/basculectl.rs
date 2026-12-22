@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::process::ExitCode;
 
-use bascule::{iface, settings, state, system};
+use bascule::{dbus, settings, state, system};
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 use zbus::{OwnedVariant, Variant};
@@ -203,11 +203,11 @@ async fn proxy() -> zbus::Result<BasculeProxy<'static>> {
 /// Every published property, in one call (`--json`: property names as keys).
 async fn properties() -> zbus::Result<Value> {
     let props = zbus::fdo::PropertiesProxy::builder(&system::connect().await?)
-        .destination(iface::BUS_NAME)
-        .path(iface::OBJECT_PATH)
+        .destination(dbus::BUS_NAME)
+        .path(dbus::OBJECT_PATH)
         .build()
         .await?;
-    let all = props.get_all(zbus::names::InterfaceName::from_static_str_unchecked(iface::INTERFACE)).await?;
+    let all = props.get_all(zbus::names::InterfaceName::from_static_str_unchecked(dbus::INTERFACE)).await?;
     Ok(plain_dict(&all.into_iter().collect()))
 }
 

@@ -20,9 +20,9 @@ use std::time::Instant;
 use regex::Regex;
 
 use crate::checks::{self, BootCheck, CheckState};
+use crate::dbus::View;
 use crate::detect::{self, BootTarget};
 use crate::guard::{self, Shared};
-use crate::iface::View;
 use crate::journal::Event;
 use crate::policy::{self, AnchorChange, Inputs, Outcome, PendingTarget, Phase};
 use crate::release::{self, Release};

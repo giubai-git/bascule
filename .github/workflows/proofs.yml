@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix
       # Lines of the library run by its tests (binaries and test files left out). The zbus code
-      # of system.rs and iface.rs is mostly run by the D-Bus and NixOS tests, not here.
+      # of system.rs and dbus.rs is mostly run by the D-Bus and NixOS tests, not here.
       # About 80 % when the threshold was set (December 2026): it may only go up.
       - name: cargo llvm-cov
         run: |

@@ -48,6 +48,5 @@ The specification is split by subject; section numbers (§) are unchanged and sh
     - §9.1 Personal data
 - **[To check in a VM](specification/vm-checks.md)**
   - §10 To check in a VM
-- **[Names and status](specification/names.md)**
+- **[Names](specification/names.md)**
   - §11 Names
-  - §12 Status

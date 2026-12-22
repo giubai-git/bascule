@@ -7,4 +7,3 @@ __pycache__/
 .hypothesis/
 *.pyc
 daemon/target/
-dist-newstyle/

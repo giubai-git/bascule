@@ -33,7 +33,7 @@ python3Packages.buildPythonApplication {
       ../data
       ../daemon/Cargo.toml
       # Error names of the daemon, checked against the translations (tests/test_errors.py)
-      ../daemon/src/iface.rs
+      ../daemon/src/dbus.rs
       ../daemon/src/bin/basculectl.rs
       # Phase and check state values of the daemon, checked against the application (tests/test_contract.py)
       ../daemon/src/policy.rs
@@ -109,7 +109,7 @@ python3Packages.buildPythonApplication {
     Type=Scalable
     EOF
     ln -s $out/share/icons/hicolor/symbolic $out/share/bascule/icons/hicolor/symbolic
-    install -Dm644 data/fr.giubai.Bascule.dbus-service $out/share/dbus-1/services/fr.giubai.Bascule.service
+    install -Dm644 data/fr.giubai.Bascule.service.in $out/share/dbus-1/services/fr.giubai.Bascule.service
     substituteInPlace $out/share/dbus-1/services/fr.giubai.Bascule.service --replace-fail "@out@" "$out"
     install -Dm644 -t $out/share/doc/bascule-gtk LICENSE
     # Translations (found by bascule/common/i18n.py in $out/share/locale)
