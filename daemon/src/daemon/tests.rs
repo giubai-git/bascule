@@ -11,7 +11,7 @@ use std::os::fd::OwnedFd;
 use std::sync::atomic::Ordering::Relaxed;
 
 use super::*;
-use crate::iface::ReprError;
+use crate::iface::BasculeError;
 use crate::state::InProgress;
 use crate::system::{SessionInfo, SysError};
 
@@ -229,34 +229,34 @@ async fn scheduling_and_support() {
     d.publish(&r, reboot_at);
     assert!(d.view.pending && d.view.reboot_at > 0);
     let (low, _) = d.view.schedule_window;
-    assert!(matches!(d.schedule(":1.1", low - 10).await, Err(ReprError::OutOfWindow(_))));
+    assert!(matches!(d.schedule(":1.1", low - 10).await, Err(BasculeError::OutOfWindow(_))));
     d.schedule(":1.1", low + 60).await.unwrap();
     assert!(d.state.boot.scheduled.is_some());
     d.cancel_schedule(":1.1").await.unwrap();
     assert!(d.state.boot.scheduled.is_none());
-    assert!(matches!(d.reboot_soon(":1.1", "Jean Dupont").await, Err(ReprError::InvalidReason(_))));
+    assert!(matches!(d.reboot_soon(":1.1", "Jean Dupont").await, Err(BasculeError::InvalidReason(_))));
     // Ticket number only: no free text (data minimization)
-    assert!(matches!(d.reboot_soon(":1.1", "INC-123456 asked by John").await, Err(ReprError::InvalidReason(_))));
+    assert!(matches!(d.reboot_soon(":1.1", "INC-123456 asked by John").await, Err(BasculeError::InvalidReason(_))));
     d.reboot_soon(":1.1", "INC-123456").await.unwrap();
-    assert!(matches!(d.reboot_soon(":1.1", "INC-123457").await, Err(ReprError::TooManyRequests(_))));
+    assert!(matches!(d.reboot_soon(":1.1", "INC-123457").await, Err(BasculeError::TooManyRequests(_))));
     assert!(d.enforced());
     // Out-of-range times: refused, never wrapped around (no overflow, even in a debug build)
-    assert!(matches!(d.schedule(":1.1", u64::MAX).await, Err(ReprError::OutOfWindow(_))));
-    assert!(matches!(d.extend(":1.1", u64::MAX, "INC-1234").await, Err(ReprError::OutOfWindow(_))));
+    assert!(matches!(d.schedule(":1.1", u64::MAX).await, Err(BasculeError::OutOfWindow(_))));
+    assert!(matches!(d.extend(":1.1", u64::MAX, "INC-1234").await, Err(BasculeError::OutOfWindow(_))));
     d.calls.clear(); // per-UID limit (10 calls a minute): tested in rate_limit_per_uid
     // Extension: one per deadline, forward only
     let until = (d.to_real(r.deadline) + 3600).to_dbus();
     d.extend(":1.1", until, "INC-1234").await.unwrap();
-    assert!(matches!(d.extend(":1.1", until + 3600, "INC-1234").await, Err(ReprError::AlreadyExtended(_))));
+    assert!(matches!(d.extend(":1.1", until + 3600, "INC-1234").await, Err(BasculeError::AlreadyExtended(_))));
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", false, RealTime::NONE, "other")];
-    assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
+    assert!(matches!(d.cancel_schedule(":1.1").await, Err(BasculeError::OtherSessions(_))));
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn active_hours_chosen_by_the_user() {
     // Set by the administrator: not changeable
     let (_dir, mut d, _now) = daemon(&serde_json::json!({}));
-    assert!(matches!(d.set_active_hours(":1.1", 7, 17).await, Err(ReprError::Disabled(_))));
+    assert!(matches!(d.set_active_hours(":1.1", 7, 17).await, Err(BasculeError::Disabled(_))));
     assert_eq!(d.view.user_hours, None);
     // Left to the user: default 8-18, 18 h at most, ending at 22:00 at the latest
     let user = serde_json::json!({"active-hours-start": 8, "active-hours-end": 18, "active-hours-user": true});
@@ -268,7 +268,7 @@ async fn active_hours_chosen_by_the_user() {
     assert_eq!((inputs.active_start, inputs.active_end), (7, 17));
     for (start, end) in [(3, 22), (10, 23), (12, 12), (18, 8)] {
         assert!(
-            matches!(d.set_active_hours(":1.1", start, end).await, Err(ReprError::OutOfWindow(_))),
+            matches!(d.set_active_hours(":1.1", start, end).await, Err(BasculeError::OutOfWindow(_))),
             "{start}-{end}"
         );
     }
@@ -282,7 +282,7 @@ async fn active_hours_chosen_by_the_user() {
     d.set_active_hours(":1.1", 8, 18).await.unwrap();
     assert_eq!(d.state.user_active_hours, None);
     *d.sys.sessions.borrow_mut() = vec![session(1001, "user", false, RealTime::NONE, "other")];
-    assert!(matches!(d.set_active_hours(":1.1", 9, 17).await, Err(ReprError::OtherSessions(_))));
+    assert!(matches!(d.set_active_hours(":1.1", 9, 17).await, Err(BasculeError::OtherSessions(_))));
     // The administrator sets the hours later: the earlier choice no longer applies
     d.state.user_active_hours = Some((9, 17));
     d.settings.active_hours_user = false;
@@ -321,12 +321,12 @@ async fn expired_reboot_soon_is_dropped() {
 async fn other_session_rule_closed_when_logind_fails() {
     let (_dir, mut d, _now) = daemon(&serde_json::json!({}));
     d.sys.logind_down.set(true);
-    assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
+    assert!(matches!(d.cancel_schedule(":1.1").await, Err(BasculeError::OtherSessions(_))));
     d.sys.logind_down.set(false);
     assert!(d.cancel_schedule(":1.1").await.is_ok());
     // An administrator logged in as root counts as another session
     *d.sys.sessions.borrow_mut() = vec![session(0, "user-early", false, RealTime::NONE, "root")];
-    assert!(matches!(d.cancel_schedule(":1.1").await, Err(ReprError::OtherSessions(_))));
+    assert!(matches!(d.cancel_schedule(":1.1").await, Err(BasculeError::OtherSessions(_))));
     *d.sys.sessions.borrow_mut() = vec![
         session(1000, "user", false, RealTime::NONE, "agent"),
         session(0, "manager-early", false, RealTime::NONE, "root"),
@@ -348,7 +348,7 @@ fn rate_limit_per_uid() {
     for _ in 0..RATE_LIMIT {
         assert!(d.rate(1000).is_ok());
     }
-    assert!(matches!(d.rate(1000), Err(ReprError::TooManyRequests(_))));
+    assert!(matches!(d.rate(1000), Err(BasculeError::TooManyRequests(_))));
     assert!(d.rate(1001).is_ok()); // other UID: own budget
 }
 
