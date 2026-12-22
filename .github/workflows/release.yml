@@ -60,8 +60,7 @@ jobs:
           [ "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.verified)" = true ] \
             || fail "$TAG is an annotated tag without a valid signature"
           grep -qx "version = \"$version\"" daemon/Cargo.toml || fail "daemon/Cargo.toml is not at $version"
-          awk -v v="$version" '/^## \[/ { if (p) exit; p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md > notes.md
-          [ -n "$(tr -d '[:space:]' < notes.md)" ] || fail "no section $version in CHANGELOG.md, or an empty one"
+          python3 tools/release_notes.py "$version" > notes.md || fail "no section $version in CHANGELOG.md, or an empty one"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       # A draft left by a failed run is deleted (drafts are not immutable; the tag stays). A published
       # release is left alone: published from the web form, it is already immutable.

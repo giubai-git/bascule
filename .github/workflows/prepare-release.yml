@@ -114,7 +114,7 @@ jobs:
             echo
             echo "## Notes of the version (CHANGELOG.md)"
             echo
-            awk -v v="$VERSION" '/^## \[/ { if (p) exit; p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md
+            python3 tools/release_notes.py "$VERSION"
             echo
             echo "## Next steps"
             echo
