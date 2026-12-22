@@ -18,7 +18,7 @@ use zbus::{OwnedVariant, Variant};
 
 use crate::checks::CheckState;
 use crate::policy::Phase;
-use crate::release::{self, Note, Synthesis};
+use crate::release::{Note, Synthesis};
 use crate::state::HistoryView;
 
 /// Well-known name of the daemon on the system bus.
@@ -223,7 +223,6 @@ impl View {
             Some(r) => dict(vec![
                 ("version", Variant::from(r.version.as_str())),
                 ("announce", Variant::from(r.announce)),
-                ("notes", Variant::from(release::titles(&r.notes))),
                 ("items", Variant::from(items(&r.notes))),
                 ("detailsUrl", Variant::from(r.details_url.as_str())),
                 ("security", Variant::from(r.security)),
@@ -332,7 +331,7 @@ pub(crate) fn items(notes: &[Note]) -> Vec<HashMap<String, OwnedVariant>> {
         .collect()
 }
 
-/// History as `a{sv}` dictionaries (time, id, version, notes and items, reason).
+/// History as `a{sv}` dictionaries (time, id, version, items, reason).
 #[must_use]
 pub(crate) fn history_dicts(entries: &[HistoryView]) -> Vec<HashMap<String, OwnedVariant>> {
     entries
@@ -342,7 +341,6 @@ pub(crate) fn history_dicts(entries: &[HistoryView]) -> Vec<HashMap<String, Owne
                 ("time", Variant::from(e.time.to_dbus())),
                 ("id", Variant::from(e.id.as_str())),
                 ("version", Variant::from(e.version.as_str())),
-                ("notes", Variant::from(release::titles(notes))),
                 ("items", Variant::from(items(notes))),
                 ("reason", Variant::from(e.reason.as_str())),
             ])

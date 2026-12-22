@@ -10,8 +10,8 @@
     "kiosk-user": null,
     "max-deferral": 604800,
     "max-extension": 1209600,
-    "opportunistic-enabled": true,
-    "opportunistic-random-delay": 1800,
+    "night-enabled": true,
+    "night-random-delay": 1800,
     "wake-desktops": true,
     "warning-delay": 900
   },

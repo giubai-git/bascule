@@ -21,6 +21,8 @@ rustPlatform.buildRustPackage {
       ../daemon/Cargo.lock
       ../daemon/src
       ../daemon/tests
+      # Read by a test of daemon/src/state.rs (include_str!)
+      ../daemon/fuzz/seeds/state_files/state.json
       ../data
       ../LICENSE
       ../THIRD-PARTY-LICENSES

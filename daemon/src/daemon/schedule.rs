@@ -19,10 +19,10 @@ impl<S: SysApi> Daemon<S> {
     /// 10 min before the time: blocking inhibitor of a system account -> postponed by 30 min (twice).
     pub(super) async fn precheck(&mut self, now: RefTime, reboot_at: RefTime) {
         let b = &self.state.boot;
-        if reboot_at.is_none() || reboot_at - now > PRECHECK_BEFORE || b.postponed_count >= MAX_POSTPONES {
+        if reboot_at.is_none() || reboot_at - now > PRECHECK_BEFORE || b.pending.postponed_count >= MAX_POSTPONES {
             return;
         }
-        if b.postponed_to.is_some() && b.postponed_to > now + PRECHECK_BEFORE {
+        if b.pending.postponed_to.is_some() && b.pending.postponed_to > now + PRECHECK_BEFORE {
             return;
         }
         let Ok(holders) = self.sys.blocking_shutdown_inhibitors().await else {
@@ -30,15 +30,15 @@ impl<S: SysApi> Daemon<S> {
         };
         if !holders.is_empty() {
             let b = &mut self.state.boot;
-            b.postponed_count += 1;
-            b.postponed_to = reboot_at + POSTPONE;
-            let to = self.to_real(self.state.boot.postponed_to);
+            b.pending.postponed_count += 1;
+            b.pending.postponed_to = reboot_at + POSTPONE;
+            let to = self.to_real(self.state.boot.pending.postponed_to);
             journal!(Event::InhibitorPostponed, holders = format!("{holders:?}"), to = to);
         }
     }
 
     pub(super) fn enforced(&self) -> bool {
-        self.settings.enforce || self.state.boot.soon_at.is_some()
+        self.settings.enforce || self.state.boot.pending.soon_at.is_some()
     }
 
     /// logind schedule matching the expected state (a single slot, administrator respected).
@@ -62,12 +62,12 @@ impl<S: SysApi> Daemon<S> {
             // Replaced or cancelled by an administrator: respected for this deadline
             journal!(Event::ScheduleOverridden, ours = b.programmed_real, logind = current, kind = kind);
             b.programmed_real = RealTime::NONE;
-            b.overridden_for = key;
+            b.pending.overridden_for = key;
         }
         if !kind.is_empty() && !ours {
             return; // slot used by an administrator
         }
-        if desired.is_some() && key.is_some() && b.overridden_for == key {
+        if desired.is_some() && key.is_some() && b.pending.overridden_for == key {
             return;
         }
         if desired.is_none() {
@@ -81,7 +81,7 @@ impl<S: SysApi> Daemon<S> {
         if ours && (current - desired).abs() <= 60 {
             return;
         }
-        let reason = if b.soon_at.is_some() {
+        let reason = if b.pending.soon_at.is_some() {
             RebootReason::RebootSoon
         } else if r.scheduled.is_some() {
             RebootReason::Schedule
@@ -103,8 +103,7 @@ impl<S: SysApi> Daemon<S> {
             return false; // going to sleep: retried after resume
         }
         let target = self.target.as_ref().map(|t| t.system.clone()).unwrap_or_default();
-        self.history.in_progress =
-            Some(InProgress { target, reason: reason.as_str().to_owned(), time: at_real, confirmed: false });
+        self.history.in_progress = Some(InProgress { target, reason, time: at_real, confirmed: false });
         self.save(true);
         // The guard waits for the end of the request before acting on sleep (flag cleared on
         // every way out of this block)

@@ -55,7 +55,6 @@ def test_snapshot_from_properties() -> None:
             "ScheduleWindow": (10, 90),
             "Release": {
                 "version": "2026.12.12",
-                "notes": ["A"],
                 "items": [{"title": "A", "description": "", "category": "", "url": ""}],
                 "security": True,
                 "detailsUrl": "https://x/",
@@ -73,7 +72,7 @@ def test_snapshot_from_properties() -> None:
         True,
     )
     assert (s.release.version, s.release.security, s.release.details_url) == ("2026.12.12", True, "https://x/")
-    assert [n["title"] for n in s.release.notes] == ["A"]
+    assert [n.title for n in s.release.notes] == ["A"]
     assert (s.enforced, s.reminder_interval, s.product_name, s.always_show_icon) == (False, 1800, "MonOS", True)
     # A reminder interval of 0 (daemon of an earlier version) keeps the default
     assert contract.Snapshot.from_properties({"UiSettings": {"reminder-interval": 0}}).reminder_interval == 3600

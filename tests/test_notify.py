@@ -69,7 +69,7 @@ def test_schedule_and_new_update(snapshot: Callable[..., Snapshot], now: int, tz
     p = notify.plan(snapshot(Scheduled=sched, RebootAt=sched), m, now + 10, tz)
     assert ids(p) == ["reboot-scheduled"]
     p = notify.plan(
-        snapshot(Scheduled=sched, RebootAt=sched, Release={"version": "2026.12.20", "notes": []}), m, now + 20, tz
+        snapshot(Scheduled=sched, RebootAt=sched, Release={"version": "2026.12.20", "items": []}), m, now + 20, tz
     )
     assert ids(p) == ["reboot-reminder"]
     assert "new update" in p.send[0].body
@@ -86,7 +86,7 @@ def test_nothing_pending_withdraws_all(snapshot: Callable[..., Snapshot], now: i
 def test_security_and_link(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) -> None:
     p = notify.plan(
         snapshot(
-            Release={"version": "1", "notes": [], "security": True, "detailsUrl": "https://intranet.example.org/x"}
+            Release={"version": "1", "items": [], "security": True, "detailsUrl": "https://intranet.example.org/x"}
         ),
         notify.Memory(),
         now,
@@ -97,15 +97,19 @@ def test_security_and_link(snapshot: Callable[..., Snapshot], now: int, tz: Zone
     assert ("Learn more", "app.details") in n.buttons
 
 
+def _items(*titles: str) -> list[dict[str, str]]:
+    return [{"title": t, "description": "", "category": "", "url": ""} for t in titles]
+
+
 def test_up_to_date_by_version() -> None:
-    entries = [{"version": "2026.12.12", "notes": ["A", "B", "C"]}]
+    entries = [{"version": "2026.12.12", "items": _items("A", "B", "C")}]
     n, rec = notify.up_to_date(entries, "2026.12.01")
     assert n is not None
     assert n.body.startswith("3 new features")
     assert rec == "2026.12.12"
     assert notify.up_to_date(entries, "2026.12.12") == (None, None)  # technical generation
     assert notify.up_to_date(entries, None) == (None, "2026.12.12")  # first start
-    assert notify.up_to_date([{"version": "v2", "notes": []}], "v1") == (None, "v2")
+    assert notify.up_to_date([{"version": "v2", "items": []}], "v1") == (None, "v2")
 
 
 def test_shutdown_hint_in_reminders_only(snapshot: Callable[..., Snapshot], now: int, tz: ZoneInfo) -> None:

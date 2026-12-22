@@ -283,8 +283,9 @@ class TestDaemon(dbusmock.DBusTestCase):
         release = dict(p.Release)
         assert release["version"] == "2026.12.12"
         assert release["announce"]
-        assert release["notes"] == ["Teams: direct links", "New wallpaper", "Trap"]
+        assert "notes" not in release  # titles alone: no longer published
         items = [dict(i) for i in release["items"]]
+        assert [i["title"] for i in items] == ["Teams: direct links", "New wallpaper", "Trap"]
         assert items[0] == {"title": "Teams: direct links", "description": "", "category": "", "url": ""}
         assert items[1] == {
             "title": "New wallpaper",
@@ -312,11 +313,10 @@ class TestDaemon(dbusmock.DBusTestCase):
         # Every property of the interface, read in one call (GetAll)
         assert {"ScheduleWindow", "UiSettings", "ExtendedUntil", "GraceGranted"} <= status.keys()
         assert status["Release"]["version"] == "2026.12.12"
-        assert status["Release"]["notes"] == release["notes"]
+        assert status["Release"]["items"] == [dict(i) for i in release["items"]]
         code, out = self.ctl("history", "--json")
         entries = json.loads(out)
         assert code == 0
-        assert entries[-1]["notes"] == ["Ancienne"]
         assert entries[-1]["items"] == [{"title": "Ancienne", "description": "", "category": "", "url": ""}]
         assert status["Release"]["items"][1]["description"] == "Chosen by the staff."
         code, out = self.ctl("history")

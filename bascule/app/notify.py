@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Final
 
+from ..common import notes as whats_new
 from ..common import text
 from ..common.contract import CLOSE, BootCheck, Phase, Snapshot
 from ..common.i18n import _
@@ -204,16 +205,16 @@ def up_to_date(entries: list[dict[str, Any]], last_announced: str | None) -> tup
         return None, None
     current = entries[-1]
     version = str(current.get("version", ""))
-    notes = list(current.get("notes", []))
+    titles = [n.title for n in whats_new.items(current)]
     if last_announced is None:
         return None, version  # first start: recorded without notification
     if version == last_announced:
         return None, None
-    if not notes:
+    if not titles:
         return None, version
     # Translators: "3 new features: note 1 · note 2 …"
     body = _("{count}: {notes}").format(
-        count=text.whats_new_count(len(notes)), notes=" · ".join(notes[:2]) + (" …" if len(notes) > 2 else "")
+        count=text.whats_new_count(len(titles)), notes=" · ".join(titles[:2]) + (" …" if len(titles) > 2 else "")
     )
     return Notice(
         "up-to-date", text.title_up_to_date(), body, Priority.NORMAL, ((_("Show what's new"), "app.show"),)

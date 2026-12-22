@@ -9,7 +9,6 @@ from bascule.common import notes
 
 def test_items() -> None:
     release = {
-        "notes": ["A", "B", "C"],
         "items": [
             {"title": "A", "description": "", "category": "", "url": ""},
             {"title": "B", "description": "Text.", "category": "fix", "url": "https://intranet.example.org/b"},
@@ -18,21 +17,18 @@ def test_items() -> None:
         ],
     }
     got = notes.items(release)
-    assert [n["title"] for n in got] == ["A", "B", "C"]
-    assert got[1] == {"title": "B", "description": "Text.", "category": "fix", "url": "https://intranet.example.org/b"}
-    assert got[2]["category"] == ""
-    assert got[2]["url"] == ""
-    # Titles alone (`notes`) are for clients that only know the short form
+    assert [n.title for n in got] == ["A", "B", "C"]
+    assert got[1] == notes.Note("B", "Text.", "fix", "https://intranet.example.org/b")
+    assert got[2] == notes.Note("C")  # unknown category and http link dropped
+    # Titles alone (`notes`, no longer published by the daemon) are not read
     assert notes.items({"notes": ["A"]}) == []
     assert notes.items({}) == []
 
 
 def test_grouped_by_category() -> None:
-    def n(title: str, category: str = "") -> dict[str, str]:
-        return {"title": title, "description": "", "category": category, "url": ""}
-
-    got = notes.grouped([n("x", "fix"), n("a"), n("y", "new"), n("z", "fix"), n("b")])
-    assert [(c, [e["title"] for e in entries]) for c, entries in got] == [
+    n = notes.Note
+    got = notes.grouped([n("x", category="fix"), n("a"), n("y", category="new"), n("z", category="fix"), n("b")])
+    assert [(c, [e.title for e in entries]) for c, entries in got] == [
         ("", ["a", "b"]),
         ("new", ["y"]),
         ("fix", ["x", "z"]),

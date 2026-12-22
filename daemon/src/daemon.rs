@@ -363,8 +363,8 @@ impl<S: SysApi> Daemon<S> {
             self.state.suspended_target.clear(); // new target: suspension lifted
         }
         let b = &mut self.state.boot;
-        if b.pending_logged != system {
-            b.pending_logged.clone_from(&system);
+        if b.pending.pending_logged != system {
+            b.pending.pending_logged.clone_from(&system);
             journal!(Event::Pending, target = system, version = self.target_release.version());
         }
         // Older generation booted: a target detected during a previous boot is still pending
@@ -426,9 +426,9 @@ impl<S: SysApi> Daemon<S> {
             active_start,
             active_end,
             tz: system::local_tz(),
-            scheduled: b.scheduled,
-            extended_until: b.extended_until,
-            grace_until: b.grace_until,
+            scheduled: b.pending.scheduled,
+            extended_until: b.pending.extended_until,
+            grace_until: b.pending.grace_until,
             urgent_started: urgent,
             suspended,
         }
@@ -439,19 +439,19 @@ impl<S: SysApi> Daemon<S> {
         // Floor: full until the urgent phase has started for this deadline
         let mut r = policy::compute_reboot_at(&self.inputs(now, pending, suspended, false));
         let key = r.key();
-        if key.is_some() && self.state.boot.urgent_for == key {
+        if key.is_some() && self.state.boot.pending.urgent_for == key {
             r = policy::compute_reboot_at(&self.inputs(now, pending, suspended, true));
         }
         if r.phase == Phase::Urgent && key.is_some() {
-            self.state.boot.urgent_for = key;
+            self.state.boot.pending.urgent_for = key;
         }
         let mut reboot_at = r.reboot_at;
-        if self.state.boot.soon_at.is_some() && now - self.state.boot.soon_at > SOON_STALE {
+        if self.state.boot.pending.soon_at.is_some() && now - self.state.boot.pending.soon_at > SOON_STALE {
             // reboot-soon whose restart did not happen (cancelled, refused): back to the policy time
             journal!(Event::ScheduleBlocked, reason = "reboot-soon request expired");
-            self.state.boot.soon_at = RefTime::NONE;
+            self.state.boot.pending.soon_at = RefTime::NONE;
         }
-        let soon_at = self.state.boot.soon_at;
+        let soon_at = self.state.boot.pending.soon_at;
         if soon_at.is_some() && !pending.is_empty() && !suspended {
             reboot_at =
                 if soon_at > now { soon_at } else { now + policy::FLOOR_AFTER_URGENT.min(self.settings.warning_delay) };
@@ -459,10 +459,10 @@ impl<S: SysApi> Daemon<S> {
         self.result = r;
         self.precheck(now, reboot_at).await;
         let b = &mut self.state.boot;
-        if b.postponed_to.is_some() && reboot_at.is_some() {
-            reboot_at = reboot_at.max(b.postponed_to);
+        if b.pending.postponed_to.is_some() && reboot_at.is_some() {
+            reboot_at = reboot_at.max(b.pending.postponed_to);
         }
-        b.last_reboot_at = reboot_at;
+        b.pending.last_reboot_at = reboot_at;
         (r, reboot_at)
     }
 
@@ -507,7 +507,7 @@ impl<S: SysApi> Daemon<S> {
         self.view = View {
             pending: r.pending,
             phase: r.phase,
-            grace_granted: self.state.boot.grace_until.is_some(),
+            grace_granted: self.state.boot.pending.grace_until.is_some(),
             pending_since: real(self.state.targets.iter().map(|t| t.first_seen).min().unwrap_or(RefTime::NONE)),
             reboot_at: real(reboot_at),
             deadline: real(r.deadline),
@@ -519,7 +519,7 @@ impl<S: SysApi> Daemon<S> {
             }),
             enforced: self.enforced(),
             boot_check,
-            extended_until: real(self.state.boot.extended_until),
+            extended_until: real(self.state.boot.pending.extended_until),
             ..self.empty_view()
         };
     }

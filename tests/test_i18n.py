@@ -58,7 +58,8 @@ def test_french_texts(localedir: str) -> None:
     assert text.whats_new_count(1) == "1 nouveauté"
     assert text.whats_new_count(3) == "3 nouveautés"
     assert text.active_hours(8, 18) == "8 h – 18 h"
-    n, _ = notify.up_to_date([{"version": "v2", "notes": ["A", "B", "C"]}], "v1")
+    items = [{"title": t, "description": "", "category": "", "url": ""} for t in ("A", "B", "C")]
+    n, _ = notify.up_to_date([{"version": "v2", "items": items}], "v1")
     assert n is not None
     assert n.body == "3 nouveautés : A · B …"
     assert n.title == "Votre poste est à jour"

@@ -192,17 +192,17 @@ class MainWindow(Adw.ApplicationWindow):
     def note_row(self, note: whats_new.Note) -> Adw.ActionRow:
         """Title, description under it, "Learn more" button of the note."""
         row = Adw.ActionRow(
-            title=note["title"], subtitle=note["description"], use_markup=False, title_lines=0, subtitle_lines=0
+            title=note.title, subtitle=note.description, use_markup=False, title_lines=0, subtitle_lines=0
         )
-        if note["url"]:
+        if note.url:
             button = Gtk.Button(
                 icon_name="adw-external-link-symbolic", valign=Gtk.Align.CENTER, tooltip_text=_("Learn more")
             )
             button.add_css_class("flat")
             # Translators: accessible name of the link button of one note
-            label = _("Learn more: {title}").format(title=note["title"])
+            label = _("Learn more: {title}").format(title=note.title)
             button.update_property([Gtk.AccessibleProperty.LABEL], [label])
-            button.connect("clicked", lambda _b, url=note["url"]: self.app.open_url(url))
+            button.connect("clicked", lambda _b, url=note.url: self.app.open_url(url))
             row.add_suffix(button)
         return row
 

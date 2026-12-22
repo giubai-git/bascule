@@ -4,14 +4,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
-### Security
+### Changed
 
-- The release file of a generation (`etc/bascule/release.json`) is read only when its real path is a regular file in the Nix store, as the specification says: a link leaving the store, a FIFO or a device is no longer opened (a FIFO would have held the daemon until the watchdog restarted it).
-- The random seed of systemd-boot (`loader/random-seed` on the ESP), readable by the daemon group since the ESP is mounted for it, is now hidden from the daemon by its unit (`InaccessiblePaths`). It was an accepted residual risk.
+- `basculectl config` and `config.json`: the settings of the night restart are named `night-enabled` and `night-random-delay`, like their module options `reboot.night.enable` and `reboot.night.randomDelay` (previously `opportunistic-enabled` and `opportunistic-random-delay`). Nothing to change in the configuration of the module.
+- D-Bus interface: the `Release` property and the entries of `GetHistory` no longer carry `notes`, the titles alone; `items` carries the same notes in full. Same for `basculectl status --json` and `history --json`.
 
 ### Fixed
 
 - Updates application: a refusal of the daemon without a translation of its own was shown cut after its first ": " ("18 hours at most…" instead of "Active hours outside the allowed range: 18 hours at most…").
+
+### Security
+
+- The release file of a generation (`etc/bascule/release.json`) is read only when its real path is a regular file in the Nix store, as the specification says: a link leaving the store, a FIFO or a device is no longer opened (a FIFO would have held the daemon until the watchdog restarted it).
+- The random seed of systemd-boot (`loader/random-seed` on the ESP), readable by the daemon group since the ESP is mounted for it, is now hidden from the daemon by its unit (`InaccessiblePaths`). It was an accepted residual risk.
 
 ## [0.6.2] — 2026-12-21
 

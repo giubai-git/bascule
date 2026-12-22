@@ -31,7 +31,7 @@ let
     active-hours-end = o.reboot.activeHours.end;
     active-hours-max-length = o.reboot.activeHours.maxLength;
     active-hours-latest-end = o.reboot.activeHours.latestEnd;
-    opportunistic-random-delay = o.reboot.night.randomDelay;
+    night-random-delay = o.reboot.night.randomDelay;
     absence-grace = o.reboot.absenceGrace;
     max-extension = o.support.maxExtension;
     reminder-interval = o.ui.reminderInterval;

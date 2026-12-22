@@ -147,7 +147,7 @@ D-Bus error messages are in English; the application shows its own translated te
   <property name="Scheduled"      type="t"  access="read"/> <!-- 0 = not scheduled -->
   <property name="ActiveHours"    type="(yy)" access="read"/> <!-- effective active hours (local hours, end excluded): set by the administrator, or chosen by the user (§3.4.1); (0,0) = none -->
   <property name="ScheduleWindow" type="(tt)" access="read"/> <!-- earliest, latest accepted time; (0,0) = scheduling impossible -->
-  <property name="Release"        type="a{sv}" access="read"/> <!-- summary of the pending generations (§3.12): version (s, of the target; build date otherwise), announce (b, true if the target version differs from the booted system one), notes (as, titles of the notes of the versions announced by the target), items (aa{sv}, the same notes in full: title, description, category, url, each s, "" when absent), detailsUrl (s, of the target, validated again, "" otherwise), security (b, true if one of them has a maxDeferral) -->
+  <property name="Release"        type="a{sv}" access="read"/> <!-- summary of the pending generations (§3.12): version (s, of the target; build date otherwise), announce (b, true if the target version differs from the booted system one), items (aa{sv}, the notes of the versions announced by the target: title, description, category, url, each s, "" when absent), detailsUrl (s, of the target, validated again, "" otherwise), security (b, true if one of them has a maxDeferral) -->
   <property name="Enforced"       type="b"  access="read"/> <!-- false in observation mode (§3.9) -->
   <property name="BootCheck"      type="s"  access="read"/> <!-- ok | failed | target-boot-failed | unknown (§3.10, §3.2) -->
   <property name="ExtendedUntil"  type="t"  access="read"/> <!-- support extension, 0 = none (§3.11) -->
@@ -155,7 +155,7 @@ D-Bus error messages are in English; the application shows its own translated te
   <!-- Actions -->
   <method name="Schedule">       <arg name="when" type="t" direction="in"/></method>
   <method name="CancelSchedule"/>
-  <method name="GetHistory">     <arg name="entries" type="aa{sv}" direction="out"/></method> <!-- one entry per dictionary: time (t), id (s), version (s), notes (as, titles), items (aa{sv}, as in Release), both computed when the history is published (§3.6), reason (s); unknown keys ignored by clients -->
+  <method name="GetHistory">     <arg name="entries" type="aa{sv}" direction="out"/></method> <!-- one entry per dictionary: time (t), id (s), version (s), items (aa{sv}, as in Release), computed when the history is published (§3.6), reason (s); unknown keys ignored by clients -->
   <!-- Support (polkit action fr.giubai.bascule.manage, §3.11) -->
   <method name="Extend">         <arg name="until" type="t" direction="in"/><arg name="reason" type="s" direction="in"/></method>
   <method name="RebootSoon">     <arg name="reason" type="s" direction="in"/></method>
@@ -247,7 +247,7 @@ A computer left on at the login screen restarts as soon as it can, without waiti
 | Outside active hours | and at least 15 min before they start (constant) |
 | Computer quiet for 10 min (constant) | update pending **and** no user session for that long. logind: no interactive session (class `user` or `user-*`: `user-early` for root since systemd 256, `user-light` and `user-early-light` since 258, `user-incomplete`; local, SSH, remote desktop); the login screen (`greeter`), `lock-screen`, `background*` and `manager*` do not count; a locked session counts |
 | Measuring quiet | observed at each pass (5 min): a freed computer is seen at most 5 min later; when the daemon starts, quiet starts from zero (cautious) |
-| Random delay reached | drawn once per pending update between 0 and `opportunistic-random-delay` (30 min) after the end of active hours (without active hours: after the oldest detection): the 2,000 computers do not restart at the same second. **Ignored in the 10 min following a wake-up from sleep** outside active hours: the wake-up (spread timer, §3.13, or a user's action) is already spread, and the login screen would put the computer back to sleep before the end of the delay |
+| Random delay reached | drawn once per pending update between 0 and `night-random-delay` (30 min) after the end of active hours (without active hours: after the oldest detection): the 2,000 computers do not restart at the same second. **Ignored in the 10 min following a wake-up from sleep** outside active hours: the wake-up (spread timer, §3.13, or a user's action) is already spread, and the login screen would put the computer back to sleep before the end of the delay |
 
 Action: bootability check (§3.10), reason `opportunistic` written in the history (§3.6), then immediate restart by logind (`RebootWithFlags(0)`), which **honors inhibitors** (firmware update, backup): refused → new attempt at the next pass.
 
@@ -350,7 +350,7 @@ Declared by `services.bascule.release.versions = [ { version = "2026.12.21"; not
 ### 3.13 Desktop wake-up
 
 Setting `wake-desktops` (default true). Only if the chassis is a desktop (`Chassis` property of systemd-hostnamed: `desktop` or `server`; never `laptop`, `convertible`, `tablet`).
-- logind does not wake the computer up: the wake-up goes through a **static root timer** `bascule-wake.timer` declared by Nix (`OnCalendar` = end of active hours; when users may change them, the latest end they may choose, `active-hours-latest-end`, so that a desktop is never woken up inside its active hours; `RandomizedDelaySec` = `opportunistic-random-delay`, `WakeSystem=true`), whose service does nothing. The daemon **starts** it when an update is pending (outside observation mode) and **stops** it otherwise (polkit permission limited to this unit, §3.1). Without active hours, the timer is at 20:00.
+- logind does not wake the computer up: the wake-up goes through a **static root timer** `bascule-wake.timer` declared by Nix (`OnCalendar` = end of active hours; when users may change them, the latest end they may choose, `active-hours-latest-end`, so that a desktop is never woken up inside its active hours; `RandomizedDelaySec` = `night-random-delay`, `WakeSystem=true`), whose service does nothing. The daemon **starts** it when an update is pending (outside observation mode) and **stops** it otherwise (polkit permission limited to this unit, §3.1). Without active hours, the timer is at 20:00.
 - Effect: a desktop asleep is woken up every evening as long as an update is pending, to let the night restart (§3.7) happen. If a session is open (even locked), nothing happens and the computer goes back to sleep according to its power settings.
 - No wake-up at the exact deadline time: a desktop asleep at the deadline restarts at its next wake-up (at the latest the evening one).
 - Laptops are never woken up (bag, battery).
