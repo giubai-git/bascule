@@ -103,8 +103,7 @@ impl<S: SysApi> Daemon<S> {
             return false; // going to sleep: retried after resume
         }
         let target = self.target.as_ref().map(|t| t.system.clone()).unwrap_or_default();
-        self.history.in_progress =
-            Some(InProgress { target, reason: reason.as_str().to_owned(), time: at_real, confirmed: false });
+        self.history.in_progress = Some(InProgress { target, reason, time: at_real, confirmed: false });
         self.save(true);
         // The guard waits for the end of the request before acting on sleep (flag cleared on
         // every way out of this block)

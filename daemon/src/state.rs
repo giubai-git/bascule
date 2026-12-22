@@ -150,10 +150,11 @@ impl BootState {
 }
 
 /// Why the computer restarts (history entries and events; same text on disk as before).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// A value unknown to this version (written by a newer one) is read as `User`: the entry is kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub(crate) enum RebootReason {
-    /// Restart not decided by the daemon.
-    User,
     /// Deadline reached.
     Deadline,
     /// Time chosen by the user.
@@ -162,6 +163,10 @@ pub(crate) enum RebootReason {
     Opportunistic,
     /// Support request (`reboot-soon`).
     RebootSoon,
+    /// Restart not decided by the daemon (last: it also reads unknown values).
+    #[default]
+    #[serde(other)]
+    User,
 }
 
 impl RebootReason {
@@ -205,8 +210,8 @@ pub(crate) struct State {
 pub(crate) struct InProgress {
     /// Generation expected at the next boot.
     pub(crate) target: String,
-    /// Why (see `RebootReason`).
-    pub(crate) reason: String,
+    /// Why.
+    pub(crate) reason: RebootReason,
     /// Real time of the restart.
     pub(crate) time: RealTime,
     /// The shutdown was the daemon's (confirmed at shutdown).
@@ -226,9 +231,9 @@ pub struct HistoryEntry {
     /// Its version (empty: no version declared).
     #[serde(default)]
     pub(crate) version: String,
-    /// Why it was booted (see `RebootReason`).
+    /// Why it was booted.
     #[serde(default)]
-    pub(crate) reason: String,
+    pub(crate) reason: RebootReason,
 }
 
 /// History entry as published on D-Bus, with its notes (§3.6).
@@ -556,6 +561,12 @@ mod tests {
         ];
         let names: Vec<_> = all.iter().map(|r| r.as_str()).collect();
         assert_eq!(names, ["user", "deadline", "schedule", "opportunistic", "reboot-soon"]);
+        // Written in the files as in the events; a value of a newer version is read as "user"
+        for r in all {
+            assert_eq!(serde_json::to_value(r).unwrap(), r.as_str());
+            assert_eq!(serde_json::from_value::<RebootReason>(r.as_str().into()).unwrap(), r);
+        }
+        assert_eq!(serde_json::from_str::<RebootReason>("\"later\"").unwrap(), RebootReason::User);
     }
 
     #[test]
@@ -688,10 +699,15 @@ mod tests {
         let path = dir.path().join("history.json");
         let mut h = History::default();
         for k in 0..30 {
-            h.append(HistoryEntry { time: r(k), id: format!("g{k}"), version: String::new(), reason: String::new() });
+            h.append(HistoryEntry {
+                time: r(k),
+                id: format!("g{k}"),
+                version: String::new(),
+                reason: RebootReason::User,
+            });
         }
         h.in_progress =
-            Some(InProgress { target: "x".into(), reason: "deadline".into(), time: r(1), confirmed: false });
+            Some(InProgress { target: "x".into(), reason: RebootReason::Deadline, time: r(1), confirmed: false });
         write_atomic(&path, &encode(&history_to_json(&h))).unwrap();
         let h2 = load_history(&path);
         assert_eq!(h2.entries.len(), 20);
@@ -709,7 +725,7 @@ mod tests {
     }
 
     fn entry(id: &str, version: &str, time: i64) -> HistoryEntry {
-        HistoryEntry { time: r(time), id: id.into(), version: version.into(), reason: "user".into() }
+        HistoryEntry { time: r(time), id: id.into(), version: version.into(), reason: RebootReason::User }
     }
 
     #[test]

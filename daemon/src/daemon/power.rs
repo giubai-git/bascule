@@ -25,7 +25,7 @@ impl<S: SysApi> Daemon<S> {
         {
             ip.confirmed = true;
         }
-        let mut reason = RebootReason::User.as_str().to_owned();
+        let mut reason = RebootReason::User;
         let failed = ip.as_ref().is_some_and(|ip| ip.confirmed && ip.target != self.booted);
         if let Some(ip) = &ip {
             if failed {
@@ -37,7 +37,7 @@ impl<S: SysApi> Daemon<S> {
                     journal!(Event::TargetBootFailedRepeat, target = ip.target, booted = self.booted);
                 }
             } else if ip.confirmed {
-                reason.clone_from(&ip.reason);
+                reason = ip.reason;
             }
         }
         let known = self.history.entries.iter().any(|e| e.id == self.booted);
@@ -49,9 +49,9 @@ impl<S: SysApi> Daemon<S> {
                 time: system::system_boot_time(),
                 id: self.booted.clone(),
                 version: version.clone(),
-                reason: reason.clone(),
+                reason,
             });
-            journal!(Event::Applied, version = version, reason = reason);
+            journal!(Event::Applied, version = version, reason = reason.as_str());
         }
         st::on_boot(&mut self.state, &self.booted);
         self.save(false);

@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use super::*;
 use crate::iface::BasculeError;
-use crate::state::InProgress;
+use crate::state::{InProgress, RebootReason};
 use crate::system::{SessionInfo, SysError};
 
 const GEN: &str = "/nix/store/33333333333333333333333333333333-nixos-system-x";
@@ -129,7 +129,7 @@ async fn night_free_computer() {
     let (_dir, mut d, now) = daemon(&serde_json::json!({}));
     night_after_calm(&mut d, now, false).await;
     assert_eq!(d.sys.reboots.get(), 1);
-    assert_eq!(d.history.in_progress.as_ref().unwrap().reason, "opportunistic");
+    assert_eq!(d.history.in_progress.as_ref().unwrap().reason, RebootReason::Opportunistic);
     d.night(now, &outcome(now, true), false).await;
     assert_eq!(d.sys.reboots.get(), 1); // request in progress: no second request
 }
@@ -379,7 +379,7 @@ async fn reconcile_schedules_then_respects_the_administrator() {
     assert_eq!(d.sys.scheduled.borrow().clone(), ("reboot".to_owned(), at.to_usec()));
     assert_eq!(d.state.boot.programmed_real, at);
     assert_eq!(d.shared.reboot(), at); // known to the guard at once
-    assert_eq!(d.history.in_progress.as_ref().unwrap().reason, "deadline");
+    assert_eq!(d.history.in_progress.as_ref().unwrap().reason, RebootReason::Deadline);
     // An administrator replaces the schedule: respected for this deadline, never overwritten
     *d.sys.scheduled.borrow_mut() = ("poweroff".into(), (at + 7200).to_usec());
     d.reconcile(now, r.reboot_at, &r).await;
@@ -522,7 +522,7 @@ async fn confirmed_shutdown_then_other_generation_suspends() {
     let ip = |secs| {
         Some(InProgress {
             target: GEN.into(),
-            reason: "deadline".into(),
+            reason: RebootReason::Deadline,
             time: RealTime::from_secs(secs),
             confirmed: false,
         })
