@@ -92,6 +92,7 @@ in order (`src/daemon.rs`):
 | `app/tray.py` | Status icon (StatusNotifierItem and its menu); its state is computed by a pure function. |
 | `app/window.py` | The Updates window and the scheduling dialog. |
 | `app/client.py`, `app/session.py` | Proxy of the daemon; class of the graphical session and time zone. |
+| `common/notes.py` | Release notes read from the daemon, grouped by category. |
 | `common/text.py`, `common/i18n.py` | Every displayed text, through gettext (§4.7). |
 
 Decisions (`notify.plan`, `tray.tray_state`) are pure functions of a `Snapshot` and a time: they
@@ -105,6 +106,15 @@ policy; its options follow the nixpkgs conventions (`mkPackageOption`, an `examp
 setting, `meta.maintainers` from `nix/maintainers.nix`). `nix/tests/` holds the NixOS test (a
 virtual machine running the whole chain), the bounds check and the check of the option
 documentation. `default.nix` and `flake.nix` expose them for a pinned or a flake-based nixpkgs.
+
+## Other folders
+
+| Where | What |
+|---|---|
+| `data/` | Installed files that are not code: D-Bus contract and policy, polkit actions, journal catalogs, `.desktop` files, AppStream metadata, icons. |
+| `po/` | Translations of the application (gettext, §4.7). |
+| `tools/` | Scripts run by hand or by the release workflows: preparing a release, its notes, the signed commit, the state icons. |
+| `docs/` | The specification, typical configurations, the screenshots of the README and the script that makes them. |
 
 ## Tests
 

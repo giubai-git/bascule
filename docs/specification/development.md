@@ -4,45 +4,11 @@ Part of the [specification](../specification.md); section numbers (§) are share
 
 ## 7. Layout
 
-```
-daemon/                (Rust)
-  Cargo.toml  Cargo.lock
-  src/
-    lib.rs
-    time.rs          RefTime and RealTime: the two clocks, kept apart by their types (0: none)
-    policy.rs        reference time, deadline, active hours, window, grace, night (pure, tested with tables and properties)
-    settings.rs      reading and validation of /etc/bascule/config.json
-    state.rs         state.json and history.json (formats, atomic and durable writes, rules on targets)
-    release.rs       release file: cleaning, links, announcement by version, summary
-    detect.rs        bootctl --json, strict target validation, bounded PE reader
-    checks.rs        bootability check (systemd-boot, lanzaboote, pcrlock), daemon GID
-    journal.rs       events (enum Event, built-in catalog), native journal protocol, sd_notify
-    system.rs        clocks, bootctl, zbus proxies (logind, polkit, hostnamed, timedated, systemd), SysApi trait
-    iface.rs         fr.giubai.Bascule1 interface (zbus), published view, named errors
-    daemon.rs        state of the daemon, clocks, start, passes, D-Bus view, files
-    daemon/
-      schedule.rs    logind schedule: check before the time, reconciliation, start of a restart
-      night.rs       night restart, desktop wake-up
-      actions.rs     D-Bus actions (rate limit, polkit, schedule, extension, reboot-soon)
-      power.rs       previous boot (confirmed shutdown), sleep and resume
-      tests.rs       daemon with a fake system (SysApi)
-    guard.rs         delay inhibitors: cancel before sleep, confirmation at shutdown (next to the loop)
-    bin/basculed.rs     loop and guard (tokio, one thread), watchdog from the loop
-    bin/basculectl.rs   support tool (§3.11), English and French output
-  tests/policy.rs    tables and properties (proptest), Paris time zone
-bascule/               (Python: application only)
-  common/i18n.py      gettext (domain bascule, catalog lookup)
-  common/text.py      displayed texts, dates and durations (English, translated with gettext)
-  common/contract.py  part of the interface used by the application (checked against the contract), typed state (Snapshot)
-  app/  main.py  client.py  window.py  notify.py  tray.py  session.py
-po/                    bascule.pot, fr.po, LINGUAS (translations, §4.7)
-nix/                   packages (daemon.nix, app.nix), standalone module (module.nix, §6), NixOS test (tests/nixos.nix)
-data/                  D-Bus contract (fr.giubai.Bascule1.xml), journal catalogs (English, French), icons, AppStream file, .desktop, D-Bus and polkit policies
-tests/                 application (pytest, translations included), daemon integration on a fake bus (python-dbusmock)
-```
+The files and what each one holds are described in [`ARCHITECTURE.md`](../../ARCHITECTURE.md), in one place only.
+
 Tooling: `flake.nix` and `flake.lock` (locked nixpkgs, `nix develop`), `daemon/deny.toml` (cargo deny), `daemon/about.toml` and `daemon/about.hbs` (cargo about: `THIRD-PARTY-LICENSES`, checked by the CI against `Cargo.lock`), `daemon/rustfmt.toml`, `daemon/clippy.toml`, `.github/` (CI, Dependabot), `SECURITY.md`, `ARCHITECTURE.md` (tour of the code), `CONTRIBUTING.md` (development, translations, screenshots, publishing), `docs/specification.md` (index of this specification, split by subject in `docs/specification/`), `README.md`, with screenshots made by `docs/screenshots/capture.py` (the application in English against a fake daemon, at a fixed date).
 
-Size (12/14): daemon about 4,400 lines of Rust, built-in tests included (of which about 770 in `daemon/tests.rs` and `tests/policy.rs`), application about 1,400 lines of Python, Nix module about 520. Daemon memory: about 8 MB (32 MB for the Python version). No line of JavaScript outside polkit rules.
+Daemon memory: about 8 MB (32 MB for the former version in Python). No line of JavaScript outside polkit rules.
 
 ## 8. Tests
 
