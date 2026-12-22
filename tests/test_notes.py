@@ -7,7 +7,7 @@
 from bascule.common import notes
 
 
-def test_items_and_earlier_daemon() -> None:
+def test_items() -> None:
     release = {
         "notes": ["A", "B", "C"],
         "items": [
@@ -22,8 +22,8 @@ def test_items_and_earlier_daemon() -> None:
     assert got[1] == {"title": "B", "description": "Text.", "category": "fix", "url": "https://intranet.example.org/b"}
     assert got[2]["category"] == ""
     assert got[2]["url"] == ""
-    # Daemon of an earlier version: titles only
-    assert notes.items({"notes": ["A", ""]}) == [{"title": "A", "description": "", "category": "", "url": ""}]
+    # Titles alone (`notes`) are for clients that only know the short form
+    assert notes.items({"notes": ["A"]}) == []
     assert notes.items({}) == []
 
 

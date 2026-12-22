@@ -58,6 +58,10 @@ class Memory:
     known_version: str | None = None
     known_pending: bool = False
 
+    def reset(self) -> None:
+        """Forget everything (nothing is pending any more)."""
+        vars(self).update(vars(Memory()))
+
 
 @dataclass
 class Plan:
@@ -98,7 +102,7 @@ def plan(s: Snapshot, mem: Memory, now: int, tz: dt.tzinfo) -> Plan:
     p = Plan()
     if not s.pending:
         p.withdraw += [*REBOOT_IDS, "reboot-suspended"]
-        mem.__init__()  # type: ignore[misc]
+        mem.reset()
         return p
     _plan_pending(s, mem, now, tz, p)
     mem.known_pending, mem.known_version = True, s.release.version

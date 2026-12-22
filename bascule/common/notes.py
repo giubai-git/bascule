@@ -15,15 +15,9 @@ Note = dict[str, str]
 
 
 def items(d: dict[str, Any]) -> list[Note]:
-    """Notes of the Release property or of a history entry: title, description, category, url.
-
-    Reads `items`; without it (daemon of an earlier version), the titles of `notes`.
-    """
-    raw = d.get("items")
-    if not raw:
-        return [{"title": str(t), "description": "", "category": "", "url": ""} for t in d.get("notes", []) if t]
+    """Notes of the Release property or of a history entry: title, description, category, url."""
     out: list[Note] = []
-    for entry in raw:
+    for entry in d.get("items", []):
         e = dict(entry)
         title = str(e.get("title", ""))
         if not title:
