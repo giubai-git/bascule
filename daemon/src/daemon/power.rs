@@ -53,7 +53,7 @@ impl<S: SysApi> Daemon<S> {
             });
             journal!(Event::Applied, version = version, reason = reason);
         }
-        st::on_boot(&mut self.state, &self.booted.clone());
+        st::on_boot(&mut self.state, &self.booted);
         self.save(false);
     }
 

@@ -271,7 +271,7 @@ impl<S: SysApi> Daemon<S> {
         match detect::booted_system(&self.booted_link) {
             Ok(b) => {
                 self.booted = b;
-                self.booted_release = self.read_release(&self.booted.clone());
+                self.booted_release = self.read_release(&self.booted);
             }
             Err(e) => journal!(Event::DetectFailed, error = e),
         }

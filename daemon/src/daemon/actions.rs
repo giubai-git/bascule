@@ -94,7 +94,6 @@ impl<S: SysApi> Daemon<S> {
         if self.other_sessions(uid).await {
             return Err(other_sessions());
         }
-        let s = &self.settings;
         if !s.user_hours_allowed(start, end) {
             return Err(BasculeError::OutOfWindow(format!(
                 "Active hours outside the allowed range: {} hours at most, ending at {}:00 at the latest.",

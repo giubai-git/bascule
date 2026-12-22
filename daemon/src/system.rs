@@ -205,7 +205,7 @@ pub(crate) fn session_bus_for_tests() -> bool {
 ///
 /// # Errors
 ///
-/// File missing or not in `TZif` format.
+/// Bus unreachable, or connection refused.
 pub async fn connect() -> zbus::Result<Connection> {
     if session_bus_for_tests() { Connection::session().await } else { Connection::system().await }
 }
@@ -254,10 +254,13 @@ pub(crate) fn local_tz() -> jiff::tz::TimeZone {
 ///
 /// # Errors
 ///
-/// Start failure, read failure, timeout, output too long or exit code other than 0.
+/// Empty `argv`, start failure, read failure, timeout, output too long or exit code other than 0.
 pub async fn run_command(argv: &[String]) -> Result<String, CommandError> {
-    let mut cmd = tokio::process::Command::new(&argv[0]);
-    cmd.args(&argv[1..])
+    let Some((program, arguments)) = argv.split_first() else {
+        return Err(CommandError::Start(std::io::ErrorKind::InvalidInput.into()));
+    };
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.args(arguments)
         .env_clear()
         .envs([
             ("PATH", "/run/current-system/sw/bin"),
@@ -624,6 +627,7 @@ mod tests {
     async fn missing_program() {
         let argv = vec!["/nonexistent/bascule-test".to_owned()];
         assert!(matches!(super::run_command(&argv).await, Err(super::CommandError::Start(_))));
+        assert!(matches!(super::run_command(&[]).await, Err(super::CommandError::Start(_))));
     }
 
     #[test]

@@ -46,7 +46,7 @@ pub(crate) const STATE_DIR: &str = "/var/lib/bascule";
 pub(crate) struct Target {
     /// Path of the system in the store.
     pub(crate) id: String,
-    /// First detection (real time).
+    /// First detection (reference time).
     pub(crate) first_seen: RefTime,
     /// Detection order.
     pub(crate) seq: i64,
