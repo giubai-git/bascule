@@ -33,7 +33,7 @@ python3Packages.buildPythonApplication {
       ../data
       ../daemon/Cargo.toml
       # Error names of the daemon, checked against the translations (tests/test_errors.py)
-      ../daemon/src/iface.rs
+      ../daemon/src/dbus.rs
       ../daemon/src/bin/basculectl.rs
       # Phase and check state values of the daemon, checked against the application (tests/test_contract.py)
       ../daemon/src/policy.rs

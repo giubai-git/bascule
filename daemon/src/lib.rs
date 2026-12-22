@@ -8,9 +8,9 @@
 pub mod journal;
 mod checks;
 pub mod daemon;
+pub mod dbus;
 mod detect;
 pub mod guard;
-pub mod iface;
 pub mod policy;
 mod release;
 pub mod settings;

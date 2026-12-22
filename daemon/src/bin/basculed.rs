@@ -14,8 +14,8 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use bascule::daemon::{Daemon, PASS_INTERVAL, WATCHDOG_INTERVAL};
+use bascule::dbus::{self, Action, BUS_NAME, Iface, OBJECT_PATH, Request};
 use bascule::guard::Guard;
-use bascule::iface::{self, Action, BUS_NAME, Iface, OBJECT_PATH, Request};
 use bascule::journal::sd_notify;
 use bascule::system::{self, ZbusSys};
 use futures_util::StreamExt;
@@ -101,7 +101,7 @@ async fn main() -> zbus::Result<()> {
                         true
                     });
                     if !changed.is_empty() {
-                        let _ = iface::emit_changed(&daemon.view, iface_ref.signal_emitter(), &changed).await;
+                        let _ = dbus::emit_changed(&daemon.view, iface_ref.signal_emitter(), &changed).await;
                     }
                 }
                 () = async { wakeup.as_mut().expect("wake-up").await }, if wakeup.is_some() => {

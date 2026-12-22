@@ -4,7 +4,7 @@
 
 """Every named error of the daemon has its message in the language of the user.
 
-The daemon answers in English (iface.rs, BasculeError). The application translates the errors of
+The daemon answers in English (dbus.rs, BasculeError). The application translates the errors of
 Schedule and CancelSchedule (text.daemon_error, gettext); basculectl translates the errors of
 the support actions into French (french_error). A new error must be put in one of the two lists
 below, and then translated where it can arrive.
@@ -23,7 +23,7 @@ SUPPORT = {"TooManyRequests", "NotAuthorized", "InvalidReason", "NothingPending"
 
 
 def _daemon_errors() -> set[str]:
-    source = (DAEMON / "iface.rs").read_text()
+    source = (DAEMON / "dbus.rs").read_text()
     body = source[source.index("pub enum BasculeError {") : source.index("}", source.index("pub enum BasculeError {"))]
     return set(re.findall(r"^\s+(\w+)\(String\),", body, re.M))
 
