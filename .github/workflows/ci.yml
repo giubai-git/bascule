@@ -25,6 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Advisories checked here only (the build checks the other rules of cargo deny): a new RustSec
+  # advisory turns this job red, on pull requests and every week, without failing the build
   advisories:
     name: RustSec advisories (cargo deny)
     runs-on: ubuntu-latest
@@ -94,9 +96,9 @@ jobs:
       - name: Build (cargo test, pytest, .desktop, AppStream and XML validators, bounds of the settings, option docs)
         run: nix build -L .#bascule .#bascule-gtk .#checks.x86_64-linux.limits .#checks.x86_64-linux.options
       # Tools of the locked nixpkgs (flake.lock), the same locally: nix develop
-      - name: Rust (format, clippy, cargo deny, documentation, fuzz targets)
+      - name: Rust (format, clippy, cargo deny bans licenses sources, documentation, fuzz targets)
         run: |
-          nix develop -c sh -c 'cd daemon && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo deny --locked check'
+          nix develop -c sh -c 'cd daemon && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo deny --locked check bans licenses sources'
           nix develop -c sh -c 'cd daemon && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --locked'
           # Entry points of the fuzz targets (src/fuzzing.rs, only built with --cfg fuzzing), and
           # the targets themselves (fuzz/, own Cargo.lock): built by the Fuzzing workflow on nightly
