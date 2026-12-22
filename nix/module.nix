@@ -173,8 +173,8 @@ let
       "active-hours-max-length" = hours.maxLength;
       "active-hours-latest-end" = hours.latestEnd;
       "allow-user-schedule" = cfg.reboot.allowUserSchedule;
-      "opportunistic-enabled" = cfg.reboot.night.enable;
-      "opportunistic-random-delay" = cfg.reboot.night.randomDelay;
+      "night-enabled" = cfg.reboot.night.enable;
+      "night-random-delay" = cfg.reboot.night.randomDelay;
       "absence-grace" = cfg.reboot.absenceGrace;
       "enforce" = cfg.reboot.enforce;
       "boot-check" = cfg.boot.checkBeforeRestart;

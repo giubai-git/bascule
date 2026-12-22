@@ -93,8 +93,8 @@ settings! {
         /// Latest end of active hours a user may choose (hour, wake-up time of desktops).
         active_hours_latest_end: i64 = 22, "active-hours-latest-end" => |v| int(v, 1, 24);
         allow_user_schedule: bool = true, "allow-user-schedule" => Value::as_bool;
-        opportunistic_enabled: bool = true, "opportunistic-enabled" => Value::as_bool;
-        opportunistic_random_delay: i64 = 1800, "opportunistic-random-delay" => |v| int(v, 0, 4 * 3600);
+        night_enabled: bool = true, "night-enabled" => Value::as_bool;
+        night_random_delay: i64 = 1800, "night-random-delay" => |v| int(v, 0, 4 * 3600);
         absence_grace: i64 = 14_400, "absence-grace" => |v| int(v, 0, DAY);
         enforce: bool = true, "enforce" => Value::as_bool;
         boot_check: bool = true, "boot-check" => Value::as_bool;

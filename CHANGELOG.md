@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Changed
+
+- `basculectl config` and `config.json`: the settings of the night restart are named `night-enabled` and `night-random-delay`, like their module options `reboot.night.enable` and `reboot.night.randomDelay` (previously `opportunistic-enabled` and `opportunistic-random-delay`). Nothing to change in the configuration of the module.
+
 ### Security
 
 - The release file of a generation (`etc/bascule/release.json`) is read only when its real path is a regular file in the Nix store, as the specification says: a link leaving the store, a FIFO or a device is no longer opened (a FIFO would have held the daemon until the watchdog restarted it).

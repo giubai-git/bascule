@@ -93,8 +93,8 @@ options services.bascule.*  ──►  /etc/bascule/config.json { daemon, ui }
 | `active-hours-max-length` | integer | 18 | `reboot.activeHours.maxLength` | longest active hours a user may choose |
 | `active-hours-latest-end` | integer | 22 | `reboot.activeHours.latestEnd` | latest end a user may choose; wake-up time of desktops in that case (§3.13) |
 | `allow-user-schedule` | boolean | true | `reboot.allowUserSchedule` | scheduling methods allowed |
-| `opportunistic-enabled` | boolean | true | `reboot.night.enable` | §3.7 |
-| `opportunistic-random-delay` | integer | 1800 | `reboot.night.randomDelay` | spread over the fleet |
+| `night-enabled` | boolean | true | `reboot.night.enable` | §3.7 |
+| `night-random-delay` | integer | 1800 | `reboot.night.randomDelay` | spread over the fleet |
 | `absence-grace` | integer | 14400 | `reboot.absenceGrace` | §3.8, 0 = disabled |
 | `enforce` | boolean | true | `reboot.enforce` | false = observation mode (§3.9) |
 | `boot-check` | boolean | true | `boot.checkBeforeRestart` | bootability check (§3.10), to disable only for troubleshooting |

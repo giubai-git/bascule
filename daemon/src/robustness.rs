@@ -227,7 +227,7 @@ proptest! {
 
     #[test]
     fn settings_never_leave_their_bounds_and_read_back_the_same(
-        daemon in prop_oneof![json_value(), section(&["max-deferral", "warning-delay", "active-hours-start", "active-hours-end", "allow-user-schedule", "opportunistic-random-delay", "absence-grace", "enforce", "max-extension", "kiosk-user", "allowed-url-prefixes"])],
+        daemon in prop_oneof![json_value(), section(&["max-deferral", "warning-delay", "active-hours-start", "active-hours-end", "allow-user-schedule", "night-random-delay", "absence-grace", "enforce", "max-extension", "kiosk-user", "allowed-url-prefixes"])],
         ui in prop_oneof![json_value(), section(&["reminder-interval", "product-name"])],
         system in prop_oneof![json_value(), section(&["esp-path", "boot-loader", "tpm-check", "pcrlock-dir", "pcrlock-policy", "pcrlock-unit"])],
     ) {

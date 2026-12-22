@@ -88,7 +88,7 @@ impl SysApi for FakeSys {
 fn daemon(extra: &serde_json::Value) -> (tempfile::TempDir, Daemon<FakeSys>, RefTime) {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = serde_json::json!({"version": 1, "daemon": {"active-hours-start": 0, "active-hours-end": 0,
-                                                             "opportunistic-random-delay": 0}});
+                                                             "night-random-delay": 0}});
     for (k, v) in extra.as_object().unwrap() {
         cfg["daemon"][k] = v.clone();
     }

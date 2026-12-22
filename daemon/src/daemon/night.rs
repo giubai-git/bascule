@@ -33,7 +33,7 @@ impl<S: SysApi> Daemon<S> {
 
     /// Night restart of a free computer (§3.7). Returns the next useful instant (none: none).
     pub(crate) async fn night(&mut self, now: RefTime, r: &Outcome, suspended: bool) -> RefTime {
-        if !r.pending || suspended || !self.settings.opportunistic_enabled || self.state.targets.is_empty() {
+        if !r.pending || suspended || !self.settings.night_enabled || self.state.targets.is_empty() {
             if !r.pending {
                 self.state.boot.calm_since = RefTime::NONE;
             }
@@ -50,7 +50,7 @@ impl<S: SysApi> Daemon<S> {
         }
         if b.pending.night_for != oldest_seq || b.pending.night_offset.is_none() {
             b.pending.night_for = oldest_seq;
-            b.pending.night_offset = Some(random_below(self.settings.opportunistic_random_delay));
+            b.pending.night_offset = Some(random_below(self.settings.night_random_delay));
         }
         let s = &self.settings;
         let (due, next_at) = policy::night_reboot_due(&NightInputs {
@@ -82,7 +82,7 @@ impl<S: SysApi> Daemon<S> {
 
     pub(super) async fn wake(&mut self, r: &Outcome, suspended: bool) {
         let s = &self.settings;
-        let mut wanted = r.pending && !suspended && s.enforce && s.opportunistic_enabled && s.wake_desktops;
+        let mut wanted = r.pending && !suspended && s.enforce && s.night_enabled && s.wake_desktops;
         if wanted {
             wanted = matches!(self.sys.chassis().await.as_str(), "desktop" | "server");
         }
