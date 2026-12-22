@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 ### Security
 
 - The release file of a generation (`etc/bascule/release.json`) is read only when its real path is a regular file in the Nix store, as the specification says: a link leaving the store, a FIFO or a device is no longer opened (a FIFO would have held the daemon until the watchdog restarted it).
+- The random seed of systemd-boot (`loader/random-seed` on the ESP), readable by the daemon group since the ESP is mounted for it, is now hidden from the daemon by its unit (`InaccessiblePaths`). It was an accepted residual risk.
 
 ### Fixed
 

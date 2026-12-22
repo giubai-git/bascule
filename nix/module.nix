@@ -711,6 +711,9 @@ in
             UMask = "0077";
 
             ProtectSystem = "strict";
+            # The ESP is readable by the daemon group (boot.espAccess), but the random seed of
+            # systemd-boot stays out of its sight ("-": no error when the file does not exist)
+            InaccessiblePaths = [ "-${cfg.boot.espPath}/loader/random-seed" ];
             ProtectHome = true;
             PrivateTmp = true;
             PrivateDevices = true;

@@ -28,7 +28,7 @@ Part of the [specification](../specification.md); section numbers (§) are share
 | Exposed parsers (ESP) | `bootctl` only, run without privileges; bounded PE reader in Rust (memory-safe); time limits, maximum sizes, empty environment |
 | Secrets read on the ESP | ESP reading refused by assertion if `boot.initrd.secrets` is not empty; daemon GID checked at start (`gid-shared`) |
 | Module used on an unsupported system | assertions: boot loader (GRUB, XBOOTLDR), systemd and libadwaita versions |
-| ESP random seed readable by the daemon | accepted residual risk (low impact) |
+| ESP random seed readable by the daemon group | hidden from the daemon by its unit (`InaccessiblePaths`) |
 | Deliberate choice of an old generation after a forced restart | suspension only after a confirmed restart by the daemon, one per computer and per 30 days; visible (journal, `basculectl status`, notification); lifted by support |
 | Link of the release file to an external site | allowed prefixes (none by default), checked by Nix and by the daemon |
 | Member removed from the support group | depends on the directory cache (NSS); emergency removal by a generation |
