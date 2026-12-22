@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Security
+
+- The release file of a generation (`etc/bascule/release.json`) is read only when its real path is a regular file in the Nix store, as the specification says: a link leaving the store, a FIFO or a device is no longer opened (a FIFO would have held the daemon until the watchdog restarted it).
+
 ## [0.6.2] — 2026-12-21
 
 ### Changed
