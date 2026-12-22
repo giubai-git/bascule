@@ -110,7 +110,7 @@ Menu: state · "Restart now" · "Schedule…" · "Open Updates". Click: opens th
 - **Updating the catalogs** after a change of texts:
   ```sh
   xgettext --language=Python --keyword=_ --keyword=ngettext:1,2 --add-comments=Translators \
-    --from-code=UTF-8 --package-name=bascule --package-version=0.6.2 \
+    --from-code=UTF-8 --package-name=bascule --package-version=0.7.0 \
     --msgid-bugs-address=https://github.com/giubai-git/bascule/issues -o po/bascule.pot --files-from=po/POTFILES.in
   msgmerge -U po/fr.po po/bascule.pot
   ```
