@@ -25,6 +25,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The jobs advisories, workflows and workflows-sarif have no cache and take only their own tools,
+  # at the versions of flake.lock (nix shell --inputs-from .), not the whole development shell.
+
   # Advisories checked here only (the build checks the other rules of cargo deny): a new RustSec
   # advisory turns this job red, on pull requests and every week, without failing the build
   advisories:
@@ -37,7 +40,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: cargo deny check advisories
-        run: nix develop -c sh -c 'cd daemon && cargo deny --locked check advisories'
+        run: nix shell --inputs-from . nixpkgs#cargo nixpkgs#cargo-deny -c sh -c 'cd daemon && cargo deny --locked check advisories'
 
   workflows:
     name: Workflows (actionlint, zizmor)
@@ -56,7 +59,7 @@ jobs:
       - name: actionlint and zizmor
         env:
           GH_TOKEN: ${{ github.token }}
-        run: nix develop -c sh -c 'actionlint && zizmor --format github .github'
+        run: nix shell --inputs-from . nixpkgs#actionlint nixpkgs#shellcheck nixpkgs#zizmor -c sh -c 'actionlint && zizmor --format github .github'
 
   # The same audit, published in the Security tab (code scanning), for main and every week: a
   # vulnerability found later in a pinned action shows up without a change of the code.
@@ -77,7 +80,7 @@ jobs:
       - name: zizmor (SARIF)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: nix develop -c zizmor --format sarif --no-exit-codes .github > "$RUNNER_TEMP/zizmor.sarif"
+        run: nix shell --inputs-from . nixpkgs#zizmor -c zizmor --format sarif --no-exit-codes .github > "$RUNNER_TEMP/zizmor.sarif"
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/zizmor.sarif
